@@ -1641,6 +1641,7 @@ export class MockApi {
         whatsappOk: l.whatsappOk, whatsappOkAt: l.whatsappOkAt ?? null, whatsappOkBy: person(l.whatsappOkBy as string | null),
         signedUpAt: l.signedUpAt ?? null, creditedTo: person(l.creditedTo as string | null), version: l.version,
         updatedAt: l.updatedAt ?? null, updatedBy: person(l.updatedBy as string | null),
+        forgottenAt: l.forgottenAt ?? null, forgottenReason: l.forgottenReason ?? null,
       })
       const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10)
       if (p === '/admin/leads/districts' && method === 'GET') {
@@ -1732,8 +1733,9 @@ export class MockApi {
           const clozest = x.clozest as Json | null
           return { ...x, lead: saved ? leadView(saved) : null, clozest: clozest ? { ...clozest, shopId: isSuper ? clozest.shopId : null } : null }
         })
+        // LeadStore.contactedIn: forgotten leads (no name or point any more) aren't listed off the map
         const extra = [...L.saved.values()]
-          .filter((l) => l.pincode === pin && l.status !== 'NEW' && !found.some((x) => x.mapboxId === l.mapboxId))
+          .filter((l) => l.pincode === pin && l.status !== 'NEW' && !l.forgottenAt && !found.some((x) => x.mapboxId === l.mapboxId))
           .map((l) => ({
             mapboxId: l.mapboxId, name: l.name ?? '', address: null, latitude: l.latitude ?? 0, longitude: l.longitude ?? 0, pincode: pin, onMapbox: false,
             kind: 'LADIES_PARLOUR', chain: false, score: 60, priority: 'MEDIUM', phone: l.phone ?? null, website: null, hours: null, lead: leadView(l), clozest: null,
@@ -1788,7 +1790,7 @@ export class MockApi {
           return { mapboxId: id, lead: l ? leadView(l) : null, clozest: c ? { ...c, shopId: isSuper ? c.shopId : null } : null }
         })
         const saved = [...L.saved.values()]
-          .filter((l) => l.pincode === pin && l.status !== 'NEW' && !ids.includes(l.mapboxId as string))
+          .filter((l) => l.pincode === pin && l.status !== 'NEW' && !l.forgottenAt && !ids.includes(l.mapboxId as string))
           .map((l) => ({
             mapboxId: l.mapboxId, name: l.name ?? '', address: null, latitude: l.latitude ?? 0, longitude: l.longitude ?? 0, pincode: pin, onMapbox: false,
             kind: 'LADIES_PARLOUR', chain: false, score: 60, priority: 'MEDIUM', phone: l.phone ?? null, website: null, hours: null, lead: leadView(l), clozest: null,
@@ -1821,7 +1823,7 @@ export class MockApi {
         const everyone = url.searchParams.get('everyone') === 'true'
         if (everyone && !isSuper) return superOnly()
         const mine = [...L.saved.values()]
-          .filter((l) => l.status !== 'NEW' && !l.signedUpAt && (everyone || l.assignedTo === this.user.id))
+          .filter((l) => l.status !== 'NEW' && !l.signedUpAt && !l.forgottenAt && (everyone || l.assignedTo === this.user.id))
           .sort((a, b) => (b.updatedAt as string).localeCompare(a.updatedAt as string))
           .map((l) => ({
             mapboxId: l.mapboxId, name: l.name ?? null, phone: l.phone ?? null, latitude: l.latitude ?? null, longitude: l.longitude ?? null, pincode: l.pincode,
@@ -1858,6 +1860,39 @@ export class MockApi {
         const page = Number(url.searchParams.get('page') ?? 0)
         return ok(200, (L.history.get(decodeURIComponent(historyPath[1])) ?? []).slice(page * 50, page * 50 + 50))
       }
+      // As LeadService.forget: the business asked us to forget its details (DPDP)
+      const forgetPath = p.match(/^\/admin\/leads\/([^/]+)\/forget$/)
+      if (forgetPath && method === 'POST') {
+        const id = decodeURIComponent(forgetPath[1])
+        const b = (body ?? {}) as Json
+        const before = L.saved.get(id)
+        if (before ? b.version !== before.version : b.version != null) {
+          return fail(409, 'LEAD_CHANGED', 'Someone else changed this lead just now. Check it and save again.', before ? { lead: leadView(before) } : {})
+        }
+        if (before?.forgottenReason === 'ASKED') return fail(409, 'LEAD_FORGOTTEN', "This business asked us to forget its details. Don't contact it.")
+        const now = new Date().toISOString()
+        if (!before && !placesOf(((b.pincode as string | null) ?? '').trim())) return invalid({ pincode: 'not valid' })
+        const after: Json = before
+          ? {
+              ...before, name: null, phone: null, latitude: null, longitude: null, note: '', followUpOn: null, assignedTo: null,
+              whatsappOk: false, whatsappOkAt: null, whatsappOkBy: null, version: (before.version as number) + 1, updatedAt: now,
+              updatedBy: this.user.id, forgottenAt: now, forgottenReason: 'ASKED',
+            }
+          : {
+              mapboxId: id, pincode: (b.pincode as string).trim(), status: 'NEW', note: '', assignedTo: null, followUpOn: null,
+              name: null, phone: null, latitude: null, longitude: null, contactedAt: null, whatsappOk: false, whatsappOkAt: null,
+              whatsappOkBy: null, signedUpAt: null, creditedTo: null, version: 0, updatedAt: now, updatedBy: this.user.id,
+              forgottenAt: now, forgottenReason: 'ASKED',
+            }
+        L.saved.set(id, after)
+        // Its history keeps what happened, without notes or numbers
+        const events = (L.history.get(id) ?? []).map((e) =>
+          e.field === 'NOTE' || e.field === 'PHONE' ? { ...e, oldValue: null, newValue: null } : e,
+        )
+        events.unshift({ at: now, by: person(this.user.id), field: 'FORGOTTEN', oldValue: null, newValue: 'ASKED' })
+        L.history.set(id, events)
+        return ok(200, leadView(after))
+      }
       const leadPath = p.match(/^\/admin\/leads\/([^/]+)$/)
       if (leadPath && method === 'PUT') {
         // As LeadService.save, check by check in the same order
@@ -1883,6 +1918,7 @@ export class MockApi {
         if (before ? b.version !== before.version : b.version != null) {
           return fail(409, 'LEAD_CHANGED', 'Someone else changed this lead just now. Check it and save again.', before ? { lead: leadView(before) } : {})
         }
+        if (before?.forgottenReason === 'ASKED') return fail(409, 'LEAD_FORGOTTEN', "This business asked us to forget its details. Don't contact it.")
         const f = (b.followUpOn as string | null) ?? null
         if (f && f !== (before?.followUpOn ?? null) && (f < today || f > `${Number(today.slice(0, 4)) + 1}${today.slice(4)}`)) return invalid({ followUpOn: 'not valid' })
         const current = (before?.assignedTo as string | null) ?? null
@@ -1908,8 +1944,9 @@ export class MockApi {
           whatsappOk: consent, whatsappOkAt: consent ? (keep ? before!.whatsappOkAt : now) : null, whatsappOkBy: consent ? (keep ? before!.whatsappOkBy : this.user.id) : null,
           signedUpAt: before?.signedUpAt ?? null, creditedTo: before?.creditedTo ?? null,
           version: before ? (before.version as number) : 0, updatedAt: now, updatedBy: this.user.id,
+          forgottenAt: null, forgottenReason: null,
         }
-        const fields = ['status', 'note', 'assignedTo', 'followUpOn', 'name', 'phone', 'latitude', 'longitude', 'whatsappOk', 'whatsappOkAt']
+        const fields = ['status', 'note', 'assignedTo', 'followUpOn', 'name', 'phone', 'latitude', 'longitude', 'whatsappOk', 'whatsappOkAt', 'forgottenReason']
         // The same work saved again: the lead as it is, no new version or history
         if (before && fields.every((k) => (before[k] ?? null) === (after[k] ?? null))) return ok(200, leadView(before))
         if (before) after.version = (before.version as number) + 1
