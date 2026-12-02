@@ -614,3 +614,110 @@ test('a teammate’s change to the lead you have open is shown before you save, 
   await expect(glow).toContainText('Interested')
   expect(api.calledTimes('POST', '/api/v1/admin/leads/scan/')).toBe(1)
 })
+
+test('a business that asks to be forgotten: removed after a confirmation, marked "don\'t contact", never editable again', async ({ page, context, api }) => {
+  kukatpally(api)
+  api.leads.saved.set('mb-tia', {
+    mapboxId: 'mb-tia', pincode: '500072', status: 'CALLED', note: 'Owner Lakshmi: 9133576278', assignedTo: null, followUpOn: null, name: "Tia's Beauty Parlour",
+    phone: '9133576278', latitude: 17.49, longitude: 78.4, whatsappOk: false, version: 2, updatedAt: new Date().toISOString(), updatedBy: 'u-sita',
+  })
+  api.leads.history.set('mb-tia', [{ at: new Date().toISOString(), by: null, field: 'NOTE', oldValue: null, newValue: 'Owner Lakshmi: 9133576278' }])
+  await signedIn(context, api, 'ADMIN')
+  await page.goto('/leads')
+  await pickDistrict(page, 'medchal', /Medchal Malkajgiri/)
+  await page.getByRole('list', { name: 'Areas', exact: true }).getByText('500072').click()
+  await page.getByRole('button', { name: 'Search 1 area on the map' }).click()
+  const tia = page.getByRole('list', { name: 'Businesses' }).getByRole('listitem').filter({ hasText: "Tia's Beauty Parlour" })
+  await tia.getByRole('button', { name: 'Update' }).click()
+  const sheet = page.getByRole('dialog', { name: "Tia's Beauty Parlour" })
+
+  // One tap opens the confirmation, saying what goes; "Keep it" changes nothing
+  await sheet.getByRole('button', { name: 'They asked us to forget them' }).click()
+  await expect(sheet.getByText(/A locked copy is kept for a year, as the law requires, then erased/)).toBeVisible()
+  // Not the same as "Not interested", and "Keep it" is where the keyboard lands
+  await expect(sheet.getByText(/Just not interested\? Choose the status "Not interested" instead/)).toBeVisible()
+  await expect(sheet.getByRole('button', { name: 'Keep it' })).toBeFocused()
+  await sheet.getByRole('button', { name: 'Keep it' }).click()
+  expect(api.calls.some((c) => c.path.endsWith('/forget'))).toBe(false)
+
+  await sheet.getByRole('button', { name: 'They asked us to forget them' }).click()
+  await sheet.getByRole('button', { name: 'Yes, forget this business' }).click()
+  expect(api.calls.find((c) => c.path.endsWith('/admin/leads/mb-tia/forget'))?.body).toEqual({ version: 2, pincode: null })
+  await expect(sheet.getByText('Asked not to be contacted')).toBeVisible()
+  // Nothing to edit any more: no status, note or Save; Close only
+  await expect(sheet.getByLabel('Note')).toHaveCount(0)
+  await expect(sheet.getByRole('button', { name: 'Save' })).toHaveCount(0)
+  await sheet.getByRole('button', { name: 'Show history' }).click()
+  await expect(sheet.getByRole('list', { name: 'History' })).toContainText("the business asked us to forget its details: don't contact it")
+  await expect(sheet.getByRole('list', { name: 'History' })).not.toContainText('Lakshmi')
+  await sheet.getByRole('button', { name: 'Close', exact: true }).click()
+
+  // The card: "Don't contact", no Call button
+  await expect(tia).toContainText("Don't contact")
+  await expect(tia.getByRole('link', { name: /^Call / })).toHaveCount(0)
+  await expect(tia.getByRole('link', { name: 'Directions' })).toHaveCount(0)
+  expect(api.leads.saved.get('mb-tia')).toMatchObject({ name: null, phone: null, note: '', forgottenReason: 'ASKED', version: 3 })
+})
+
+test('forgetting a business nobody saved yet marks its area; one saved meanwhile shows the change first', async ({ page, context, api }) => {
+  kukatpally(api)
+  await signedIn(context, api, 'ADMIN')
+  await page.goto('/leads')
+  await pickDistrict(page, 'medchal', /Medchal Malkajgiri/)
+  await page.getByRole('list', { name: 'Areas', exact: true }).getByText('500072').click()
+  await page.getByRole('button', { name: 'Search 1 area on the map' }).click()
+  const list = page.getByRole('list', { name: 'Businesses' })
+
+  // Never saved: the area's pincode goes with it
+  const arifa = list.getByRole('listitem').filter({ hasText: 'Arifa mehandi artist' })
+  await arifa.getByRole('button', { name: 'Add note or status' }).click()
+  let sheet = page.getByRole('dialog', { name: 'Arifa mehandi artist' })
+  await sheet.getByRole('button', { name: 'They asked us to forget them' }).click()
+  await sheet.getByRole('button', { name: 'Yes, forget this business' }).click()
+  await expect(sheet.getByText('Asked not to be contacted')).toBeVisible()
+  expect(api.calls.find((c) => c.path.endsWith('/admin/leads/mb-arifa/forget'))?.body).toEqual({ version: null, pincode: '500072' })
+  await sheet.getByRole('button', { name: 'Close', exact: true }).click()
+
+  // A teammate saved Tia's after the sheet opened: their change is shown, nothing is forgotten until asked again
+  const tia = list.getByRole('listitem').filter({ hasText: "Tia's Beauty Parlour" })
+  await tia.getByRole('button', { name: 'Add note or status' }).click()
+  api.leads.saved.set('mb-tia', {
+    mapboxId: 'mb-tia', pincode: '500072', status: 'CALLED', note: 'Busy, call later', assignedTo: null, followUpOn: null, name: "Tia's Beauty Parlour",
+    phone: '9133576278', latitude: 17.49, longitude: 78.4, whatsappOk: false, version: 0, updatedAt: new Date().toISOString(), updatedBy: 'u-sita',
+  })
+  sheet = page.getByRole('dialog', { name: "Tia's Beauty Parlour" })
+  await sheet.getByRole('button', { name: 'They asked us to forget them' }).click()
+  await sheet.getByRole('button', { name: 'Yes, forget this business' }).click()
+  await expect(sheet.getByText(/Someone else changed this lead just now.*"Called".*Nothing was forgotten/)).toBeVisible()
+  // What the teammate saved is what the sheet shows now
+  await expect(sheet.getByLabel('Note')).toHaveValue('Busy, call later')
+  expect(api.leads.saved.get('mb-tia')?.forgottenReason).toBeUndefined()
+  expect(api.leads.saved.get('mb-tia')?.version).toBe(0)
+  await sheet.getByRole('button', { name: 'They asked us to forget them' }).click()
+  await sheet.getByRole('button', { name: 'Yes, forget this business' }).click()
+  await expect(sheet.getByText('Asked not to be contacted')).toBeVisible()
+  expect(api.leads.saved.get('mb-tia')).toMatchObject({ forgottenReason: 'ASKED', version: 1 })
+})
+
+test('a lead cleared after a year without contact says so, and saving it again works on it afresh', async ({ page, context, api }) => {
+  kukatpally(api)
+  api.leads.saved.set('mb-tia', {
+    mapboxId: 'mb-tia', pincode: '500072', status: 'CALLED', note: '', assignedTo: null, followUpOn: null, name: null,
+    phone: null, latitude: null, longitude: null, whatsappOk: false, version: 5, updatedAt: '2026-01-01T00:00:00Z', updatedBy: null,
+    forgottenAt: '2026-01-01T00:00:00Z', forgottenReason: 'INACTIVE',
+  })
+  await signedIn(context, api, 'ADMIN')
+  await page.goto('/leads')
+  await pickDistrict(page, 'medchal', /Medchal Malkajgiri/)
+  await page.getByRole('list', { name: 'Areas', exact: true }).getByText('500072').click()
+  await page.getByRole('button', { name: 'Search 1 area on the map' }).click()
+  const tia = page.getByRole('list', { name: 'Businesses' }).getByRole('listitem').filter({ hasText: "Tia's Beauty Parlour" })
+  await expect(tia).not.toContainText("Don't contact")
+  await tia.getByRole('button', { name: 'Update' }).click()
+  const sheet = page.getByRole('dialog', { name: "Tia's Beauty Parlour" })
+  await expect(sheet.getByText(/nobody\s+worked on it for a year. Saving it again starts afresh/)).toBeVisible()
+  await sheet.getByRole('button', { name: 'Visited', exact: true }).click()
+  await sheet.getByRole('button', { name: 'Save' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.leads.saved.get('mb-tia')).toMatchObject({ status: 'VISITED', forgottenReason: null, version: 6 })
+})
