@@ -126,6 +126,21 @@ flowchart LR
 
 A closed shop is never opened again (its owner registers a new one): no decision applies to it (the backend answers
 409 `WRONG_STATUS`), only notes. A hand-over to a new owner doesn't move the shop; its timeline says "Handed over to …".
+Closing also removes the shop's personal details (DPDP: the backend's `ShopRetirement`): the owner's name and the
+address show as "Removed", the map pin is rounded to the area, and the GSTIN, Udyam number, photos, video and
+registration document are gone; the barbers show as "Barber" without photos. A locked copy is kept for a year for
+lawful requests only; nothing in this app reads it.
+
+### A business that asks to be forgotten (Leads)
+
+DPDP lets a business owner withdraw consent or ask for their details to be erased. On a lead's sheet, "They asked us
+to forget them" opens a confirmation saying what goes; "Yes, forget this business" sends
+`POST /admin/leads/{id}/forget {version, pincode}` (the pincode only for a business nobody saved yet). The lead loses
+its name, phone, point, note, call-back, assignment and WhatsApp consent, and the notes and numbers in its history;
+it is marked **Don't contact** on every list (no Call button), its sheet says "Asked not to be contacted" with
+nothing to edit, and saving it is refused (409 `LEAD_FORGOTTEN`). A lead nobody worked on for a year is cleared by the
+backend on its own: its sheet says so, and saving it again starts afresh. A teammate's change meanwhile (409
+`LEAD_CHANGED`) is shown first, as for a save.
 
 ## How it works
 
@@ -273,6 +288,15 @@ time), `PHOTO_ORIGIN` (in production the account's exact `https://<account>.r2.c
 add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks search engines not to index it.
 
 ## Changelog
+
+### Unreleased — privacy (DPDP)
+
+Needs the backend's privacy round (`POST /admin/leads/{id}/forget`, `forgottenAt` and `forgottenReason` on leads).
+
+- **Leads: "They asked us to forget them"** on a lead's sheet, with a confirmation: the business's details are removed
+  and it is marked "Don't contact" for the whole team (see Flows).
+- **Forgotten leads shown as such:** "Don't contact" on the card with no Call button, "Asked not to be contacted" on
+  the sheet with nothing to edit; a lead cleared after a year without contact says so. The history says what happened.
 
 ### Unreleased — kirana admin screens
 

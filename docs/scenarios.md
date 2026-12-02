@@ -642,3 +642,26 @@ Kirana, only while `VITE_KIRANA_ENABLED=true`.
 | K38 | Map search not set up (a field agent scanning) | MAPBOX_* codes | Plain words ("Ask a super admin to add the map key on the server"), no setting names | — | e2e:leads | OK-tested |
 | K39 | An ADMIN with no designation | `TeamRole.NONE` (403 on every kirana call) | No Kirana in More, its addresses closed | — | unit:kirana | OK-tested |
 | K40 | Team: an agent's waiting visits | `GET /admin/team` `pendingLists` | "3 waiting: 2 salon visits, 1 shop re-check": each count links to that list filtered to the agent (only lists with any) | FieldAgentIT (pendingLists) | e2e:reachability "a super admin opens one field agent's businesses…" | OK-tested |
+
+## Privacy (DPDP): forgetting a business — 2026-12-02
+
+Checked against backend main `b8fb178` and the round's branch (PR #93, `3b91936`) and this app's `main` `0bd51af` before the round.
+
+| # | Journey | Scenario | API behaviour | App behaviour | Backend test | App test | Verdict |
+|---|---|---|---|---|---|---|---|
+| P1 | Leads | A saved business asks to be forgotten | `POST /admin/leads/{id}/forget {version, pincode: null}` → 200 lead, `forgottenReason ASKED`, version +1; name, phone, point, note, call-back, assignment, WhatsApp consent, history notes and numbers removed; a locked copy for a year; ADMIN_REQUEST in the security log | Confirmation first ("Keep it" changes nothing); then "Asked not to be contacted", nothing to edit, Close | LeadsIntegrationTest.aBusinessThatAsksToBeForgotten… | e2e:leads "a business that asks to be forgotten…" | OK-tested |
+| P2 | Leads | A business nobody saved asks | `{version: null, pincode}`; 400 VALIDATION_FAILED `pincode` without a known one | The area's pincode is sent; marked "Don't contact" | LeadsIntegrationTest.aBusinessNeverSavedIsMarkedNotToContact… | e2e:leads "forgetting a business nobody saved yet…" | OK-tested |
+| P3 | Leads | A teammate saved it after the sheet opened | 409 LEAD_CHANGED, details.lead | Their change is shown; nothing forgotten until confirmed again | LeadsIntegrationTest (LEAD_CHANGED) | e2e:leads "…one saved meanwhile shows the change first" | OK-tested |
+| P4 | Leads | Saving or forgetting a forgotten business again (another tab, an old page) | 409 LEAD_FORGOTTEN | "This business asked us to forget it, so it can't be changed. Don't contact it." | LeadsIntegrationTest (LEAD_FORGOTTEN) | — | OK-tested (backend) / OK-untested (app text) |
+| P5 | Leads | A forgotten business in a search | `lead.forgottenReason: ASKED` (the map still lists it) | "Don't contact" pill, no Call button, "Details" opens the sheet | — | e2e:leads "a business that asks…" | OK-tested |
+| P6 | Leads | My leads / due call-backs | Forgotten leads left out | Not listed | LeadsIntegrationTest (out of the lists) | mockApi mirrors it | OK-tested (backend) |
+| P7 | Leads | A lead nobody worked on for a year | LeadInactivityJob: `forgottenReason INACTIVE`, details cleared, locked copy; saving clears the mark | "Its details were cleared on …: nobody worked on it for a year. Saving it again starts afresh." | LeadsIntegrationTest (inactive) | e2e:leads "a lead cleared after a year…" | OK-tested |
+| P8 | Leads | Support staff or a customer calls forget | 404 (support, as every leads page); 403 (not an admin) | Leads isn't shown to support | LeadsIntegrationTest | e2e:leads "support staff never see Leads" | OK-tested |
+| P9 | Leads | History of a forgotten lead | The FORGOTTEN line; NOTE and PHONE lines without values | "the business asked us to forget its details: don't contact it"; no old note or number | LeadsIntegrationTest | e2e:leads | OK-tested |
+| P10 | Shops | A closed shop's details | Owner name and address "Removed", pin rounded, documents, photos and video gone, barbers "Barber" | Shown as the backend gives them | ShopOwnershipIntegrationTest (close) | — | OK-untested (app) |
+| P11 | Many at once | Two agents forgetting the same business together | One wins (row lock + version); the other 409 LEAD_CHANGED or LEAD_FORGOTTEN | The second sees the change | LeadsIntegrationTest (version) | — | OK-tested (backend) |
+| P12 | Leads | A teammate saved the lead while you were forgetting it | 409 LEAD_CHANGED, details.lead | Nothing forgotten; the sheet takes what they saved (except what you changed) and says "Nothing was forgotten…" | — | e2e:leads "…one saved meanwhile shows the change first" | GAP fixed (OK-tested) |
+| P13 | Leads | A teammate forgot it while your sheet was open | 409 LEAD_FORGOTTEN | The sheet turns read-only at once ("Asked not to be contacted"); the lists refresh | — | — | GAP fixed (OK-untested) |
+| P14 | Leads | Telling "they asked to be forgotten" from "not interested" | — | The confirmation says "Only if they asked us to delete their details. Just not interested? Choose…"; the link sits apart from Save; "Keep it" has the focus | — | e2e:leads "a business that asks…" | INCONVENIENCE fixed |
+| P15 | Leads | A forgotten business's card | — | "Don't contact"; no Call and no Directions | — | e2e:leads | GAP fixed (OK-tested) |
+
