@@ -21,6 +21,12 @@ export const leadsApi = {
   refresh: (pincode: string, shops: LeadSeen[], signal?: AbortSignal) =>
     api<LeadAreaStatus>('POST', `${L}/refresh/${encodeURIComponent(pincode)}`, { body: { shops }, signal }),
   save: (mapboxId: string, body: LeadIn) => api<Lead>('PUT', `${L}/${encodeURIComponent(mapboxId)}`, { body }),
+  /**
+   * The business asked us to forget its details (DPDP): version is the lead's (null if never saved), pincode only for
+   * one never saved. 200 with the lead, now "don't contact"; 409 LEAD_CHANGED (details.lead), 409 LEAD_FORGOTTEN.
+   */
+  forget: (mapboxId: string, version: number | null, pincode: string | null) =>
+    api<Lead>('POST', `${L}/${encodeURIComponent(mapboxId)}/forget`, { body: { version, pincode } }),
   /** A lead's history, newest first, 50 a page from page 0. */
   history: (mapboxId: string, page = 0) =>
     api<LeadEvent[]>('GET', `${L}/${encodeURIComponent(mapboxId)}/history${page ? `?page=${page}` : ''}`),

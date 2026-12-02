@@ -853,6 +853,13 @@ export interface Lead {
   version: number
   updatedAt: string | null
   updatedBy: LeadPerson | null
+  /** When its details were forgotten (DPDP); null if they weren't. Missing from older backends. */
+  forgottenAt?: string | null
+  /**
+   * ASKED: the business asked us to forget it: don't contact it, it can't be saved again. INACTIVE: nobody worked on it
+   * for a year, so its details were cleared: saving it again starts afresh. Null if not forgotten.
+   */
+  forgottenReason?: 'ASKED' | 'INACTIVE' | null
 }
 
 /** A Clozest salon; shopId only for super admins. */
@@ -966,7 +973,7 @@ export interface LeadIn {
 export interface LeadEvent {
   at: string
   by: LeadPerson | null
-  field: 'STATUS' | 'NOTE' | 'ASSIGNED' | 'FOLLOW_UP' | 'WHATSAPP' | 'PHONE' | 'SIGNED_UP'
+  field: 'STATUS' | 'NOTE' | 'ASSIGNED' | 'FOLLOW_UP' | 'WHATSAPP' | 'PHONE' | 'SIGNED_UP' | 'FORGOTTEN'
   oldValue: string | null
   newValue: string | null
 }
