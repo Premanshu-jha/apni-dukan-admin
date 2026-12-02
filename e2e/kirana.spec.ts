@@ -16,7 +16,7 @@ function review(id: string, code: string, minutesAgo: number, names: [string, st
 test('a super admin finds every kirana screen under More → Kirana', async ({ page, context, api }) => {
   await signedIn(context, api, 'SUPER_ADMIN')
   await page.goto('/more')
-  await page.getByRole('link', { name: 'Kirana' }).click()
+  await page.getByRole('link', { name: /^▦ Kirana/ }).click()
   await expect(page.getByRole('heading', { name: 'Kirana' })).toBeVisible()
   const nav = page.getByRole('navigation', { name: 'Kirana screens' })
   await expect(nav.getByRole('link')).toHaveCount(10)
@@ -30,7 +30,7 @@ test('a support person has no Kirana in More, and its addresses send them to the
   api.user = { ...api.user, designation: 'SUPPORT' }
   await page.goto('/more')
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Kirana' })).toBeHidden()
+  await expect(page.getByRole('link', { name: /^▦ Kirana/ })).toBeHidden()
   await page.goto('/kirana/orders')
   await expect(page).toHaveURL(/\/tickets/)
   expect(api.calls.some((c) => c.path.startsWith(KIRANA))).toBe(false)
@@ -42,7 +42,7 @@ test('a field agent sees only open orders and UPI IDs, with no Cancel; super-adm
   api.kirana.orders.push({ id: 'o9', orderNo: 1099, shopId: 's9', shopName: 'Someone Else Kirana', shopPhone: '9848012300', status: 'ACCEPTED', placedAt: ago(200), assignee: 'u5' })
   await signedIn(context, api, 'ADMIN')
   await page.goto('/more')
-  await page.getByRole('link', { name: 'Kirana' }).click()
+  await page.getByRole('link', { name: /^▦ Kirana/ }).click()
   const nav = page.getByRole('navigation', { name: 'Kirana screens' })
   await expect(nav.getByRole('link')).toHaveCount(2)
   await nav.getByRole('link', { name: /Open orders/ }).click()
