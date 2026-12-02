@@ -43,7 +43,7 @@ export function Analytics() {
   const pin = params.get('pincode')
   const pincode = pin && /^[1-9]\d{5}$/.test(pin) ? pin : null
   const [typed, setTyped] = useState(pincode ?? '')
-  const months = [6, 12, 24].includes(Number(params.get('months'))) ? Number(params.get('months')) : 12
+  const months = [6, 12, 24, 36].includes(Number(params.get('months'))) ? Number(params.get('months')) : 12
   const sort = params.get('sort') === 'bookings' ? 'bookings' : 'quiet'
   const problem = rangeProblem(range, todayInIndia())
 

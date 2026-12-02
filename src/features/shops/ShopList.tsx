@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
-import { useShopList } from '../../api/admin'
+import { useShopList, useTeam } from '../../api/admin'
 import { useAdmin } from '../../app/guards'
 import { isSuperAdmin } from '../../lib/roles'
 import { explain, fieldError, isNetwork } from '../../api/errors'
@@ -22,13 +22,18 @@ export function ShopList() {
   const type = params.get('type')
   const group = params.get('group')
   const waitingGroup = group === 'FIRST_VISIT' || group === 'RECHECK'
-  const unassignedOnly = superAdmin && waitingGroup && params.get('who') === 'UNASSIGNED'
+  const whoParam = superAdmin && waitingGroup ? params.get('who') : null
+  const unassignedOnly = whoParam === 'UNASSIGNED'
+  // One field agent's businesses (from the Team page's "N waiting"), a super admin only
+  const agent = whoParam && whoParam !== 'UNASSIGNED' ? whoParam : null
+  const team = useTeam(agent !== null)
+  const agentName = agent ? team.data?.find((m) => m.userId === agent)?.name ?? 'one agent' : null
   const [text, setText] = useState(params.get('q') ?? '')
   // 1 or 2 letters aren't sent (the backend refuses them): the whole list stays, with a hint
   const typed = searchable(text)
   const q = useDebounced(typed.q, 300)
   const ok = isShopType(type) && isGroup(group)
-  const list = useShopList(ok ? type : 'KIRANA', ok ? group : 'FIRST_VISIT', q, unassignedOnly ? 'UNASSIGNED' : 'ALL')
+  const list = useShopList(ok ? type : 'KIRANA', ok ? group : 'FIRST_VISIT', q, unassignedOnly ? 'UNASSIGNED' : agent ?? 'ALL')
   const now = useNow(60_000)
   const listRef = useRef<HTMLUListElement | null>(null)
   const countRef = useRef<HTMLParagraphElement | null>(null)
@@ -37,7 +42,7 @@ export function ShopList() {
   const loaded = list.data?.pages.flat().length ?? 0
   // "You're offline" from a tap on Show more: only for this list as it was then (gone with a new search, group or
   // type, or once a page loads)
-  const listKey = `${type} ${group} ${q} ${unassignedOnly}`
+  const listKey = `${type} ${group} ${q} ${whoParam}`
   const [offlineAt, setOfflineAt] = useState<{ key: string; loaded: number } | null>(null)
   // Leaving this list forgets the note (React's "adjust state while rendering"): coming back to it later, with its
   // pages still cached and the same count, must not bring an old "You're offline" back
@@ -67,9 +72,9 @@ export function ShopList() {
     if (!ok) return
     const next = new URLSearchParams({ type, group })
     if (q) next.set('q', q)
-    if (unassignedOnly) next.set('who', 'UNASSIGNED')
+    if (whoParam) next.set('who', whoParam)
     if (next.toString() !== params.toString()) setParams(next, { replace: true })
-  }, [q, ok, type, group, unassignedOnly, params, setParams])
+  }, [q, ok, type, group, whoParam, params, setParams])
 
   if (!ok) return <Navigate to="/" replace />
   const shops = list.data?.pages.flat() ?? []
@@ -95,13 +100,26 @@ export function ShopList() {
       </form>
       {superAdmin && waitingGroup && (
         <div className="flex gap-2" role="group" aria-label="Who visits">
-          <Chip selected={!unassignedOnly} onClick={() => setParams(withWho(params, null), { replace: true })}>
+          <Chip selected={!whoParam} onClick={() => setParams(withWho(params, null), { replace: true })}>
             All
           </Chip>
           <Chip selected={unassignedOnly} onClick={() => setParams(withWho(params, 'UNASSIGNED'), { replace: true })}>
             Unassigned
           </Chip>
+          {agent && (
+            <Chip selected onClick={() => undefined}>
+              {agentName}
+            </Chip>
+          )}
         </div>
+      )}
+      {agent && (
+        <p className="text-sm text-muted">
+          Showing {agentName}&apos;s businesses.{' '}
+          <button type="button" className="font-semibold text-link underline" onClick={() => setParams(withWho(params, null), { replace: true })}>
+            Show everyone&apos;s
+          </button>
+        </p>
       )}
       {list.isFetching && !list.isPending && !list.isFetchingNextPage && (
         <div className="flex justify-center">

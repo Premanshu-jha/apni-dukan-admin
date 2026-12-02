@@ -185,6 +185,90 @@ const SHOPS_PAGE = 50
 /** Timeline entries per page (ShopReviewStore.TIMELINE_PAGE): the shop page's first, then .../timeline. */
 const TIMELINE_PAGE = 50
 
+/** Kirana lists the backend gives at most this many of, no paging (OnlineService.LIST_MAX, REVIEWS_MAX). */
+const KIRANA_LIST_MAX = 100
+/** Catalogue and GS1 rows per page (KiranaChecks.PAGE, CatalogueAdminService.GS1_PAGE). */
+const KIRANA_PAGE = 50
+/** CatalogueAdminService.IMPORT_MAX_BYTES and IMPORT_MAX. */
+const KIRANA_IMPORT_MAX_BYTES = 2 * 1024 * 1024
+const KIRANA_IMPORT_MAX_ROWS = 5000
+/** FssaiCheckJob.MAX_TRIES: a CHECKING certificate is for a person once the AI tried this often. */
+const FSSAI_MAX_TRIES = 5
+
+/** Cursors.encode: base64url (no padding) of key + U+001F + id. */
+export function encodeCursor(key: string, id: string): string {
+  return Buffer.from(`${key}\u001f${id}`, 'utf8').toString('base64url')
+}
+
+/** Cursors.decode: the key and id, or null for a missing or broken token (then the first page). */
+function decodeCursor(token: string | null): [string, string] | null {
+  if (!token || token.length > 400) return null
+  const s = Buffer.from(token, 'base64url').toString('utf8')
+  const at = s.lastIndexOf('\u001f')
+  return at < 0 ? null : [s.slice(0, at), s.slice(at + 1)]
+}
+
+/** The bytes of the multipart part named "file" (RequestPart("file")), or null when there is none. */
+function multipartFile(raw: Buffer | null, contentType: string): Buffer | null {
+  const boundary = /boundary=(?:"([^"]+)"|([^;]+))/.exec(contentType)
+  if (!raw || !boundary) return null
+  const marker = Buffer.from(`--${boundary[1] ?? boundary[2]}`, 'latin1')
+  let at = raw.indexOf(marker)
+  while (at >= 0) {
+    const next = raw.indexOf(marker, at + marker.length)
+    if (next < 0) break
+    const part = raw.subarray(at + marker.length, next)
+    const headEnd = part.indexOf('\r\n\r\n')
+    const head = part.subarray(0, headEnd).toString('latin1')
+    if (/name="file"/.test(head)) return part.subarray(headEnd + 4, part.length - 2)   // the CRLF before the next marker
+    at = next
+  }
+  return null
+}
+
+/** CatalogueAdminService.parse: rows of a CSV (commas, quotes with "" inside, CRLF or LF), blank rows left out. */
+export function parseCsv(csv: string): string[][] {
+  const rows: string[][] = []
+  let row: string[] = []
+  let cell = ''
+  let quoted = false
+  const text = csv.startsWith('﻿') ? csv.slice(1) : csv
+  const push = () => {
+    row.push(cell)
+    cell = ''
+    if (row.some((c) => c.trim() !== '')) rows.push(row)
+    row = []
+  }
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') {
+        cell += '"'
+        i++
+      } else if (ch === '"') quoted = false
+      else cell += ch
+    } else if (ch === '"') quoted = true
+    else if (ch === ',') {
+      row.push(cell)
+      cell = ''
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++
+      push()
+    } else cell += ch
+  }
+  push()
+  return rows
+}
+
+/** KiranaChecks.checkDigitOk: EAN-8, UPC-A, EAN-13 and GTIN-14's check digit; other codes always pass. */
+export function checkDigitOk(code: string): boolean {
+  const n = code.length
+  if (![8, 12, 13, 14].includes(n) || !/^\d+$/.test(code)) return true
+  let sum = 0
+  for (let i = n - 2, w = 3; i >= 0; i--, w = 4 - w) sum += Number(code[i]) * w
+  return (10 - (sum % 10)) % 10 === Number(code[n - 1])
+}
+
 /**
  * An instant's microseconds since 1970, from the backend's text ("…T04:30:00.123456Z"): the backend orders and
  * pages by the microsecond, so the fake does too (a JavaScript Date keeps only milliseconds).
@@ -328,6 +412,8 @@ export class MockApi {
     byPincode: {} as Record<string, { created: Json[]; visits: Json[] }>,
     salons: [] as Json[],
     quietSalons: 0,
+    /** The salons behind the "3 days to pay" and "hidden" tiles (GET /admin/analytics/subscriptions/salons). */
+    subscriptionGroups: { GRACE: [] as Json[], HIDDEN: [] as Json[] } as Record<string, Json[]>,
     versions: [] as Json[],
     csv: 'Date (India),Salon\r\n',
   }
@@ -435,8 +521,15 @@ export class MockApi {
 
   /** Waiting businesses assigned to each member, as pendingVisits. */
   private withPending(m: Json): Json {
-    const pendingVisits = this.shops.filter((s) => this.waits(s) && (s.assignedTo as Json | null)?.id === m.userId).length
-    return { ...m, pendingVisits }
+    const mine = this.shops.filter((s) => this.waits(s) && (s.assignedTo as Json | null)?.id === m.userId)
+    // AdminTeamService.pendingLists: per list ("SALON:RECHECK"...), a re-check as ShopReviewStore.RECHECK_SQL counts one
+    const pendingLists: Record<string, number> = {}
+    for (const s of mine) {
+      const recheck = Boolean(this.extra.get(s.id as string)?.rechecking) || (s.status === 'PENDING_VISIT' && Boolean(s.everApproved))
+      const key = `${s.type as string}:${recheck ? 'RECHECK' : 'FIRST_VISIT'}`
+      pendingLists[key] = (pendingLists[key] ?? 0) + 1
+    }
+    return { ...m, pendingVisits: mine.length, pendingLists }
   }
 
   /** Adds a shop; `over` sets AdminShop fields, `extra` the page's other parts. */
@@ -670,7 +763,9 @@ export class MockApi {
     // Support files (photos and PDFs here, a video to the fake R2): before the body is read as JSON
     if (await this.ticketFiles.handle(route, url, method, this.user.id, this.cors())) return
     const raw = req.postData()
-    const body = raw ? JSON.parse(raw) : undefined
+    // A file upload (the kirana product master) is multipart, not JSON: read where it is answered
+    const multipart = (req.headers()['content-type'] ?? '').startsWith('multipart/form-data')
+    const body = raw && !multipart ? JSON.parse(raw) : undefined
     const auth = req.headers()['authorization'] ?? null
     this.calls.push({ method, path: url.pathname + url.search, body, auth, client: req.headers()['x-clozest-client'] ?? null, at: Date.now() })
     const p = url.pathname.replace(P, '')
@@ -824,7 +919,13 @@ export class MockApi {
         else if (/^\+?[\d\s-]{10,}$/.test(q)) rows = this.tickets.filter((t) => t.profile.some((s) => (s.lines as string[]).includes(`Phone: ${q.replace(/\D/g, '').slice(-10)}`)))
         else return fail(400, 'VALIDATION_FAILED', 'Some fields are not valid', { q: 'type a ticket number (CLZ-1042), a mobile number or an email' })
         if (support) rows = rows.filter((t) => t.assigneeId === this.user.id)
-        return ok(200, rows.slice(0, 50).map(summary))
+        // 50 a page, newest activity first: the next after the last one's lastMessageAt and id (both or neither)
+        const before = url.searchParams.get('before')
+        const beforeId = url.searchParams.get('beforeId')
+        if ((before === null) !== (beforeId === null)) return fail(400, 'VALIDATION_FAILED', 'Some fields are not valid', { beforeId: 'send before and beforeId together' })
+        const ordered = rows.map(summary).sort((a, b) => (b.lastMessageAt as string).localeCompare(a.lastMessageAt as string) || (a.id as string).localeCompare(b.id as string))
+        const rest = before === null ? ordered : ordered.filter((t) => (t.lastMessageAt as string) < before || ((t.lastMessageAt as string) === before && (t.id as string) > beforeId!))
+        return ok(200, rest.slice(0, 50))
       }
       if (p === '/admin/tickets/away' && method === 'GET') {
         const all = [...this.away].map(([userId, since]) => ({ userId, since }))
@@ -1707,9 +1808,14 @@ export class MockApi {
           .map((l) => ({
             mapboxId: l.mapboxId, name: l.name ?? null, phone: l.phone ?? null, latitude: l.latitude ?? null, longitude: l.longitude ?? null, pincode: l.pincode,
             places: placesOf(l.pincode as string) ?? l.pincode, status: l.status, followUpOn: l.followUpOn, note: l.note, assignedTo: person(l.assignedTo as string | null),
-            whatsappOk: l.whatsappOk, version: l.version,
+            whatsappOk: l.whatsappOk, version: l.version, updatedAt: l.updatedAt,
           }))
-        return ok(200, due)
+          .sort((a, b) => (a.followUpOn as string).localeCompare(b.followUpOn as string) || (a.mapboxId as string).localeCompare(b.mapboxId as string))
+        // 200 a page: the next after the last one's followUpOn and mapboxId
+        const afterDate = url.searchParams.get('afterDate')
+        const afterId = url.searchParams.get('afterId')
+        const rest = afterDate === null ? due : due.filter((d) => (d.followUpOn as string) > afterDate || ((d.followUpOn as string) === afterDate && (d.mapboxId as string) > afterId!))
+        return ok(200, rest.slice(0, 200))
       }
       if (p === '/admin/leads/mine' && method === 'GET') {
         const everyone = url.searchParams.get('everyone') === 'true'
@@ -1720,9 +1826,14 @@ export class MockApi {
           .map((l) => ({
             mapboxId: l.mapboxId, name: l.name ?? null, phone: l.phone ?? null, latitude: l.latitude ?? null, longitude: l.longitude ?? null, pincode: l.pincode,
             places: placesOf(l.pincode as string) ?? l.pincode, status: l.status, followUpOn: l.followUpOn ?? null, note: l.note, assignedTo: person(l.assignedTo as string | null),
-            whatsappOk: l.whatsappOk, version: l.version,
+            whatsappOk: l.whatsappOk, version: l.version, updatedAt: l.updatedAt,
           }))
-        return ok(200, mine)
+          .sort((a, b) => (b.updatedAt as string).localeCompare(a.updatedAt as string) || (a.mapboxId as string).localeCompare(b.mapboxId as string))
+        // 300 a page: the next after the last one's updatedAt and mapboxId
+        const afterAt = url.searchParams.get('afterUpdatedAt')
+        const afterId = url.searchParams.get('afterId')
+        const rest = afterAt === null ? mine : mine.filter((d) => (d.updatedAt as string) < afterAt || ((d.updatedAt as string) === afterAt && (d.mapboxId as string) > afterId!))
+        return ok(200, rest.slice(0, 300))
       }
       if (p === '/admin/leads/funnel' && method === 'GET') {
         if (!isSuper) return superOnly()
@@ -1742,7 +1853,11 @@ export class MockApi {
         return ok(200, { kind: district.kind, district: district.district, state: district.state, areas, people })
       }
       const historyPath = p.match(/^\/admin\/leads\/(.+)\/history$/)
-      if (historyPath && method === 'GET') return ok(200, L.history.get(decodeURIComponent(historyPath[1])) ?? [])
+      if (historyPath && method === 'GET') {
+        // 50 a page, newest first, from page 0
+        const page = Number(url.searchParams.get('page') ?? 0)
+        return ok(200, (L.history.get(decodeURIComponent(historyPath[1])) ?? []).slice(page * 50, page * 50 + 50))
+      }
       const leadPath = p.match(/^\/admin\/leads\/([^/]+)$/)
       if (leadPath && method === 'PUT') {
         // As LeadService.save, check by check in the same order
@@ -1860,6 +1975,15 @@ export class MockApi {
         return ok(200, a.fees)
       }
       if (p === '/admin/analytics/subscriptions' && method === 'GET') return ok(200, a.subscriptions)
+      // AnalyticsService.subscriptionGroup: 50 a page from page 0, with more; GRACE and HIDDEN from groups (a test's own)
+      if (p === '/admin/analytics/subscriptions/salons' && method === 'GET') {
+        const group = url.searchParams.get('group') ?? ''
+        const page = Number(url.searchParams.get('page') ?? 0)
+        const all = (group === 'TRIALS_ENDING' ? a.subscriptions.trialsEnding : group === 'PROBLEMS' ? a.subscriptions.problems
+          : group === 'GRACE' || group === 'HIDDEN' ? (a.subscriptionGroups[group] ?? []) : []) as unknown[]
+        if (!['TRIALS_ENDING', 'PROBLEMS', 'GRACE', 'HIDDEN'].includes(group)) return fail(400, 'VALIDATION_FAILED', 'Some fields are not valid', { group: 'not valid' })
+        return ok(200, { group, salons: all.slice(page * 50, page * 50 + 50), more: all.length > page * 50 + 50 })
+      }
       if (p === '/admin/analytics/people' && method === 'GET') {
         const r = range()
         if ('error' in r) return r.error
@@ -1940,7 +2064,381 @@ export class MockApi {
       return ok(200, this.testState())
     }
 
+    // ---------- kirana (KiranaAdminController) ----------
+    // CatalogueAdminService, CatalogueService and ScanService: super admins (403 SUPER_ADMIN_ONLY). OnlineService:
+    // super admins, or the field team (field agents and super admins; never support people) for open orders and UPI
+    // IDs to re-check (403 NOT_ALLOWED). Request bodies are validated (@Valid) before the service checks the role.
+    if (p.startsWith('/admin/kirana/')) {
+      const k = this.kirana
+      const supportPerson = this.user.adminRole === 'ADMIN' && this.user.designation === 'SUPPORT'
+      // UserDirectoryService.teamRole: an ADMIN is on the field team only as a FIELD_AGENT (no designation: NONE)
+      const onTeam = isSuper || (this.user.adminRole === 'ADMIN' && !supportPerson && (this.user.designation ?? 'FIELD_AGENT') === 'FIELD_AGENT')
+      // OnlineService.onlyAssignedTo: a field agent sees open orders and UPI IDs only of the shops assigned to them
+      const mineIfAgent = (row: Json) => isSuper || row.assignee === this.user.id
+      const superAdminOnly = () => fail(403, 'SUPER_ADMIN_ONLY', 'Only a super admin can do this.')
+      const notAllowed = () => fail(403, 'NOT_ALLOWED', "You can't do this.")
+      const nowIso = () => new Date().toISOString()
+      const todayIst = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10)
+      // A "Show more" (a request with a cursor) that fails, while failPages lasts (the rows shown must stay)
+      // Reading a list again that fails (500), while failReads lasts: the rows shown must stay, and it is said
+      if (method === 'GET' && k.failReads > 0 && p !== '/admin/kirana/waiting') {
+        k.failReads -= 1
+        return fail(500, 'INTERNAL_ERROR', 'Something went wrong. Please try again.')
+      }
+      const failPage = () => {
+        if (url.searchParams.get('cursor') && k.failPages > 0) {
+          k.failPages -= 1
+          return fail(500, 'INTERNAL_ERROR', 'Something went wrong. Please try again.')
+        }
+        return null
+      }
+
+      if (p === '/admin/kirana/catalogue/reviews' && method === 'GET') {
+        if (!isSuper) return superAdminOnly()
+        // Open ones, oldest first, at most REVIEWS_MAX (no paging)
+        const open = k.reviews.filter((r) => r.status === 'OPEN').sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+        return ok(200, open.slice(0, KIRANA_LIST_MAX).map(({ status: _status, ...r }) => r))
+      }
+      const review = p.match(/^\/admin\/kirana\/catalogue\/reviews\/([^/]+)$/)
+      if (review && method === 'POST') {
+        if (!body?.itemId) return invalid({ itemId: 'Choose an item' })
+        if (!isSuper) return superAdminOnly()
+        const r = k.reviews.find((x) => x.id === review[1])
+        if (!r) return fail(404, 'REVIEW_NOT_FOUND', 'No such review.')
+        if (r.status !== 'OPEN') return fail(409, 'REVIEW_DONE', 'Someone decided this already.')
+        const known = k.catalogue.some((i) => i.id === body.itemId) || [r.item, r.other].some((i) => (i as Json | null)?.id === body.itemId)
+        if (!known) return invalid({ itemId: 'Choose an item of the catalogue' })
+        r.status = 'DONE'
+        k.decisions.push({ reviewId: r.id, itemId: body.itemId })
+        return ok(204)
+      }
+      if (p === '/admin/kirana/catalogue/import' && method === 'POST') {
+        if (!isSuper) return superAdminOnly()
+        const file = multipartFile(req.postDataBuffer(), req.headers()['content-type'] ?? '')
+        if (!file || file.length === 0) return invalid({ file: 'The file is empty' })
+        if (file.length > KIRANA_IMPORT_MAX_BYTES) return fail(413, 'FILE_TOO_LARGE', 'At most 2 MB at a time: split the file.')
+        k.imports.push(file.toString('utf8'))
+        return this.kiranaImport(file.toString('utf8'), ok, invalid)
+      }
+      if (p === '/admin/kirana/gs1' && method === 'GET') {
+        if (!isSuper) return superAdminOnly()
+        const status = url.searchParams.get('status') ?? 'REFUSED'
+        if (!['WAITING', 'FOUND', 'NOT_FOUND', 'REFUSED'].includes(status)) return invalid({ status: 'WAITING, FOUND, NOT_FOUND or REFUSED' })
+        const failed = failPage()
+        if (failed) return failed
+        const rows = k.gs1
+          .filter((g) => g.status === status)
+          .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)) || String(b.id).localeCompare(String(a.id)))
+        const after = decodeCursor(url.searchParams.get('cursor'))
+        const rest = after ? rows.filter((g) => String(g.updatedAt) < after[0] || (g.updatedAt === after[0] && String(g.id) < after[1])) : rows
+        const page = rest.slice(0, KIRANA_PAGE)
+        const last = page[page.length - 1]
+        const counts: Json = {}
+        for (const g of k.gs1) counts[g.status as string] = ((counts[g.status as string] as number | undefined) ?? 0) + 1
+        return ok(200, { counts, switchedOn: k.gs1On, items: page, next: rest.length > KIRANA_PAGE ? encodeCursor(String(last.updatedAt), String(last.id)) : null })
+      }
+      if (p === '/admin/kirana/scans/stats' && method === 'GET') {
+        if (!isSuper) return superAdminOnly()
+        const asked = Number(url.searchParams.get('days') ?? 30)
+        if (!Number.isInteger(asked)) return invalid({ days: 'not valid' })
+        const d = Math.max(1, Math.min(90, asked))
+        const from = new Date(Date.parse(todayIst) - (d - 1) * 86_400_000).toISOString().slice(0, 10)
+        return ok(200, k.scans.filter((s) => String(s.day) >= from).sort((a, b) => String(b.day).localeCompare(String(a.day))))
+      }
+      if (p === '/admin/kirana/catalogue' && method === 'GET') {
+        if (!isSuper) return superAdminOnly()
+        const failed = failPage()
+        if (failed) return failed
+        const q = (url.searchParams.get('q') ?? '').trim().toLowerCase().slice(0, 100)
+        // By lower(name) COLLATE "C", then id; q anywhere in the name, or the start of a barcode
+        const key = (i: Json) => String(i.name).toLowerCase()
+        const rows = k.catalogue
+          .filter((i) => !q || key(i).includes(q) || (i.codes as string[]).some((c) => c.startsWith(q.toUpperCase())))
+          .sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : String(a.id).localeCompare(String(b.id))))
+        const after = decodeCursor(url.searchParams.get('cursor'))
+        const rest = after ? rows.filter((i) => key(i) > after[0] || (key(i) === after[0] && String(i.id) > after[1])) : rows
+        const page = rest.slice(0, KIRANA_PAGE)
+        const last = page[page.length - 1]
+        return ok(200, { items: page, next: rest.length > KIRANA_PAGE ? encodeCursor(key(last), String(last.id)) : null })
+      }
+      const item = p.match(/^\/admin\/kirana\/catalogue\/([^/]+)$/)
+      if (item && method === 'PATCH') {
+        // CatalogueEdit's annotations first
+        if (body?.version === undefined || body?.version === null) return invalid({ version: 'must not be null' })
+        if (typeof body.name === 'string' && ([...body.name].length < 2 || [...body.name].length > 100)) return invalid({ name: 'Use 2 to 100 letters' })
+        for (const [f, max] of [['brand', 60], ['size', 30], ['category', 40]] as const) {
+          if (typeof body[f] === 'string' && [...body[f]].length > max) return invalid({ [f]: `size must be between 0 and ${max}` })
+        }
+        if (typeof body.mrpPaise === 'number' && body.mrpPaise < 1) return invalid({ mrpPaise: 'The MRP must be more than ₹0' })
+        if (typeof body.mrpPaise === 'number' && body.mrpPaise > 10_000_000) return invalid({ mrpPaise: 'The MRP can be at most ₹1,00,000' })
+        if (!isSuper) return superAdminOnly()
+        const it = k.catalogue.find((i) => i.id === item[1])
+        if (!it) return fail(404, 'CATALOGUE_NOT_FOUND', 'No such catalogue item.')
+        if (it.version !== body.version) return fail(409, 'CATALOGUE_CHANGED', 'Someone changed this item just now. Reload and try again.')
+        // TextCleaner: the name always; brand, size and category blank → none
+        const next: Json = { ...it }
+        if (typeof body.name === 'string') {
+          const problem = textProblem(body.name, 2, 100)
+          if (problem) return invalid({ name: problem })
+          next.name = cleanText(body.name)
+        }
+        for (const [f, min, max] of [['brand', 1, 60], ['size', 1, 30], ['category', 2, 40]] as const) {
+          if (typeof body[f] !== 'string') continue
+          if (body[f].trim() === '') {
+            next[f] = null
+            continue
+          }
+          const problem = textProblem(body[f], min, max)
+          if (problem) return invalid({ [f]: problem })
+          next[f] = cleanText(body[f])
+        }
+        if (typeof body.mrpPaise === 'number') next.mrpPaise = body.mrpPaise
+        const same = ['name', 'brand', 'size', 'mrpPaise', 'category'].every((f) => next[f] === it[f])
+        if (same) return ok(200, it)
+        Object.assign(it, next, { version: (it.version as number) + 1, updatedAt: nowIso() })
+        return ok(200, it)
+      }
+      if (p === '/admin/kirana/fssai' && method === 'GET') {
+        if (!isSuper) return notAllowed()
+        const rejected = url.searchParams.get('status') === 'REJECTED'
+        const rows = k.fssai
+          .filter((f) => (rejected ? f.status === 'REJECTED' : f.status === 'CHECKING' && (f.tries as number) >= FSSAI_MAX_TRIES))
+          .sort((a, b) => {
+            const at = (f: Json) => (f.checkedAt as string | null) ?? ''
+            return rejected ? at(b).localeCompare(at(a)) : at(a).localeCompare(at(b))
+          })
+        return ok(200, rows.slice(0, KIRANA_LIST_MAX).map(({ validUntil: _v, ...f }) => f))
+      }
+      const fssai = p.match(/^\/admin\/kirana\/shops\/([^/]+)\/fssai$/)
+      if (fssai && method === 'POST') {
+        if (typeof body?.verified !== 'boolean') return invalid({ verified: 'must not be null' })
+        if (typeof body.fileId !== 'string' || typeof body.status !== 'string') {
+          return invalid({ ...(typeof body.fileId !== 'string' ? { fileId: 'must not be null' } : {}), ...(typeof body.status !== 'string' ? { status: 'must not be null' } : {}) })
+        }
+        if (typeof body.reason === 'string' && [...body.reason].length > 300) return invalid({ reason: 'size must be between 0 and 300' })
+        if (!isSuper) return notAllowed()
+        const f = k.fssai.find((x) => x.shopId === fssai[1])
+        if (!f || !f.fileId) return fail(409, 'NO_FSSAI', "This shop hasn't added its FSSAI certificate.")
+        // OnlineService.decideFssai: decided on what the admin saw (a new certificate or another decision meanwhile: 409)
+        if (f.fileId !== body.fileId || f.status !== body.status || !['CHECKING', 'REJECTED'].includes(f.status as string)) {
+          return fail(409, 'FSSAI_CHANGED', 'This certificate changed meanwhile (a new one was sent, or someone decided). Look at it again.', { status: f.status })
+        }
+        if (body.verified && (typeof body.validUntil !== 'string' || body.validUntil < todayIst)) {
+          return invalid({ validUntil: 'Enter the date the licence is valid until, as printed (not past)' })
+        }
+        f.status = body.verified ? 'VERIFIED' : 'REJECTED'
+        f.reason = body.verified ? null : (typeof body.reason === 'string' && body.reason.trim() ? body.reason.trim() : "The certificate couldn't be accepted.")
+        f.validUntil = body.verified ? body.validUntil : null
+        f.checkedAt = nowIso()
+        if (body.verified || body.endCurrent === true) f.keptUntil = null
+        k.decisions.push({ shopId: f.shopId, ...body })
+        return ok(200, { number: f.number, fileId: f.fileId, status: f.status, reason: f.reason, validUntil: f.validUntil, currentValidUntil: f.keptUntil ?? null, checkedAt: f.checkedAt })
+      }
+      if (p === '/admin/kirana/orders/open' && method === 'GET') {
+        if (!onTeam) return notAllowed()
+        const before = Date.now() - 2 * 3600_000
+        const rows = k.orders
+          .filter((o) => ['PLACED', 'ACCEPTED', 'PACKED', 'OUT_FOR_DELIVERY'].includes(o.status as string) && Date.parse(o.placedAt as string) < before)
+          .filter(mineIfAgent)
+          .sort((a, b) => String(a.placedAt).localeCompare(String(b.placedAt)))
+        return ok(200, rows.slice(0, KIRANA_LIST_MAX))
+      }
+      const cancel = p.match(/^\/admin\/kirana\/orders\/([^/]+)\/cancel$/)
+      if (cancel && method === 'POST') {
+        // RejectPart: @NotBlank "Say why", @Size(2, 200) "Use 2 to 200 letters"
+        const reason = typeof body?.reason === 'string' ? body.reason : ''
+        if (!reason.trim()) return invalid({ reason: 'Say why' })
+        if ([...reason].length < 2 || [...reason].length > 200) return invalid({ reason: 'Use 2 to 200 letters' })
+        if (!isSuper) return notAllowed()
+        const o = k.orders.find((x) => x.id === cancel[1])
+        if (!o) return fail(404, 'NOT_FOUND', 'Order not found')
+        if (!['PLACED', 'ACCEPTED', 'PACKED', 'OUT_FOR_DELIVERY'].includes(o.status as string)) {
+          return fail(409, 'WRONG_STATUS', 'Only an open, paid order can be cancelled.', { status: o.status })
+        }
+        const problem = textProblem(reason, 2, 200)
+        if (problem) return invalid({ reason: problem })
+        o.status = 'CANCELLED'
+        o.cancelReason = `Cancelled by Clozest: ${cleanText(reason)}`
+        return ok(204)
+      }
+      if (p === '/admin/kirana/upi-checks' && method === 'GET') {
+        if (!onTeam) return notAllowed()
+        return ok(200, [...k.upi].filter(mineIfAgent).sort((a, b) => String(a.changedAt).localeCompare(String(b.changedAt))).slice(0, KIRANA_LIST_MAX)
+          .map(({ assignee: _a, ...u }) => ({ previousId: null, ownerPhone: null, ...u })))
+      }
+      const upi = p.match(/^\/admin\/kirana\/shops\/([^/]+)\/upi-check$/)
+      if (upi && method === 'POST') {
+        // UpiChecked: @NotBlank @Size(max = 100) upiId, before the role
+        if (typeof body?.upiId !== 'string' || !body.upiId.trim()) return invalid({ upiId: 'must not be blank' })
+        if (!onTeam) return notAllowed()
+        const at = k.upi.findIndex((u) => u.shopId === upi[1])
+        // OnlineService.upiChecked: a field agent's shop that isn't theirs is 404 first (here: any shop not listed for them)
+        if (!isSuper && (at < 0 || k.upi[at].assignee !== this.user.id)) return fail(404, 'NOT_FOUND', 'Shop not found')
+        if (at >= 0 && k.upi[at].upiId !== body.upiId.trim()) {
+          return fail(409, 'UPI_CHANGED', 'The shop changed its UPI ID meanwhile. Check the new one with the owner.', k.upi[at].upiId ? { upiId: k.upi[at].upiId } : {})
+        }
+        if (at < 0) return fail(404, 'NOTHING_TO_CHECK', "This shop's UPI ID isn't waiting for a check.")
+        k.upi.splice(at, 1)
+        k.checkedUpi.push({ shopId: upi[1], upiId: body.upiId })
+        return ok(204)
+      }
+      if (p === '/admin/kirana/refunds/failed' && method === 'GET') {
+        if (!isSuper) return notAllowed()
+        return ok(200, [...k.refunds].filter((r) => !r.settled).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, KIRANA_LIST_MAX)
+          .map(({ settled: _s, ...r }) => ({ orderNos: null, shopNames: null, customerPhone: null, paymentId: null, ...r })))
+      }
+      const settle = p.match(/^\/admin\/kirana\/refunds\/([^/]+)\/settled$/)
+      if (settle && method === 'POST') {
+        // RefundSettled: @NotBlank @Size(max = 300) note, before the role
+        if (typeof body?.note !== 'string' || !body.note.trim()) return invalid({ note: 'must not be blank' })
+        if ([...body.note].length > 300) return invalid({ note: 'size must be between 0 and 300' })
+        if (!isSuper) return notAllowed()
+        // OnlineService.settleRefund: the note is cleaned (400) before the refund is looked at
+        const problem = textProblem(body.note, 2, 300)
+        if (problem) return invalid({ note: problem })
+        const r = k.refunds.find((x) => x.id === settle[1])
+        if (!r) return fail(404, 'NOT_FOUND', 'Refund not found')
+        if (r.settled) return fail(409, 'NOT_FAILED', "This refund isn't waiting any more: it was settled already, or went through.")
+        r.settled = cleanText(body.note)
+        return ok(204)
+      }
+      if (p === '/admin/kirana/waiting' && method === 'GET') {
+        // OnlineService.waiting: a field agent's own shops' open orders and UPI IDs; the rest for super admins only
+        if (!onTeam) return notAllowed()
+        const before = Date.now() - 2 * 3600_000
+        const open = k.orders.filter((o) => ['PLACED', 'ACCEPTED', 'PACKED', 'OUT_FOR_DELIVERY'].includes(o.status as string) && Date.parse(o.placedAt as string) < before).filter(mineIfAgent).length
+        const upiChecks = k.upi.filter(mineIfAgent).length
+        if (!isSuper) return ok(200, { openOrders: open, upiChecks, fssaiToCheck: null, failedRefunds: null, failedPayouts: null })
+        return ok(200, {
+          openOrders: open,
+          upiChecks,
+          fssaiToCheck: k.fssai.filter((f) => f.status === 'CHECKING' && (f.tries as number) >= FSSAI_MAX_TRIES).length,
+          failedRefunds: k.refunds.filter((r) => !r.settled).length,
+          failedPayouts: k.payouts.filter((x) => (x.status === 'FAILED' || x.status === 'REVERSED') && !String(x.failure ?? '').endsWith('sent again')).length,
+        })
+      }
+      if (p === '/admin/kirana/payouts' && method === 'GET') {
+        if (!isSuper) return notAllowed()
+        const status = url.searchParams.get('status') ?? 'FAILED'
+        return ok(200, k.payouts
+          .filter((x) => x.status === status)
+          .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)) || String(b.id).localeCompare(String(a.id)))
+          .slice(0, KIRANA_LIST_MAX)
+          .map((x) => ({ shopName: 'A shop', currentUpiId: x.upiId, upiRecheck: false, ...x, sentAgain: String(x.failure ?? '').endsWith('sent again') })))
+      }
+      const retry = p.match(/^\/admin\/kirana\/payouts\/([^/]+)\/retry$/)
+      if (retry && method === 'POST') {
+        if (!isSuper) return notAllowed()
+        const x = k.payouts.find((y) => y.id === retry[1])
+        if (!x) return fail(404, 'NOT_FOUND', 'Payout not found')
+        if (x.status !== 'FAILED' && x.status !== 'REVERSED') return fail(409, 'NOT_FAILED', 'Only a failed or reversed payout is sent again.')
+        // Its earnings were freed already (by a first retry, or a checked new UPI ID): nothing to send again
+        if (String(x.failure ?? '').endsWith('sent again')) return fail(409, 'SENT_AGAIN', 'This payout was sent again already.')
+        // Its earnings go into the next run; the payout itself stays FAILED or REVERSED, noted "sent again"
+        x.failure = `${x.failure ? `${x.failure as string} · ` : ''}sent again`
+        x.updatedAt = nowIso()
+        k.retried.push(x.id as string)
+        return ok(204)
+      }
+      return fail(404, 'NOT_FOUND', 'Not found.')
+    }
+
     return fail(404, 'NOT_FOUND', `No route ${method} ${p}`)
+  }
+
+  /**
+   * The kirana admin pages' data, as the backend keeps it (KiranaAdminController). Tests put rows in: reviews
+   * (ReviewView + status OPEN/DONE), the catalogue (CatalogueView), GS1 lookups, scan days, FSSAI certificates
+   * (FssaiCheckView; fileId null = none added), orders (OpenOrderView with any status), UPI re-checks, failed refunds and
+   * payouts (AdminPayoutView). Orders and UPI rows carry `assignee` (the field agent the shop is assigned to); a
+   * refund `settled` once settled.
+   */
+  kirana = {
+    reviews: [] as Json[],
+    catalogue: [] as Json[],
+    gs1: [] as Json[],
+    gs1On: true,
+    scans: [] as Json[],
+    fssai: [] as Json[],
+    orders: [] as Json[],
+    upi: [] as Json[],
+    refunds: [] as Json[],
+    payouts: [] as Json[],
+    /** How many "Show more" requests (with a cursor) of the catalogue or GS1 fail with 500. */
+    failPages: 0,
+    /** How many next reads (GET) of any kirana list fail with 500. */
+    failReads: 0,
+    /** Every import's CSV text that reached the backend. */
+    imports: [] as string[],
+    /** Review and FSSAI decisions, in order. */
+    decisions: [] as Json[],
+    /** Payouts sent again, in order. */
+    retried: [] as string[],
+    /** UPI IDs marked checked, with the ID the agent sent. */
+    checkedUpi: [] as Json[],
+  }
+
+  /** CatalogueAdminService.importMaster, row by row (the header names the columns; barcode and name needed). */
+  private kiranaImport(csv: string, ok: (status: number, json?: unknown) => Promise<void>, invalid: (details: Json) => Promise<void>) {
+    const k = this.kirana
+    const rows = parseCsv(csv)
+    if (rows.length === 0) return invalid({ file: 'The file is empty' })
+    const header = rows[0].map((h) => h.trim().toLowerCase())
+    const column = (...names: string[]) => names.map((n) => header.indexOf(n)).find((i) => i >= 0) ?? -1
+    const codeAt = column('barcode', 'ean', 'code', 'gtin')
+    const nameAt = column('name', 'item', 'item name', 'description', 'product')
+    if (codeAt < 0 || nameAt < 0) return invalid({ file: 'The first row must name the columns, with at least barcode and name' })
+    if (rows.length - 1 > KIRANA_IMPORT_MAX_ROWS) return invalid({ file: `At most ${KIRANA_IMPORT_MAX_ROWS} rows at a time: split the file` })
+    const brandAt = column('brand', 'company', 'mfr', 'manufacturer')
+    const sizeAt = column('size', 'pack size', 'weight', 'net qty', 'quantity')
+    const cell = (row: string[], at: number) => (at < 0 || at >= row.length || !row[at].trim() ? null : row[at].trim())
+    let added = 0
+    let confirmed = 0
+    let reviews = 0
+    const problems: Json[] = []
+    for (let n = 1; n < rows.length; n++) {
+      const row = rows[n]
+      const line = n + 1
+      const code = (cell(row, codeAt) ?? '').replace(/\s+/g, '').toUpperCase()
+      if (!/^[A-Z0-9-]{4,32}$/.test(code) || !checkDigitOk(code)) {
+        problems.push({ line, problem: "The barcode isn't valid" })
+        continue
+      }
+      const name = cell(row, nameAt)
+      if (!name || name.length < 2) {
+        problems.push({ line, problem: 'The name is missing' })
+        continue
+      }
+      const has = k.catalogue.find((i) => (i.codes as string[]).includes(code))
+      if (!has) {
+        k.catalogue.push(MockApi.catalogueItem({ name: name.slice(0, 100), brand: cell(row, brandAt), size: cell(row, sizeAt), codes: [code] }))
+        added++
+      } else if (String(has.name).toLowerCase() === name.toLowerCase()) {
+        confirmed++
+      } else if (k.reviews.some((r) => r.code === code && r.status === 'OPEN')) {
+        problems.push({ line, problem: 'This barcode is already on the review list' })
+      } else {
+        const other = MockApi.catalogueItem({ name: name.slice(0, 100), codes: [] })
+        k.catalogue.push(other)
+        k.reviews.push({
+          id: `rv-import-${k.reviews.length + 1}`, code, kind: 'IMPORT', status: 'OPEN',
+          item: { id: has.id, name: has.name, brand: has.brand, size: has.size, mrpPaise: has.mrpPaise, shops: 1 },
+          other: { id: other.id, name: other.name, brand: null, size: null, mrpPaise: null, shops: 0 },
+          shopName: null, note: 'A product master names this barcode differently', createdAt: new Date().toISOString(),
+        })
+        reviews++
+      }
+    }
+    return ok(200, { rows: rows.length - 1, added, confirmed, reviews, problems: problems.slice(0, 200), problemCount: problems.length })
+  }
+
+  /** A catalogue item as GET /admin/kirana/catalogue answers it. */
+  static catalogueItem(over: Json = {}): Json {
+    return {
+      id: `ci-${Math.random().toString(36).slice(2, 10)}`, name: 'An item', brand: null, size: null, unit: 'PIECE', mrpPaise: null,
+      category: null, pack: null, codes: [], version: 0, updatedAt: '2026-12-01T05:00:00Z', trusted: null, photoFileId: null,
+      photoUrl: null, ...over,
+    }
   }
 
   /** Support tickets (TicketService), newest last added. */

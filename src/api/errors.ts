@@ -84,6 +84,18 @@ export const ADMIN_MESSAGES: Record<string, string> = {
   NOT_A_FIELD_AGENT: "That person isn't a field agent on the team any more. Reload the team and choose again.",
   OWN_SHOP:
     "You work in this business (as its owner, a helper or a barber), so you can't decide on it or write notes about it. Ask another admin.",
+  // Kirana (KiranaAdminController)
+  NOT_ALLOWED: "Your role can't do this. Ask a super admin.",
+  REVIEW_DONE: 'Someone else decided this barcode meanwhile. The list now shows what is left.',
+  REVIEW_NOT_FOUND: 'This review is no longer there. The list now shows what is left.',
+  CATALOGUE_CHANGED: 'Someone changed this item after you opened it. The list now shows theirs: open it and edit again.',
+  CATALOGUE_NOT_FOUND: 'This item is no longer in the catalogue (a review decision may have removed it). The list now shows what is there.',
+  NO_FSSAI: "This shop hasn't added its FSSAI certificate (it may have been removed meanwhile). The list now shows what is left.",
+  NOTHING_TO_CHECK: "This shop's UPI ID isn't waiting for a check any more (checked already, by you or someone else). The list now shows what is left.",
+  NOT_FAILED: "This isn't waiting any more (it was done meanwhile, by you or someone else). The list now shows where it stands.",
+  SENT_AGAIN: 'This payout was sent again already (by you or someone else): its money goes into the next payout run.',
+  FSSAI_CHANGED: 'This certificate changed after you opened it (a new one was sent, or someone else decided). The list now shows it as it is: look at it again.',
+  UPI_CHANGED: 'The shop changed its UPI ID again while you were checking. The list now shows the new one: check that one with the owner.',
 }
 
 /** 409 WRONG_STATUS: "Someone else decided meanwhile: it is now Live." (details.status = the status now). */
@@ -144,6 +156,13 @@ const FIELD_NAMES: Record<string, string> = {
   body: 'The reply:',
   message: 'The message:',
   subject: 'The subject:',
+  itemId: 'The item:',
+  file: 'The file:',
+  validUntil: 'The valid-until date:',
+  mrpPaise: 'The MRP:',
+  brand: 'The brand',
+  size: 'The size',
+  category: 'The category',
 }
 
 /** "Too many tries from this network. Try again in 4 minutes." (from Retry-After; at least a minute). */

@@ -408,6 +408,8 @@ export interface TeamMember {
   pincodes: string[]
   /** Businesses waiting for their visit. */
   pendingVisits: number
+  /** The same per list ("SALON:FIRST_VISIT", "SALON:RECHECK", "KIRANA:FIRST_VISIT", "KIRANA:RECHECK"): only those with any. */
+  pendingLists?: Record<string, number>
   /** Support tickets given to them and not resolved yet (missing from an older backend: 0). */
   openTickets: number
   /** When they became an admin. */
@@ -983,6 +985,8 @@ export interface LeadDue {
   assignedTo: LeadPerson | null
   whatsappOk: boolean
   version: number
+  /** When it was last worked (My leads' order; with mapboxId, the next page's cursor). Missing from an older backend. */
+  updatedAt?: string
 }
 
 export interface LeadFunnel {
@@ -991,4 +995,236 @@ export interface LeadFunnel {
   state: string
   areas: { pincode: string; places: string; touched: number; contacted: number; interested: number; notInterested: number; signedUp: number }[]
   people: { person: LeadPerson; assigned: number; contacted: number; interested: number; signedUp: number }[]
+}
+
+// ---------- kirana admin (KiranaAdminController: StockResponses, OrderResponses) ----------
+
+/** One of a review's two items, and how many shops say the barcode is it (StockResponses.ReviewItem). */
+export interface KiranaReviewItem {
+  id: string
+  name: string
+  brand: string | null
+  size: string | null
+  mrpPaise: number | null
+  shops: number
+}
+
+/** CONFLICT (shops disagree), CORRECTION (a shop corrected a trusted link), IMPORT (a product master's row clashes). */
+export type KiranaReviewKind = 'CONFLICT' | 'CORRECTION' | 'IMPORT'
+
+/** A barcode for the team to decide (StockResponses.ReviewView): `item` is what the catalogue says now. */
+export interface KiranaReview {
+  id: string
+  code: string
+  kind: KiranaReviewKind
+  item: KiranaReviewItem | null
+  other: KiranaReviewItem | null
+  shopName: string | null
+  note: string | null
+  createdAt: string
+}
+
+/** POST /admin/kirana/catalogue/reviews/{id} (StockRequests.ReviewDecision). */
+export interface KiranaReviewDecision {
+  itemId: string
+}
+
+/** A row the import left out, and why (StockResponses.ImportProblem); `line` counts the header as line 1. */
+export interface KiranaImportProblem {
+  line: number
+  problem: string
+}
+
+/** What an import did (StockResponses.ImportResult): `problems` are the first 200, `problemCount` all of them. */
+export interface KiranaImportResult {
+  rows: number
+  added: number
+  confirmed: number
+  reviews: number
+  problems: KiranaImportProblem[]
+  problemCount: number
+}
+
+export type Gs1Status = 'WAITING' | 'FOUND' | 'NOT_FOUND' | 'REFUSED'
+
+/** A GS1 DataKart lookup (StockResponses.Gs1LookupView): CODE a barcode's picture, NAME a product without one. */
+export interface Gs1Lookup {
+  id: string
+  kind: 'CODE' | 'NAME'
+  code: string | null
+  status: Gs1Status
+  note: string | null
+  tries: number
+  shopId: string | null
+  shopName: string | null
+  productId: string | null
+  productName: string | null
+  itemName: string | null
+  updatedAt: string
+}
+
+/** GET /admin/kirana/gs1: 50 a page, newest change first; `counts` are of every lookup; `next` null on the last page. */
+export interface Gs1Page {
+  counts: Partial<Record<Gs1Status, number>>
+  switchedOn: boolean
+  items: Gs1Lookup[]
+  next: string | null
+}
+
+/** A day of scanning over every shop (StockResponses.ScanStatsView); unknownRate 0 to 1. */
+export interface ScanStatsDay {
+  day: string
+  shops: number
+  scans: number
+  unknown: number
+  unknownRate: number
+  sure: number
+  picked: number
+  created: number
+}
+
+/** A shared catalogue item (OrderResponses.CatalogueView); pack and trusted are for a shop's scan (null here). */
+export interface CatalogueItem {
+  id: string
+  name: string
+  brand: string | null
+  size: string | null
+  unit: 'PIECE' | 'KG'
+  mrpPaise: number | null
+  category: string | null
+  pack: number | null
+  codes: string[]
+  version: number
+  updatedAt: string
+  trusted: boolean | null
+  photoFileId: string | null
+  photoUrl: string | null
+}
+
+/** GET /admin/kirana/catalogue: 50 a page by name; `next` null on the last page. */
+export interface CataloguePage {
+  items: CatalogueItem[]
+  next: string | null
+}
+
+/**
+ * PATCH /admin/kirana/catalogue/{id} (OrderRequests.CatalogueEdit): a field left out is kept; "" clears brand, size
+ * or category. MRP can be changed, not removed.
+ */
+export interface CatalogueEdit {
+  version: number
+  name?: string
+  brand?: string
+  size?: string
+  mrpPaise?: number
+  category?: string
+}
+
+/** A shop's FSSAI certificate as the owner sees it (OrderResponses.FssaiView). */
+export interface FssaiView {
+  number: string | null
+  fileId: string | null
+  status: 'NONE' | 'CHECKING' | 'VERIFIED' | 'REJECTED'
+  reason: string | null
+  validUntil: string | null
+  currentValidUntil: string | null
+  checkedAt: string | null
+}
+
+/** A certificate waiting for a person, or refused (OrderResponses.FssaiCheckView). */
+export interface FssaiCheck {
+  shopId: string
+  shopName: string
+  number: string | null
+  fileId: string | null
+  status: 'CHECKING' | 'REJECTED'
+  reason: string | null
+  tries: number
+  checkedAt: string | null
+  /** During a renewal: the day the shop's earlier licence (and its orders) ends; null once past. */
+  keptUntil: string | null
+}
+
+/** POST /admin/kirana/shops/{shopId}/fssai (OrderRequests.FssaiDecision). */
+export interface FssaiDecision {
+  verified: boolean
+  reason?: string
+  validUntil?: string
+  endCurrent?: boolean
+  /** The certificate and status the list showed: a new one, or another admin's decision meanwhile, is 409 FSSAI_CHANGED. */
+  fileId: string
+  status: FssaiCheck['status']
+}
+
+export type OpenOrderStatus = 'PLACED' | 'ACCEPTED' | 'PACKED' | 'OUT_FOR_DELIVERY'
+
+/** A paid order still open 2 hours after it was placed (OrderResponses.OpenOrderView). */
+export interface OpenOrder {
+  id: string
+  orderNo: number
+  shopId: string
+  shopName: string
+  shopPhone: string | null
+  status: OpenOrderStatus
+  placedAt: string
+}
+
+/** A shop's UPI ID changed after approval, waiting for the field team (OrderResponses.UpiRecheckView). */
+export interface UpiRecheck {
+  shopId: string
+  shopName: string
+  /** The ID now; null when the shop has none (nothing to check: payouts stay on hold). */
+  upiId: string | null
+  /** The one it replaced (the last one the team checked); null if none was kept. */
+  previousId: string | null
+  /** The owner's phone, to call. */
+  ownerPhone: string | null
+  /** When it was changed (the last change). */
+  changedAt: string
+}
+
+/** A refund Razorpay refused (OrderResponses.FailedRefundView). */
+export interface FailedRefund {
+  id: string
+  checkoutId: string
+  amountPaise: number
+  reason: string
+  failure: string | null
+  updatedAt: string
+  /** Its order's number, or every order's of the checkout ("1042, 1043"). */
+  orderNos: string | null
+  shopNames: string | null
+  /** The customer's phone (null once their account is deleted). */
+  customerPhone: string | null
+  /** The Razorpay payment it was meant to go back to. */
+  paymentId: string | null
+}
+
+export type PayoutStatus = 'SENDING' | 'SENT' | 'PROCESSED' | 'FAILED' | 'REVERSED'
+
+/** A payout to a shop's UPI ID (OrderResponses.AdminPayoutView). */
+export interface AdminPayout {
+  id: string
+  shopId: string
+  shopName: string
+  amountPaise: number
+  upiId: string
+  status: PayoutStatus
+  failure: string | null
+  updatedAt: string
+  /** Sent again already: its earnings go into a later payout. */
+  sentAgain: boolean
+  /** The shop's UPI ID now (a payout sent again goes to it). */
+  currentUpiId: string | null
+  /** That ID waits for the field team's check: nothing is paid to it before. */
+  upiRecheck: boolean
+}
+
+/** What waits on the kirana screens for this person (KiranaWaitingView); null where a field agent has no such screen. */
+export interface KiranaWaiting {
+  openOrders: number
+  upiChecks: number
+  fssaiToCheck: number | null
+  failedRefunds: number | null
+  failedPayouts: number | null
 }

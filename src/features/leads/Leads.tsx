@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { useDue, useFunnel, useMine } from '../../api/leads'
+import { dueCountText, useDue, useFunnel, useMine } from '../../api/leads'
 import { explain } from '../../api/errors'
 import type { LeadDue } from '../../api/types'
 import { useAdmin } from '../../app/guards'
@@ -26,10 +26,10 @@ export function Leads() {
   const raw = params.get('view')
   const view: View = raw === 'due' || (raw === 'funnel' && superAdmin) ? raw : 'areas'
   const due = useDue(false)
-  const dueCount = due.data?.length ?? 0
+  const dueCount = due.data?.pages.flat().length ?? 0
   const options: Array<{ value: View; label: string }> = [
     { value: 'areas', label: 'Areas' },
-    { value: 'due', label: dueCount ? `Follow-ups (${dueCount})` : 'Follow-ups' },
+    { value: 'due', label: dueCount ? `Follow-ups (${dueCountText(dueCount, due.hasNextPage)})` : 'Follow-ups' },
     ...(superAdmin ? [{ value: 'funnel' as const, label: 'Funnel' }] : []),
   ]
   return (
@@ -54,6 +54,8 @@ function DueTab() {
   const dueQuery = useDue(superAdmin && everyone)
   const mineQuery = useMine(superAdmin && everyone, show === 'mine')
   const due = show === 'due' ? dueQuery : mineQuery
+  // Every page read, each lead once (one updated between pages isn't shown twice)
+  const items = [...new Map((due.data?.pages.flat() ?? []).map((d) => [d.mapboxId, d])).values()]
   const [editing, setEditing] = useState<LeadDue | null>(null)
   return (
     <section aria-labelledby="due-title" className="flex flex-col gap-3">
@@ -80,7 +82,7 @@ function DueTab() {
         <Loading />
       ) : due.isError && !due.data ? (
         <ErrorState message={explain(due.error)} onRetry={() => void due.refetch()} />
-      ) : due.data.length === 0 ? (
+      ) : items.length === 0 ? (
         show === 'due' ? (
           <EmptyState
             title="Nothing due"
@@ -93,8 +95,9 @@ function DueTab() {
           />
         )
       ) : (
+        <>
         <ul className="flex flex-col gap-2" aria-label="Follow-ups due">
-          {due.data.map((d) => (
+          {items.map((d) => (
             <li key={d.mapboxId}>
               <Card className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -125,6 +128,15 @@ function DueTab() {
             </li>
           ))}
         </ul>
+        {due.hasNextPage && (
+          <Button variant="secondary" busy={due.isFetchingNextPage} onClick={() => void due.fetchNextPage()}>
+            {show === 'due' ? 'Show more follow-ups' : 'Show more leads'}
+          </Button>
+        )}
+        {due.isFetchNextPageError && (
+          <p role="alert" className="text-sm text-bad">Couldn&apos;t load more: {explain(due.error)}. Tap Show more to try again.</p>
+        )}
+        </>
       )}
       {editing && (
         <LeadSheet
@@ -226,7 +238,7 @@ function FunnelTab() {
           {funnel.data.people.length > 0 && (
             <div className="overflow-x-auto rounded-2xl border border-line">
               <table className="w-full text-sm">
-                <caption className="sr-only">Funnel per person</caption>
+                <caption className="p-2 text-left text-xs text-muted">Per person{funnel.data.people.length >= 100 ? ' (top 100: most sign-ups first)' : ''}</caption>
                 <thead className="bg-raised text-left text-muted">
                   <tr>
                     <th className="p-2">Person</th>

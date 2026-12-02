@@ -2,14 +2,22 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { useAdmin } from '../../app/guards'
 import { Button, Card, Page, Pill } from '../../components/ui'
+import { kiranaOn } from '../../lib/config'
 import { DESIGNATION_LABELS, ROLE_LABELS } from '../../lib/labels'
 import { formatPhone } from '../../lib/phone'
 import { signOutHere } from '../auth/signOut'
+import { useKiranaWaiting } from '../../api/kirana'
+import { badgeText, kiranaScreensFor, waitingTotal } from '../kirana/menu'
 
-/** More: who is signed in, Leads, Analytics, Test mode and App releases (super admins), and Sign out. */
+/**
+ * More: who is signed in, Kirana (while switched on, for the field team: see kiranaScreensFor), Leads, Analytics,
+ * Test mode and App releases (super admins), and Sign out.
+ */
 export function More() {
   const me = useAdmin()
   const qc = useQueryClient()
+  const kirana = kiranaScreensFor(kiranaOn, me.adminRole, me.designation)
+  const kiranaWaiting = waitingTotal(kirana, useKiranaWaiting(kirana.length > 0).data)
   return (
     <Page title="More">
       <Card className="flex flex-col gap-1">
@@ -21,6 +29,18 @@ export function More() {
           </Pill>
         </div>
       </Card>
+      {kirana.length > 0 && (
+        <Link
+          to="/kirana"
+          className="flex min-h-12 items-center justify-between rounded-xl border border-line bg-surface px-4 font-semibold hover:bg-raised"
+        >
+          <span>▦ Kirana</span>
+          <span className="flex items-center gap-2">
+            {kiranaWaiting > 0 && <Pill tone="bad">{badgeText(kiranaWaiting)} waiting</Pill>}
+            <span aria-hidden>›</span>
+          </span>
+        </Link>
+      )}
       {me.adminRole === 'SUPER_ADMIN' && (
         <Link
           to="/leads"

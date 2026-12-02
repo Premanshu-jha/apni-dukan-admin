@@ -1,13 +1,19 @@
 import { Link, useSearchParams } from 'react-router'
 import { useDashboard, useLicenceAiUsage, useLicencesToFollowUp } from '../../api/admin'
-import { useDue } from '../../api/leads'
-import { explain } from '../../api/errors'
+import { dueCountText, useDue } from '../../api/leads'
+import { explain, messageOf } from '../../api/errors'
 import type { ShopType } from '../../api/types'
 import { Tabs } from '../../components/Tabs'
 import { useAdmin } from '../../app/guards'
 import { Banner, ErrorState, Loading, Page } from '../../components/ui'
 import { isSuperAdmin } from '../../lib/roles'
 import { GROUP_LABELS, GROUPS, isShopType, licenceAiProblem, licenceAiText, NO_ALERT_RECIPIENTS, SHOP_TYPES, TYPE_LABELS } from '../../lib/labels'
+import { firstTab, kiranaOn } from '../../lib/config'
+import { useKiranaWaiting } from '../../api/kirana'
+import { kiranaScreensFor, waitingOn } from '../kirana/menu'
+
+/** How many licences to follow up the backend lists at most (ShopAdminService.licencesToFollowUp). */
+const LICENCES_LISTED = 100
 
 /**
  * The six counts for kirana or salon; each opens its list. The tab is kept in the address (?type=SALON). A field
@@ -17,10 +23,11 @@ export function Dashboard() {
   const superAdmin = isSuperAdmin(useAdmin().adminRole)
   const [params, setParams] = useSearchParams()
   const raw = params.get('type')
-  const type: ShopType = isShopType(raw) ? raw : 'KIRANA'
+  // Salon first: it is live; kirana opens on its tab only once kirana is switched on (VITE_KIRANA_ENABLED)
+  const type: ShopType = isShopType(raw) ? raw : firstTab(kiranaOn)
   const board = useDashboard()
   const licences = useLicencesToFollowUp(superAdmin && type === 'SALON')
-  // Super admins, on both tabs: a stop is said wherever they land (Businesses opens on Kirana)
+  // Super admins, on both tabs: a stop is said wherever they land
   const ai = useLicenceAiUsage(superAdmin)
   const aiProblem = ai.data ? licenceAiProblem(ai.data) : null
 
@@ -28,6 +35,7 @@ export function Dashboard() {
     <Page title="Businesses">
       {!superAdmin && <p className="text-sm text-muted">Only the businesses assigned to you (by the pincodes you cover).</p>}
       <LeadsDue />
+      <KiranaWaitingNote />
       <Tabs
         label="Business type"
         value={type}
@@ -95,11 +103,24 @@ export function Dashboard() {
                 ) : null)}
             </section>
           )}
+          {superAdmin && type === 'SALON' && licences.isError && !licences.data && (
+            <section aria-labelledby="licences" className="flex flex-col gap-2">
+              <h2 id="licences" className="font-semibold">
+                Trade licences to follow up
+              </h2>
+              <ErrorState message={messageOf(licences.error)} onRetry={() => void licences.refetch()} />
+            </section>
+          )}
           {superAdmin && type === 'SALON' && licences.data && (
             <section aria-labelledby="licences" className="flex flex-col gap-2">
               <h2 id="licences" className="font-semibold">
-                Trade licences to follow up: {licences.data.length}
+                Trade licences to follow up: {licences.data.length >= LICENCES_LISTED ? `${LICENCES_LISTED}+` : licences.data.length}
               </h2>
+              {licences.data.length >= LICENCES_LISTED && (
+                <p className="text-sm text-muted">
+                  The {LICENCES_LISTED} waiting longest are shown. More appear here as these are dealt with.
+                </p>
+              )}
               {licences.data.length === 0 ? (
                 <p className="text-sm text-muted">None. Licences not accepted, or waiting over half an hour for their check, appear here.</p>
               ) : (
@@ -129,17 +150,45 @@ export function Dashboard() {
 /** Leads follow-ups due today or earlier (the signed-in person's), one tap away; and the way to find new salons. */
 function LeadsDue() {
   const due = useDue(false)
-  const n = due.data?.length ?? 0
+  const n = due.data?.pages.flat().length ?? 0
+  const count = dueCountText(n, due.hasNextPage)
   return (
     <Link
       to={n ? '/leads?view=due' : '/leads'}
       className="flex min-h-14 items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 hover:bg-raised"
     >
       <span className="min-w-0">
-        <span className="font-semibold">{n ? `Leads: ${n} follow-up${n === 1 ? '' : 's'} due` : 'Leads: find salons on the map'}</span>
+        <span className="font-semibold">{n ? `Leads: ${count} follow-up${n === 1 ? '' : 's'} due` : 'Leads: find salons on the map'}</span>
         <span className="block text-sm text-muted">{n ? 'Salons to call back today or earlier' : 'Search an area for salons and parlours to sign up'}</span>
       </span>
       <span aria-hidden>›</span>
     </Link>
+  )
+}
+
+/**
+ * Kirana work waiting for this person, on the screen they open first: paid orders stuck for 2 hours and UPI IDs to
+ * check come first (customers and shop payouts wait on them); each is one tap to its screen. Nothing while none wait.
+ */
+function KiranaWaitingNote() {
+  const me = useAdmin()
+  const screens = kiranaScreensFor(kiranaOn, me.adminRole, me.designation)
+  const waiting = useKiranaWaiting(screens.length > 0)
+  const items = screens
+    .map((s) => ({ s, n: waitingOn(s.to, waiting.data) ?? 0 }))
+    .filter((x) => x.n > 0)
+  if (items.length === 0) return null
+  return (
+    <Banner tone="warn">
+      <span className="font-semibold">Kirana waiting: </span>
+      {items.map((x, i) => (
+        <span key={x.s.to}>
+          {i > 0 && ' · '}
+          <Link to={x.s.to} className="font-semibold text-link underline">
+            {x.n} {x.s.label.toLowerCase()}
+          </Link>
+        </span>
+      ))}
+    </Banner>
   )
 }
