@@ -176,7 +176,7 @@ test('a search that can’t run says why and what to do, and a busy server is wa
   api.leads.scanError = { status: 503, code: 'MAPBOX_OFF', message: 'off' }
   await page.getByRole('button', { name: /Tick all shown \(4\)/ }).click()
   await page.getByRole('button', { name: 'Search 4 areas on the map' }).click()
-  await expect(page.getByText("Searching the map isn't set up yet. Ask a super admin to add the Mapbox key.")).toBeVisible()
+  await expect(page.getByText("Searching the map isn't set up yet. Ask a super admin to add the map key on the server.")).toBeVisible()
   // Busy once for one area, not on the map for another: the busy one is tried again, the other is marked
   api.leads.scanError = null
   api.leads.scanErrorFor.set('500072', { status: 503, code: 'SCAN_BUSY', message: 'busy', retryAfter: 1 })

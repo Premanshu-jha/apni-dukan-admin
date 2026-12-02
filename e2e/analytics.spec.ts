@@ -86,7 +86,22 @@ test('subscriptions show where salons stand, with the trials ending this week li
   await expect(page.getByText('1 already set up AutoPay')).toBeVisible()
   await expect(page.getByText('Razorpay (website) 2 · Google Play 1')).toBeVisible()
   await expect(page.getByRole('link', { name: /Sharp Cuts/ })).toHaveAttribute('href', '/shops/s-ending')
-  await expect(page.getByText('None right now.')).toBeVisible()
+  await expect(page.getByText('None right now.').first()).toBeVisible()
+})
+
+test('every salon behind the subscription tiles can be listed, past 50 and for the "3 days to pay" and hidden ones', async ({ page, context, api }) => {
+  const line = (i: number, state: string) => ({ shopId: `s-${state}-${i}`, name: `${state} Salon ${i}`, area: 'Kondapur', pincode: '500084', ends: new Date(Date.now() - 86_400_000).toISOString(), state, source: 'WEBSITE' })
+  api.analytics.subscriptions = { ...api.analytics.subscriptions, paymentProblems: 55, grace: 1, lapsed: 1, problems: Array.from({ length: 55 }, (_, i) => line(i, 'PAYING')) }
+  api.analytics.subscriptionGroups = { GRACE: [line(1, 'GRACE')], HIDDEN: [line(1, 'LAPSED')] }
+  await signedIn(context, api, 'SUPER_ADMIN')
+  await page.goto('/analytics?s=subscriptions')
+  await expect(page.getByText('Payment problems (55)')).toBeVisible()
+  await expect(page.getByRole('link', { name: /PAYING Salon 49/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /PAYING Salon 50/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Show more salons' }).click()
+  await expect(page.getByRole('link', { name: /PAYING Salon 54/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /GRACE Salon 1/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /LAPSED Salon 1/ })).toBeVisible()
 })
 
 test('bookings follow the days and the area picked, and the address keeps them', async ({ page, context, api }) => {
