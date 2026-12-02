@@ -87,7 +87,9 @@ reviews walk the list against the code.
 | App releases: per app (Partner / Customer), the screen updates CI sent (Pull back / Put back, Mark urgent / Not urgent any more) and the version numbers (on the Play Store, oldest allowed) | `/app-releases` | Super admin |
 | Analytics: Money (per month and source, monthly money now, CSV per month, Google's fee rates), Subscriptions, People, Bookings, Salons (least used first), App versions; days and pincode filters | `/analytics?s=money&from=&to=&pincode=` | Super admin |
 | Leads: Areas (district search, area search chips, search on the map, results and lead list), Follow-ups, Funnel | `/leads?view=areas\|due\|funnel` | Field agents (a tab), super admin (from More; Funnel) |
-| More: profile, Leads, Analytics, Test mode and App releases (super admin), Sign out | `/more` | Admins |
+| Kirana (only with `VITE_KIRANA_ENABLED=true`): open orders, UPI IDs to check | `/kirana`, `/kirana/orders`, `/kirana/upi` | Field agents, super admin |
+| Kirana: FSSAI certificates, catalogue reviews, catalogue, product master import, GS1 lookups, scan numbers, failed refunds, payouts | `/kirana/fssai`, `/kirana/reviews`, `/kirana/catalogue`, `/kirana/import`, `/kirana/gs1?status=`, `/kirana/scans?days=`, `/kirana/refunds`, `/kirana/payouts?status=` | Super admin |
+| More: profile, Kirana (when switched on), Leads, Analytics, Test mode and App releases (super admin), Sign out | `/more` | Admins |
 
 ## Flows
 
@@ -132,11 +134,12 @@ A closed shop is never opened again (its owner registers a new one): no decision
 ```
 src/
   api/        client, errors, auth (copied from the partner app), admin.ts (one function per admin call, and the
-              queries), types matching the contract
+              queries), kirana.ts (the kirana admin calls and queries), types matching the contract
   app/        routes, guards (signed in, on the team, AdminGate with /admin/me, SuperAdminOnly), the shell
   components/ ui kit, code input, Turnstile (copied), Photo (tap to enlarge), Tabs, TestModeBanner
   features/   auth (sign-in steps, not on the team, sign-out), shops (dashboard, list, shop page, decision and
-              note sheets), support, team, testmode, more
+              note sheets), support, team, testmode, more, kirana (menu.ts: who sees which kirana screen; one file
+              per screen; common.tsx: the lists' shared states)
   lib/        India time, labels, rules (decisions and form checks), links, roles, phone, storage, device
 e2e/          fake backend and journeys
 docs/         scenarios.md
@@ -213,6 +216,9 @@ the backend refuses one anyway, the list says the same instead of "Try again".
 
 - **403 code from the security config.** Not named in the contract; the fake uses `FORBIDDEN`. The app looks only at
   the status (403 or 404 on `/admin/me` = not on the team).
+- **Kirana import in the fake.** The backend matches an imported row to the catalogue's item with its NameMatcher; the
+  fake calls it the same product only when the names are equal (any case), otherwise a review. Payouts and failed
+  refunds in the fake are only what a test puts there (the backend's payout run isn't imitated).
 
 (Waiting time, the order of checks and the text rules were open in the first contract; the updated contract fixes
 them and the app follows it.)
@@ -267,6 +273,46 @@ time), `PHOTO_ORIGIN` (in production the account's exact `https://<account>.r2.c
 add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks search engines not to index it.
 
 ## Changelog
+
+### Unreleased — kirana admin screens
+
+Needs the backend's `KiranaAdminController` (`/api/v1/admin/kirana/*`) and `VITE_KIRANA_ENABLED=true`; with the switch
+off (main today) nothing of this shows and no kirana call is made.
+
+- **More → Kirana** lists the kirana screens a person may use (`src/features/kirana/menu.ts`, `kiranaScreensFor`): a
+  super admin all ten; a field agent only Open orders and UPI IDs to check; a support person none. The routes let in
+  only the same screens (`KiranaOnly`), so nobody finds out from a 403.
+- **Catalogue reviews** (`/kirana/reviews`): barcodes shops disagree on, oldest first, with both items; "It's this one"
+  decides after a confirm (it changes every shop's scan and can't be undone here). Someone deciding first (409
+  `REVIEW_DONE`) is said and the list read again.
+- **Import a product master** (`/kirana/import`): a CSV, at most 2 MB (checked before sending); the result gives the
+  counts and lists every bad row the server listed (it lists 200 at most, and says so when more were left out).
+- **Catalogue** (`/kirana/catalogue?q=`): search, 50 a page with "Show more items", Edit sends only what changed (with
+  the version); the app's checks and the server's reasons show on the fields. Saved by someone else meanwhile (409
+  `CATALOGUE_CHANGED`): the sheet keeps what was typed, shows the item as it is now, and Save again sends only this
+  admin's changes on the newer version.
+- **GS1 lookups** (`/kirana/gs1`): by status with counts, 50 a page, what each status means for the shops, and "Find
+  it in the catalogue" for a refused or unknown barcode. **Scan numbers** (`/kirana/scans`): a table per
+  day for 1, 7, 30 or 90 days.
+- **FSSAI certificates** (`/kirana/fssai`): To check and Refused; Approve with the valid-until date as printed (not
+  past), Refuse with the reason the owner reads (and, during a renewal, end the earlier licence now). Each decision
+  carries the certificate and status the list showed (409 `FSSAI_CHANGED` when another came or another admin decided).
+- **Open orders** (`/kirana/orders`): paid orders still open after 2 hours (a field agent: only their shops'), with Call
+  the shop; super admins can cancel one (refunded in full) behind a confirm sheet that needs the reason.
+- **UPI IDs to check** (`/kirana/upi`, a field agent: only their shops): the new ID and the one before, Call the owner,
+  and what to do if it isn't theirs; "Checked" sends the ID shown (409 `UPI_CHANGED` with the new one if the owner
+  changed it meanwhile). **Failed refunds** (`/kirana/refunds`): order numbers, shops, Call the customer, and
+  "Settled" with how it was paid back (it leaves the list; the customer sees the refund as done). **Payouts**
+  (`/kirana/payouts`): by status, each naming its shop; before Retry, where the money would go (and a warning when it
+  is the same UPI ID that failed); then "Sent again" (409 `SENT_AGAIN` the second time).
+- **What waits** (`GET /admin/kirana/waiting`): "Kirana waiting: …" on Businesses with a link per screen, a badge on the
+  More tab, "N waiting" on More's Kirana entry and on each screen's row.
+- **Team:** an agent's waiting visits link per list with their counts ("2 salon visits, 1 shop re-check").
+- Map search problems are said in plain words (no setting names) to field agents too.
+- Every list: loading, empty, an error with Try again; a failed refresh or "Show more" keeps the rows and says so; a
+  list the server caps at 100 without paging says "Showing the first 100 …" when full.
+- Not here yet: choosing a third item for a review (only the review's two), and opening the FSSAI certificate's picture
+  (the backend gives the team no link to a shop's file).
 
 ### Unreleased — Leads: searched areas update by themselves
 
