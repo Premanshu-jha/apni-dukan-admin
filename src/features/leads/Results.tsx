@@ -368,6 +368,8 @@ function KindBars({ rows }: { rows: Row[] }) {
 
 function ShopCard({ shop, places, onUpdate }: { shop: LeadShop; places: string; onUpdate: () => void }) {
   const lead = shop.lead
+  // The business asked us to forget it (DPDP): the map still lists it, but nobody calls, visits or messages it
+  const asked = lead?.forgottenReason === 'ASKED'
   const hours = hoursText(shop.hours)
   return (
     <Card className="flex flex-col gap-2">
@@ -379,6 +381,7 @@ function ShopCard({ shop, places, onUpdate }: { shop: LeadShop; places: string; 
         </Pill>
         {shop.clozest && <Pill tone="brand">Clozest: {STATUS_LABELS[shop.clozest.status]}</Pill>}
         {lead?.signedUpAt && <Pill tone="good">Signed up from this lead</Pill>}
+        {asked && <Pill tone="bad">Don't contact</Pill>}
         {shop.addedLive && <Pill tone="muted">New from the team</Pill>}
       </div>
       <p className="text-sm text-muted">
@@ -393,7 +396,9 @@ function ShopCard({ shop, places, onUpdate }: { shop: LeadShop; places: string; 
           Open "{shop.clozest.name}" on Clozest
         </Link>
       )}
-      {lead && (
+      {asked ? (
+        <p className="text-sm font-semibold text-bad">They asked us to forget their details. Don't call, visit or message them.</p>
+      ) : lead && (
         <p className="text-sm [overflow-wrap:anywhere]">
           <span className="font-semibold">{LEAD_STATUS_LABELS[lead.status]}</span>
           {lead.assignedTo ? ` · ${lead.assignedTo.name ?? 'someone who left'}` : ''}
@@ -403,7 +408,7 @@ function ShopCard({ shop, places, onUpdate }: { shop: LeadShop; places: string; 
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        {shop.phone && /^[6-9]\d{9}$/.test(shop.phone) ? (
+        {asked ? null : shop.phone && /^[6-9]\d{9}$/.test(shop.phone) ? (
           <a href={`tel:+91${shop.phone}`} className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 font-semibold text-link">
             Call {shop.phone}
           </a>
@@ -412,7 +417,7 @@ function ShopCard({ shop, places, onUpdate }: { shop: LeadShop; places: string; 
         ) : (
           <span className="inline-flex min-h-11 items-center text-sm text-muted">No phone on the map: visit</span>
         )}
-        {!!shop.latitude && !!shop.longitude && (
+        {!asked && !!shop.latitude && !!shop.longitude && (
           <a
             href={`https://www.google.com/maps/dir/?api=1&destination=${shop.latitude},${shop.longitude}`}
             target="_blank"
@@ -423,7 +428,7 @@ function ShopCard({ shop, places, onUpdate }: { shop: LeadShop; places: string; 
           </a>
         )}
         <Button variant="secondary" className="min-h-11" onClick={onUpdate}>
-          {lead ? 'Update' : 'Add note or status'}
+          {asked ? 'Details' : lead ? 'Update' : 'Add note or status'}
         </Button>
       </div>
     </Card>
