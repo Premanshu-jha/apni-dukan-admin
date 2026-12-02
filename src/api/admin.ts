@@ -2,6 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-qu
 import { api, apiFile } from './client'
 import { ApiError } from './errors'
 import type {
+  AnalyticsSalonLine,
   BookingsView,
   FeeSettings,
   MoneyView,
@@ -69,7 +70,7 @@ export function whenRoleMayHaveChanged(fn: () => void) {
  * SUPER_ADMIN_ONLY) or 404 (taken off the team, or a missing shop) re-reads /admin/me at once, so the guards move
  * the person on; the error still goes to the screen.
  */
-async function write<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function write<T>(method: string, path: string, body?: unknown): Promise<T> {
   try {
     return await api<T>(method, path, body === undefined ? {} : { body })
   } catch (e) {
@@ -151,10 +152,15 @@ export const adminApi = {
     return api<TicketSummary[]>('GET', `${A}/tickets?${params}`, { signal })
   },
   /** Tickets by a number (CLZ-1042), mobile number or email (`q`), or one account's (`requester`). */
-  searchTickets: (q: string | null, requester: string | null, signal?: AbortSignal) => {
+  searchTickets: (q: string | null, requester: string | null, signal?: AbortSignal, after: TicketSummary | null = null) => {
     const params = new URLSearchParams()
     if (q) params.set('q', q)
     if (requester) params.set('requester', requester)
+    if (after) {
+      // Exactly as received, like the ticket list's pages
+      params.set('before', after.lastMessageAt)
+      params.set('beforeId', after.id)
+    }
     return api<TicketSummary[]>('GET', `${A}/tickets/search?${params}`, { signal })
   },
   /** Super admins: every open ticket of one person to another (null: shared out by the rule). */
@@ -204,6 +210,9 @@ export const adminApi = {
   saveAnalyticsSettings: (body: { playFeeBps: number; userChoiceFeeBps: number; version: number }) =>
     write<FeeSettings>('PUT', `${A}/analytics/settings`, body),
   analyticsSubscriptions: () => api<SubscriptionsView>('GET', `${A}/analytics/subscriptions`),
+  /** Every salon behind a subscription tile, 50 a page from page 0. */
+  analyticsSubscriptionGroup: (group: SubscriptionGroup, page: number) =>
+    api<SubscriptionGroupView>('GET', `${A}/analytics/subscriptions/salons?group=${group}&page=${page}`),
   analyticsPeople: (range: DayRange) => api<PeopleView>('GET', `${A}/analytics/people?${rangeQuery(range)}`),
   analyticsBookings: (range: DayRange, pincode: string | null) =>
     api<BookingsView>('GET', `${A}/analytics/bookings?${rangeQuery(range)}${pincode ? `&pincode=${pincode}` : ''}`),
@@ -219,6 +228,15 @@ export const adminApi = {
   addTestEmail: (email: string, label: string) =>
     write<TestModeState>('POST', `${A}/test-mode/emails`, { email, label }),
   removeTestEmail: (email: string) => write<TestModeState>('DELETE', `${A}/test-mode/emails/${encodeURIComponent(email)}`),
+}
+
+/** The salons behind a subscription tile. */
+export type SubscriptionGroup = 'TRIALS_ENDING' | 'PROBLEMS' | 'GRACE' | 'HIDDEN'
+
+export interface SubscriptionGroupView {
+  group: SubscriptionGroup
+  salons: AnalyticsSalonLine[]
+  more: boolean
 }
 
 export const keys = {
@@ -244,6 +262,7 @@ export const keys = {
   analytics: ['admin', 'analytics'] as const,
   analyticsMoney: (months: number) => ['admin', 'analytics', 'money', months] as const,
   analyticsSubscriptions: ['admin', 'analytics', 'subscriptions'] as const,
+  analyticsSubscriptionGroup: (group: SubscriptionGroup) => ['admin', 'analytics', 'subscriptions', group] as const,
   analyticsPeople: (r: DayRange) => ['admin', 'analytics', 'people', r.from, r.to] as const,
   analyticsBookings: (r: DayRange, pincode: string | null) => ['admin', 'analytics', 'bookings', r.from, r.to, pincode] as const,
   analyticsSalons: (sort: string, pincode: string | null) => ['admin', 'analytics', 'salons', sort, pincode] as const,
@@ -442,13 +461,29 @@ export function useTicket(id: string) {
 }
 
 /** A search (or one person's tickets): asked only once something is typed or chosen. */
+/** Tickets per page of a search (TicketService.PAGE); a shorter page is the last. */
+export const TICKET_SEARCH_PAGE = 50
+
+/** A search's tickets, 50 a page: every one of a person's tickets can be reached with "Show more tickets". */
 export function useTicketSearch(q: string, requester: string | null) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: keys.ticketSearch(q, requester),
-    queryFn: ({ signal }) => adminApi.searchTickets(q || null, requester, signal),
+    queryFn: ({ signal, pageParam }) => adminApi.searchTickets(q || null, requester, signal, pageParam),
+    initialPageParam: null as TicketSummary | null,
+    getNextPageParam: (last: TicketSummary[]) => (last.length < TICKET_SEARCH_PAGE ? undefined : last[last.length - 1]),
     enabled: q.length > 0 || requester !== null,
     staleTime: 10_000,
     placeholderData: keepPreviousData,
   })
 }
 
+/** Every salon behind a subscription tile, page by page ("Show more salons"). */
+export function useSubscriptionGroup(group: SubscriptionGroup) {
+  return useInfiniteQuery({
+    queryKey: keys.analyticsSubscriptionGroup(group),
+    queryFn: ({ pageParam }) => adminApi.analyticsSubscriptionGroup(group, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last: SubscriptionGroupView, all) => (last.more ? all.length : undefined),
+    staleTime: 60_000,
+  })
+}
