@@ -9,6 +9,8 @@ import { ErrorState, Loading } from '../components/ui'
 import { forgetReturn, nextAfterSignIn, rememberReturn } from '../features/auth/flow'
 import { NotTeam } from '../features/auth/NotTeam'
 import { handlesTickets, isSuperAdmin, isSupport, isTeam, roleOf } from '../lib/roles'
+import { kiranaOn } from '../lib/config'
+import { mayOpenKirana } from '../features/kirana/menu'
 import { missingSteps, useSession } from '../store/session'
 
 /** Screens for signed-out people only (sign-in); a signed-in person goes on to the app. */
@@ -126,5 +128,18 @@ export function FieldTeamOnly() {
 export function TicketsOnly() {
   const me = useAdmin()
   if (!handlesTickets(me.adminRole, me.designation)) return <Navigate to="/" replace />
+  return <Outlet />
+}
+
+/**
+ * The kirana screens: only while kirana is switched on, and only the screens this person's role may use
+ * (kiranaScreensFor). Anyone else who types the address goes to their first page.
+ */
+export function KiranaOnly() {
+  const me = useAdmin()
+  const location = useLocation()
+  if (!mayOpenKirana(location.pathname, kiranaOn, me.adminRole, me.designation)) {
+    return <Navigate to={isSupport(me.adminRole, me.designation) ? '/tickets' : '/'} replace />
+  }
   return <Outlet />
 }

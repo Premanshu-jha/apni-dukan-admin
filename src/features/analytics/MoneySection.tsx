@@ -17,7 +17,7 @@ export function MoneySection({ months, onMonths }: { months: number; onMonths: (
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-2" role="group" aria-label="How many months">
-        {[6, 12, 24].map((m) => (
+        {[6, 12, 24, 36].map((m) => (
           <Chip key={m} selected={months === m} onClick={() => onMonths(m)}>
             Last {m} months
           </Chip>

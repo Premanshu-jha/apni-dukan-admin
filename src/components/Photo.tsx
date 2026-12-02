@@ -42,7 +42,12 @@ export function Photo({ url, label, className = '' }: { url: string | null; labe
   if (broken === url) {
     return (
       <div className={`flex aspect-[4/3] items-center justify-center rounded-xl border border-line p-2 text-center text-sm text-muted ${className}`}>
-        {label}: the link ran out. Pull to reload the page.
+        <span>
+          {label}: the link ran out.{' '}
+          <button type="button" className="font-semibold text-link underline" onClick={() => window.location.reload()}>
+            Reload
+          </button>
+        </span>
       </div>
     )
   }

@@ -10,6 +10,7 @@ import { MarkAway } from './MarkAway'
 import { Banner, Button, Card, Chip, EmptyState, ErrorState, Field, Loading, Page, Pill, Sheet } from '../../components/ui'
 import { DESIGNATION_LABELS, ROLE_LABELS } from '../../lib/labels'
 import { formatPhone } from '../../lib/phone'
+import { kiranaOn } from '../../lib/config'
 import { dateIst } from '../../lib/time'
 
 type View = 'members' | 'coverage'
@@ -18,6 +19,27 @@ type View = 'members' | 'coverage'
  * Team (super admins only): who can use this site, with Add / Edit / Remove, and "Move waiting visits" for a field
  * agent going on leave; the Coverage tab shows which pincodes are covered by whom.
  */
+/** The lists a field agent's waiting visits are in (AdminTeamService pendingVisits counts all of them). */
+const waitingLists = [
+  { type: 'SALON', group: 'FIRST_VISIT', label: 'salon visits', one: 'salon visit' },
+  { type: 'SALON', group: 'RECHECK', label: 'salon re-checks', one: 'salon re-check' },
+  ...(kiranaOn
+    ? [
+        { type: 'KIRANA', group: 'FIRST_VISIT', label: 'shop visits', one: 'shop visit' },
+        { type: 'KIRANA', group: 'RECHECK', label: 'shop re-checks', one: 'shop re-check' },
+      ]
+    : []),
+]
+
+/**
+ * The lists to link, each with its count (TeamMember.pendingLists): only those with any. Without the counts (an older
+ * backend), every list this site has, without numbers.
+ */
+export function listsWithCounts(lists: Record<string, number> | undefined): { type: string; group: string; label: string; one: string; count: number | null }[] {
+  if (!lists) return waitingLists.map((w) => ({ ...w, count: null }))
+  return waitingLists.map((w) => ({ ...w, count: lists[`${w.type}:${w.group}`] ?? 0 })).filter((w) => w.count > 0)
+}
+
 export function Team() {
   const [params] = useSearchParams()
   const view: View = params.get('view') === 'coverage' ? 'coverage' : 'members'
@@ -133,7 +155,24 @@ function Members({ onNotice }: { onNotice: (text: string | null) => void }) {
                           {m.pincodes.length > 6 ? ` +${m.pincodes.length - 6} more` : ''}
                         </span>
                       )}
-                      <span className="text-muted"> · {m.pendingVisits} waiting</span>
+                      {' · '}
+                      {m.pendingVisits > 0 ? (
+                        // The count holds every business waiting for this person's visit: first visits and re-checks,
+                        // salons and (with kirana on) shops; each list is one tap away, filtered to this person
+                        <>
+                          {m.pendingVisits} waiting:{' '}
+                          {listsWithCounts(m.pendingLists).map((w, i) => (
+                            <span key={w.label}>
+                              {i > 0 && ', '}
+                              <Link to={`/shops?type=${w.type}&group=${w.group}&who=${m.userId}`} className="font-semibold text-link underline">
+                                {w.count === null ? w.label : `${w.count} ${w.count === 1 ? w.one : w.label}`}
+                              </Link>
+                            </span>
+                          ))}
+                        </>
+                      ) : (
+                        <span className="text-muted">0 waiting</span>
+                      )}
                     </p>
                   )}
                 </div>

@@ -1,5 +1,8 @@
 import { NavLink, Outlet } from 'react-router'
 import { useTicketCounts } from '../api/admin'
+import { useKiranaWaiting } from '../api/kirana'
+import { badgeText, kiranaScreensFor, waitingTotal } from '../features/kirana/menu'
+import { kiranaOn } from '../lib/config'
 import { handlesTickets, tabsFor } from '../lib/roles'
 import { useAdmin } from './guards'
 
@@ -12,6 +15,10 @@ export function Shell() {
   const tabs = tabsFor(me.adminRole, me.designation)
   const counts = useTicketCounts(handlesTickets(me.adminRole, me.designation))
   const waiting = (counts.data?.mineOpen ?? 0) + (counts.data?.unassigned ?? 0)
+  // Kirana work waiting (open orders, UPI IDs, ...): on More, where the Kirana screens are
+  const kiranaScreens = kiranaScreensFor(kiranaOn, me.adminRole, me.designation)
+  const kirana = useKiranaWaiting(kiranaScreens.length > 0)
+  const kiranaWaiting = waitingTotal(kiranaScreens, kirana.data)
   return (
     <div className="mx-auto flex min-h-dvh max-w-lg flex-col md:max-w-2xl">
       <div className="flex flex-1 flex-col">
@@ -38,9 +45,15 @@ export function Shell() {
                   {waiting > 99 ? '99+' : waiting}
                 </span>
               )}
+              {t.to === '/more' && kiranaWaiting > 0 && (
+                <span className="absolute -right-3 -top-1 min-w-4 rounded-full bg-bad px-1 text-[10px] font-bold leading-4 text-white">
+                  {badgeText(kiranaWaiting)}
+                </span>
+              )}
             </span>
             {t.label}
-            {t.to === '/tickets' && waiting > 0 && <span className="sr-only">, {waiting} waiting on us</span>}
+            {t.to === '/tickets' && waiting > 0 && <span className="sr-only">, {waiting} to look at (yours open and unassigned)</span>}
+            {t.to === '/more' && kiranaWaiting > 0 && <span className="sr-only">, {kiranaWaiting} kirana things waiting</span>}
           </NavLink>
         ))}
       </nav>

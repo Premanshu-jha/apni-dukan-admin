@@ -127,7 +127,7 @@ function savedDistricts(): District[] {
 }
 
 /** Said when a search was cut short by the month's cap (the area's answer is shown; the rest wait). */
-export const CAP_REACHED = "This month's map searches are used up, so the search stopped. Ask a super admin to raise the monthly limit."
+export const CAP_REACHED = "This month's map searches are used up, so the search stopped. They start again on the 1st, or a super admin can raise the monthly limit on the server."
 
 /** Names compared as the backend does (case and dots don't matter: "Y.s.r." saved before is "Y.S.R." now). */
 export const placeKey = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()

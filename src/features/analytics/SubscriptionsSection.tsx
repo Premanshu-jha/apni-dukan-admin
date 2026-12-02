@@ -1,8 +1,8 @@
 import { Link } from 'react-router'
-import { useAnalyticsSubscriptions } from '../../api/admin'
+import { useAnalyticsSubscriptions, useSubscriptionGroup, type SubscriptionGroup } from '../../api/admin'
 import { explain } from '../../api/errors'
 import type { AnalyticsSalonLine } from '../../api/types'
-import { Card, EmptyState, ErrorState, Loading } from '../../components/ui'
+import { Button, Card, EmptyState, ErrorState, Loading } from '../../components/ui'
 import { dateIst } from '../../lib/time'
 import { Freshness, Section, SOURCE_LABELS, Stat, Stats, count, monthLabel } from './common'
 
@@ -62,11 +62,35 @@ export function SubscriptionsSection() {
         <p className="text-xs text-muted">Stopped: the salon&apos;s last paid month ended, its 3 days to pay are over, and no payment came after it.</p>
       </Section>
       <Section title="Free trials ending in the next 7 days, no AutoPay yet">
-        <SalonList salons={s.trialsEnding} empty="None: every trial ending this week has AutoPay, or none ends." ends="Trial ends" />
+        <GroupList group="TRIALS_ENDING" empty="None: every trial ending this week has AutoPay, or none ends." ends="Trial ends" />
       </Section>
-      <Section title="Payment problems">
-        <SalonList salons={s.problems} empty="None right now." ends="Paid up to" />
+      <Section title={`Payment problems (${count(s.paymentProblems)})`}>
+        <GroupList group="PROBLEMS" empty="None right now." ends="Paid up to" />
       </Section>
+      <Section title={`Time over, 3 days to pay (${count(s.grace)})`}>
+        <GroupList group="GRACE" empty="None right now." ends="Paid time ended" />
+      </Section>
+      <Section title={`Hidden for not paying (${count(s.lapsed)})`}>
+        <GroupList group="HIDDEN" empty="None." ends="Access ended" />
+      </Section>
+    </div>
+  )
+}
+
+/** Every salon of one group, 50 at a time with "Show more salons" (the tiles count them all). */
+function GroupList({ group, empty, ends }: { group: SubscriptionGroup; empty: string; ends: string }) {
+  const q = useSubscriptionGroup(group)
+  if (q.isPending) return <Loading />
+  if (q.isError && !q.data) return <ErrorState message={explain(q.error)} onRetry={() => void q.refetch()} />
+  return (
+    <div className="flex flex-col gap-2">
+      <SalonList salons={q.data.pages.flatMap((p) => p.salons)} empty={empty} ends={ends} />
+      {q.hasNextPage && (
+        <Button variant="secondary" busy={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+          Show more salons
+        </Button>
+      )}
+      {q.isFetchNextPageError && <p role="alert" className="text-sm text-bad">Couldn&apos;t load more: {explain(q.error)}</p>}
     </div>
   )
 }

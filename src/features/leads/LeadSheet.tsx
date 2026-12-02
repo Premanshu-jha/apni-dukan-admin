@@ -348,16 +348,24 @@ export function LeadSheet({
             {showHistory &&
               (history.isPending ? (
                 <Spinner small label="Loading history" />
-              ) : history.isError ? (
+              ) : history.isError && !history.data ? (
                 <p className="text-sm text-bad">{explain(history.error)}</p>
               ) : (
-                <ol className="flex flex-col gap-1 text-sm" aria-label="History">
-                  {history.data.map((h, i) => (
-                    <li key={i} className="text-muted [overflow-wrap:anywhere]">
-                      <span className="text-ink">{dateTimeIst(h.at)}</span> · {h.by?.name ?? (h.field === 'SIGNED_UP' ? 'Clozest' : 'Someone')}: {eventText(h)}
-                    </li>
-                  ))}
-                </ol>
+                <>
+                  <ol className="flex flex-col gap-1 text-sm" aria-label="History">
+                    {history.data.pages.flat().map((h, i) => (
+                      <li key={i} className="text-muted [overflow-wrap:anywhere]">
+                        <span className="text-ink">{dateTimeIst(h.at)}</span> · {h.by?.name ?? (h.field === 'SIGNED_UP' ? 'Clozest' : 'Someone')}: {eventText(h)}
+                      </li>
+                    ))}
+                  </ol>
+                  {history.hasNextPage && (
+                    <button type="button" className="min-h-11 self-start text-sm font-semibold text-link underline" disabled={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()}>
+                      {history.isFetchingNextPage ? 'Loading…' : 'Show older changes'}
+                    </button>
+                  )}
+                  {history.isFetchNextPageError && <p role="alert" className="text-sm text-bad">{explain(history.error)}</p>}
+                </>
               ))}
           </div>
         )}

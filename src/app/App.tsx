@@ -19,7 +19,18 @@ import { Analytics } from '../features/analytics/Analytics'
 import { AppReleases } from '../features/releases/AppReleases'
 import { TicketDetail } from '../features/tickets/TicketDetail'
 import { TicketList } from '../features/tickets/TicketList'
-import { AdminGate, FieldTeamOnly, FinishingProfile, SignedIn, SignedOutOnly, SuperAdminOnly, TicketsOnly } from './guards'
+import { Catalogue } from '../features/kirana/Catalogue'
+import { FailedRefunds } from '../features/kirana/FailedRefunds'
+import { Fssai } from '../features/kirana/Fssai'
+import { Gs1 } from '../features/kirana/Gs1'
+import { Import } from '../features/kirana/Import'
+import { Kirana } from '../features/kirana/Kirana'
+import { OpenOrders } from '../features/kirana/OpenOrders'
+import { Payouts } from '../features/kirana/Payouts'
+import { Reviews } from '../features/kirana/Reviews'
+import { ScanStats } from '../features/kirana/ScanStats'
+import { UpiChecks } from '../features/kirana/UpiChecks'
+import { AdminGate, FieldTeamOnly, FinishingProfile, KiranaOnly, SignedIn, SignedOutOnly, SuperAdminOnly, TicketsOnly } from './guards'
 import { Bare, Shell } from './Shell'
 
 export function App() {
@@ -60,6 +71,20 @@ export function App() {
               <Route path="/test-mode" element={<TestMode />} />
               <Route path="/app-releases" element={<AppReleases />} />
               <Route path="/analytics" element={<Analytics />} />
+            </Route>
+            {/* Kirana (VITE_KIRANA_ENABLED): each address only for the roles the backend allows (features/kirana/menu.ts) */}
+            <Route element={<KiranaOnly />}>
+              <Route path="/kirana" element={<Kirana />} />
+              <Route path="/kirana/orders" element={<OpenOrders />} />
+              <Route path="/kirana/upi" element={<UpiChecks />} />
+              <Route path="/kirana/fssai" element={<Fssai />} />
+              <Route path="/kirana/reviews" element={<Reviews />} />
+              <Route path="/kirana/catalogue" element={<Catalogue />} />
+              <Route path="/kirana/import" element={<Import />} />
+              <Route path="/kirana/gs1" element={<Gs1 />} />
+              <Route path="/kirana/scans" element={<ScanStats />} />
+              <Route path="/kirana/refunds" element={<FailedRefunds />} />
+              <Route path="/kirana/payouts" element={<Payouts />} />
             </Route>
             <Route
               path="*"

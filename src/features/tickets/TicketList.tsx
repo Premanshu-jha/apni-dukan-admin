@@ -42,6 +42,8 @@ export function TicketList() {
   const q = findable ? typed : ''
   const searching = q.length > 0 || requester !== null
   const found = useTicketSearch(q, requester)
+  // Every page read, a ticket once (one that moved up between pages isn't shown twice)
+  const results = [...new Map((found.data?.pages.flat() ?? []).map((x) => [x.id, x])).values()]
 
   // The search is in the address (replacing it): Back from a ticket comes back to the same results. Only a change of
   // what was typed writes it; the address changing by itself (the Tickets tab, a link) empties or fills the box.
@@ -98,7 +100,7 @@ export function TicketList() {
           {requester && (
             <p className="flex flex-wrap items-center gap-2 text-sm">
               <span className="[overflow-wrap:anywhere]">
-                Every ticket from {found.data?.[0]?.requester ?? 'this person'}
+                Every ticket from {results[0]?.requester ?? 'this person'}
                 {superAdmin ? '' : ' that is yours'}.
               </span>
               <button type="button" className="min-h-9 text-link underline" onClick={() => {
@@ -114,16 +116,26 @@ export function TicketList() {
             <Loading />
           ) : found.isError && !found.data ? (
             <Banner tone="bad">{explain(found.error)}</Banner>
-          ) : (found.data ?? []).length === 0 ? (
+          ) : results.length === 0 ? (
             <EmptyState title="No tickets found" body={superAdmin ? 'Check the number, mobile or email.' : 'Only your own tickets are searched.'} />
           ) : (
-            <ul className={`flex flex-col gap-2 ${found.isPlaceholderData ? 'opacity-50' : ''}`}>
-              {found.data!.map((t) => (
-                <li key={t.id}>
-                  <Row t={t} now={now} showAssignee={superAdmin} />
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className={`flex flex-col gap-2 ${found.isPlaceholderData ? 'opacity-50' : ''}`}>
+                {results.map((t) => (
+                  <li key={t.id}>
+                    <Row t={t} now={now} showAssignee={superAdmin} />
+                  </li>
+                ))}
+              </ul>
+              {found.hasNextPage && (
+                <Button variant="secondary" busy={found.isFetchingNextPage} onClick={() => void found.fetchNextPage()}>
+                  Show more tickets
+                </Button>
+              )}
+              {found.isFetchNextPageError && (
+                <p role="alert" className="text-sm text-bad">Couldn&apos;t load more tickets: {explain(found.error)}. Tap Show more tickets to try again.</p>
+              )}
+            </>
           )}
         </section>
       ) : (
