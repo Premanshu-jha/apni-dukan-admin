@@ -289,6 +289,23 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 
 ## Changelog
 
+### Unreleased — WhatsApp tickets
+
+Needs the backend's WhatsApp round (`source: WHATSAPP`, `requesterPhone`, `replyVia`, `whatsapp`,
+`whatsappDeliveries`, `POST /admin/tickets/{id}/whatsapp/{deliveryId}/retry`). With an older backend the screen
+works as before.
+
+- **WhatsApp tickets** show "WhatsApp" as their source, and the number they wrote from in the list and on the ticket
+  (tap to call), also for numbers with no Clozest account.
+- **Where the reply goes**, from the backend: "Your reply (sent on WhatsApp)", "(emailed to them)" or "(shown in their
+  app)". On WhatsApp: whether the 24-hour window is open (until when), or that a template goes first and the reply
+  when they tap Show reply, or that it waits for them to write when no template is set; files can be attached for
+  people without an account too.
+- **Delivery** under each reply on WhatsApp (sending, sent, delivered, read, waiting, not delivered) and **Try again**
+  on one that wasn't delivered, with a red banner at the top; the same for the "Got it" message.
+- Messages that came by WhatsApp say so; what the owner typed in the WhatsApp Business app shows as support, marked
+  as such. New history entries (WhatsApp template sent, reply waiting, not delivered, sent again).
+
 ### Unreleased — privacy (DPDP)
 
 Needs the backend's privacy round (`POST /admin/leads/{id}/forget`, `forgottenAt` and `forgottenReason` on leads).
