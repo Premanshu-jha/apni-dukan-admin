@@ -25,10 +25,12 @@ export const VIEW_LABELS: Record<TicketView, string> = {
   RESOLVED: 'Resolved',
   ACTIVE: 'Not resolved',
   UNASSIGNED: 'Unassigned',
+  DUE_SOON: 'Due soon',
+  OVERDUE: 'Overdue',
 }
 
 export function isTicketView(v: string | null): v is TicketView {
-  return v === 'OPEN' || v === 'WAITING' || v === 'RESOLVED' || v === 'ACTIVE' || v === 'UNASSIGNED'
+  return v === 'OPEN' || v === 'WAITING' || v === 'RESOLVED' || v === 'ACTIVE' || v === 'UNASSIGNED' || v === 'DUE_SOON' || v === 'OVERDUE'
 }
 
 /** What a history entry says, in words. */
@@ -49,12 +51,37 @@ export const EVENT_LABELS: Record<string, string> = {
   WHATSAPP_HELD: 'WhatsApp reply waiting',
   WHATSAPP_RELEASED: 'WhatsApp replies sent',
   WHATSAPP_RETRIED: 'WhatsApp message sent again',
+  WHATSAPP_EXPIRED: 'WhatsApp reply expired',
+  WHATSAPP_CANCELLED: 'WhatsApp message not sent',
+  WHATSAPP_OPTED_OUT: "Don't WhatsApp",
+  WHATSAPP_OPTED_IN: 'WhatsApp allowed again',
+  FORGOTTEN: 'Number forgotten',
+}
+
+/**
+ * Why a WhatsApp message wasn't delivered, in plain words (the backend's code is shown small after them). Unknown codes:
+ * "WhatsApp refused it".
+ */
+export function deliveryProblem(code: string | null): string {
+  const c = code ?? ''
+  if (c.startsWith('TEMPLATE_META_132')) return 'Template not approved'
+  if (c.startsWith('TEMPLATE_')) return 'The template could not be sent'
+  if (c === 'META_131026') return "This number can't get WhatsApp messages: call them"
+  if (c === 'META_131047') return "WhatsApp's 24-hour window had closed"
+  if (c === 'NO_ANSWER' || /^HTTP_5\d\d$/.test(c) || ['HTTP_429', 'META_130429', 'META_131016', 'META_131056', 'META_80007'].includes(c)) return 'WhatsApp was down or busy'
+  if (c === 'HELD_TOO_LONG') return "They didn't write for 7 days"
+  if (c === 'RECIPIENT_CHANGED' || c === 'PHONE_CHANGED') return 'That number is no longer theirs'
+  if (c === 'OPTED_OUT') return 'They asked not to get WhatsApp messages'
+  if (c === 'TOO_LATE') return 'Too late to send'
+  if (c === 'FILE_GONE') return 'The file was deleted'
+  return 'WhatsApp refused it'
 }
 
 /** How far one of our WhatsApp messages got, in words. */
 export const DELIVERY_LABELS: Record<string, string> = {
   PENDING: 'sending',
   HELD: 'waiting for them to tap "Show reply" or write',
+  EXPIRED: "expired: they didn't write for 7 days",
   SENT: 'sent',
   DELIVERED: 'delivered',
   READ: 'read',
