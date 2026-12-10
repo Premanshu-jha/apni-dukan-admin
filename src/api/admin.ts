@@ -178,9 +178,12 @@ export const adminApi = {
     write<AwayChange>('PUT', `${A}/tickets/away/${encodeURIComponent(userId)}`, { away }),
   ticketStats: () => api<TicketStats>('GET', `${A}/tickets/stats`),
   ticket: (id: string) => api<TicketDetail>('GET', `${A}/tickets/${encodeURIComponent(id)}`),
-  /** Emails the answer to them; `resolve` also resolves the ticket. */
+  /** Sends the answer (on WhatsApp when they wrote there last, else by email); `resolve` also resolves the ticket. */
   replyTicket: (id: string, seenSeq: number, body: string, resolve: boolean, fileIds: string[] = []) =>
     write<TicketDetail>('POST', `${A}/tickets/${encodeURIComponent(id)}/reply`, { seenSeq, body, resolve, fileIds }),
+  /** A WhatsApp message that wasn't delivered goes again (409 NOT_FAILED when it isn't one any more). */
+  retryWhatsApp: (id: string, deliveryId: string) =>
+    write<TicketDetail>('POST', `${A}/tickets/${encodeURIComponent(id)}/whatsapp/${encodeURIComponent(deliveryId)}/retry`, {}),
   /** Resolves without emailing anyone. */
   closeTicket: (id: string, seenSeq: number, version: number) =>
     write<TicketDetail>('POST', `${A}/tickets/${encodeURIComponent(id)}/close`, { seenSeq, version }),

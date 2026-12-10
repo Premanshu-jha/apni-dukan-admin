@@ -471,7 +471,8 @@ export interface TestModeState {
 
 /** OPEN: waiting on us. WAITING: we replied, waiting on them. RESOLVED: answered (their reply opens it again). */
 export type TicketStatus = 'OPEN' | 'WAITING' | 'RESOLVED'
-export type TicketSource = 'EMAIL' | 'CUSTOMER' | 'PARTNER'
+/** Where it came from: an email, either app, or a WhatsApp message to the support number. */
+export type TicketSource = 'EMAIL' | 'CUSTOMER' | 'PARTNER' | 'WHATSAPP'
 /** The lists: ACTIVE = open or waiting; UNASSIGNED is for super admins. */
 export type TicketView = 'ACTIVE' | 'OPEN' | 'WAITING' | 'RESOLVED' | 'UNASSIGNED'
 
@@ -490,6 +491,35 @@ export interface TicketSummary {
   assigneeName: string | null
   createdAt: string
   lastMessageAt: string
+  /** The WhatsApp number they wrote from ("+91 98480 12345"); null when nobody wrote from WhatsApp. Missing before WhatsApp tickets. */
+  requesterPhone?: string | null
+}
+
+/** One WhatsApp message we sent or will send (TicketService.Delivery). */
+export interface WhatsAppDelivery {
+  id: string
+  /** ACK: the "Got it" reply. REPLY: the words. FILE: one file. */
+  kind: 'ACK' | 'REPLY' | 'FILE'
+  fileId: string | null
+  /** HELD: waits for them to answer the template (or write again). FAILED: not delivered (Try again). */
+  status: 'PENDING' | 'HELD' | 'SENT' | 'DELIVERED' | 'READ' | 'FAILED' | 'CANCELLED'
+  /** Why it failed: META_ and Meta's code, HTTP_ and a status, NO_ANSWER, TEMPLATE_... */
+  error: string | null
+  sentAt: string | null
+}
+
+/** A ticket's WhatsApp side (TicketService.WhatsApp). */
+export interface TicketWhatsApp {
+  /** The number they wrote from; null once their account was deleted. */
+  phone: string | null
+  /** Until when a reply goes as a normal WhatsApp message (24 hours from their newest); null: closed. */
+  windowOpenUntil: string | null
+  /** The template for replies outside the window is set on the server. */
+  templateReady: boolean
+  waiting: number
+  failed: number
+  /** Messages not tied to a reply (the "Got it"). */
+  other: WhatsAppDelivery[]
 }
 
 export interface TicketMessage {
@@ -505,6 +535,10 @@ export interface TicketMessage {
   at: string
   /** Photos, videos and PDFs sent with it in the apps or with a reply. Missing from a backend before round 4a. */
   files?: MessageFile[]
+  /** It came by WhatsApp (IN), or the owner typed it in the WhatsApp Business app (OUT). */
+  whatsapp?: boolean
+  /** Our reply's WhatsApp messages (its words and files), with how far each got. */
+  whatsappDeliveries?: WhatsAppDelivery[]
 }
 
 /** A file on a ticket message (a photo, video or PDF shown; any other kind only downloaded). */
@@ -557,6 +591,10 @@ export interface TicketDetail {
   version: number
   /** False when the first email's sender couldn't be proven: confirm who it is before acting on it. */
   senderVerified: boolean
+  /** Where a reply goes now; null: nowhere (close it). Missing before WhatsApp tickets: by email when there is an address. */
+  replyVia?: 'WHATSAPP' | 'EMAIL' | 'APP' | null
+  /** Null when nobody wrote on it from WhatsApp. */
+  whatsapp?: TicketWhatsApp | null
 }
 
 /** GET /admin/tickets/counts: for the menu badge. */
