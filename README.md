@@ -303,8 +303,20 @@ works as before.
   people without an account too.
 - **Delivery** under each reply on WhatsApp (sending, sent, delivered, read, waiting, not delivered) and **Try again**
   on one that wasn't delivered, with a red banner at the top; the same for the "Got it" message.
-- Messages that came by WhatsApp say so; what the owner typed in the WhatsApp Business app shows as support, marked
-  as such. New history entries (WhatsApp template sent, reply waiting, not delivered, sent again).
+- Messages that came by WhatsApp say so; what the owner typed in the WhatsApp Business app shows as "Owner, from the
+  WhatsApp Business app". New history entries (template sent, reply waiting or expired, not delivered or not sent,
+  sent again, "Don't WhatsApp", number forgotten).
+- **Matched by WhatsApp number only** next to "Who asked" when the profile is the account with that number.
+- **Delivery in plain words** ("WhatsApp was down or busy", "This number can't get WhatsApp messages: call them",
+  "Template not approved"), the backend's code small after them; "wasn't" / "weren't" by count; expired replies with
+  Try again; Try again while offline says so.
+- **"Don't WhatsApp them"** / "Allow WhatsApp again" on a WhatsApp ticket; **"Forget this number"** for a number with no
+  account (a confirmation says what goes).
+- **The 15-day grievance promise** on every ticket: "Due by" (amber in the last 3 days, red "Overdue since" after),
+  "Due soon" and "Overdue" filters with counts, and "Not acknowledged" when our "we've got it" didn't reach them.
+- **WhatsApp disconnected** banner (open the Business app on the support phone and reconnect), and for super admins
+  the WhatsApp messages that couldn't be made into tickets, with Queue again.
+- Deploy this before the backend's `WHATSAPP_ENABLED=true`.
 
 ### Unreleased — privacy (DPDP)
 
