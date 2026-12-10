@@ -16,6 +16,7 @@ export const SOURCE_LABELS: Record<TicketSource, string> = {
   EMAIL: 'Email',
   CUSTOMER: 'Customer app',
   PARTNER: 'Partner app',
+  WHATSAPP: 'WhatsApp',
 }
 
 export const VIEW_LABELS: Record<TicketView, string> = {
@@ -42,6 +43,23 @@ export const EVENT_LABELS: Record<string, string> = {
   REOPENED: 'Opened again',
   EMAIL_FAILED: 'Email not sent',
   EMAIL_SKIPPED: 'No acknowledgement sent',
+  WHATSAPP_FAILED: 'WhatsApp message not delivered',
+  WHATSAPP_SKIPPED: 'No WhatsApp "Got it" sent',
+  WHATSAPP_TEMPLATE: 'WhatsApp template sent',
+  WHATSAPP_HELD: 'WhatsApp reply waiting',
+  WHATSAPP_RELEASED: 'WhatsApp replies sent',
+  WHATSAPP_RETRIED: 'WhatsApp message sent again',
+}
+
+/** How far one of our WhatsApp messages got, in words. */
+export const DELIVERY_LABELS: Record<string, string> = {
+  PENDING: 'sending',
+  HELD: 'waiting for them to tap "Show reply" or write',
+  SENT: 'sent',
+  DELIVERED: 'delivered',
+  READ: 'read',
+  FAILED: 'not delivered',
+  CANCELLED: 'not sent',
 }
 
 const DRAFT_PREFIX = 'ada.ticketDraft.'

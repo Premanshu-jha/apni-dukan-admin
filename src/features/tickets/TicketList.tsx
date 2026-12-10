@@ -251,7 +251,8 @@ function Row({ t, now, showAssignee }: { t: TicketSummary; now: number; showAssi
       </span>
       <span className="font-semibold [overflow-wrap:anywhere]">{t.subject}</span>
       <span className="text-sm text-muted [overflow-wrap:anywhere]">
-        {t.requester} · {howLong(t.lastMessageAt, now) === 'just now' ? 'just now' : `${howLong(t.lastMessageAt, now)} ago`}
+        {t.requester}
+        {t.requesterPhone && t.requesterPhone !== t.requester && ` · ${t.requesterPhone}`} · {howLong(t.lastMessageAt, now) === 'just now' ? 'just now' : `${howLong(t.lastMessageAt, now)} ago`}
         {showAssignee && ` · ${t.assigneeName ?? 'Unassigned'}`}
       </span>
     </Link>
