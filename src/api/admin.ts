@@ -35,6 +35,7 @@ import type {
   TicketStats,
   TicketSummary,
   TicketView,
+  WhatsAppHealth,
   TimelineEntry,
   TimelineNext,
   TimelinePage,
@@ -184,6 +185,15 @@ export const adminApi = {
   /** A WhatsApp message that wasn't delivered goes again (409 NOT_FAILED when it isn't one any more). */
   retryWhatsApp: (id: string, deliveryId: string) =>
     write<TicketDetail>('POST', `${A}/tickets/${encodeURIComponent(id)}/whatsapp/${encodeURIComponent(deliveryId)}/retry`, {}),
+  /** Whether WhatsApp is on and linked, and (super admins) how many webhook events were given up on. */
+  whatsAppHealth: () => api<WhatsAppHealth>('GET', `${A}/tickets/whatsapp`),
+  /** Super admins: the WhatsApp events given up on are handled again. */
+  requeueWhatsApp: () => write<{ requeued: number }>('POST', `${A}/tickets/whatsapp/requeue`, {}),
+  /** "Don't WhatsApp" on the ticket's number (or allowed again). */
+  setWhatsAppOptOut: (id: string, optOut: boolean) =>
+    write<TicketDetail>('POST', `${A}/tickets/${encodeURIComponent(id)}/whatsapp/opt-out`, { optOut }),
+  /** Forgets a WhatsApp number with no account, on their request: its words and files too. */
+  forgetWhatsApp: (id: string) => write<TicketDetail>('POST', `${A}/tickets/${encodeURIComponent(id)}/whatsapp/forget`, {}),
   /** Resolves without emailing anyone. */
   closeTicket: (id: string, seenSeq: number, version: number) =>
     write<TicketDetail>('POST', `${A}/tickets/${encodeURIComponent(id)}/close`, { seenSeq, version }),
@@ -273,6 +283,7 @@ export const keys = {
   tickets: ['admin', 'tickets'] as const,
   ticketList: (view: TicketView, assignee: string | null) => ['admin', 'tickets', 'list', view, assignee] as const,
   ticketCounts: ['admin', 'tickets', 'counts'] as const,
+  whatsAppHealth: ['admin', 'tickets', 'whatsapp'] as const,
   away: ['admin', 'tickets', 'away'] as const,
   ticketSearch: (q: string, requester: string | null) => ['admin', 'tickets', 'search', q, requester] as const,
   ticketStats: ['admin', 'tickets', 'stats'] as const,
@@ -445,6 +456,11 @@ export function useAway(enabled: boolean) {
 
 export function useTicketCounts(enabled: boolean) {
   return useQuery({ queryKey: keys.ticketCounts, queryFn: adminApi.ticketCounts, enabled, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
+}
+
+/** WhatsApp's link and failed events, read with the lists (a disconnected number shows a banner). */
+export function useWhatsAppHealth() {
+  return useQuery({ queryKey: keys.whatsAppHealth, queryFn: adminApi.whatsAppHealth, staleTime: 30_000, refetchInterval: LIST_REFRESH_MS })
 }
 
 export function useTicketStats(enabled: boolean) {

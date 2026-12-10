@@ -473,8 +473,11 @@ export interface TestModeState {
 export type TicketStatus = 'OPEN' | 'WAITING' | 'RESOLVED'
 /** Where it came from: an email, either app, or a WhatsApp message to the support number. */
 export type TicketSource = 'EMAIL' | 'CUSTOMER' | 'PARTNER' | 'WHATSAPP'
-/** The lists: ACTIVE = open or waiting; UNASSIGNED is for super admins. */
-export type TicketView = 'ACTIVE' | 'OPEN' | 'WAITING' | 'RESOLVED' | 'UNASSIGNED'
+/**
+ * The lists: ACTIVE = open or waiting; UNASSIGNED is for super admins; DUE_SOON and OVERDUE: not resolved 12 to 15 days,
+ * and over 15 days, after they came in (the grievance promise).
+ */
+export type TicketView = 'ACTIVE' | 'OPEN' | 'WAITING' | 'RESOLVED' | 'UNASSIGNED' | 'DUE_SOON' | 'OVERDUE'
 
 /** GET /admin/tickets: one row. */
 export interface TicketSummary {
@@ -493,6 +496,10 @@ export interface TicketSummary {
   lastMessageAt: string
   /** The WhatsApp number they wrote from ("+91 98480 12345"); null when nobody wrote from WhatsApp. Missing before WhatsApp tickets. */
   requesterPhone?: string | null
+  /** Resolved by then, as the grievance promise says (came in + 15 days); null once resolved. Missing before WhatsApp tickets. */
+  dueBy?: string | null
+  /** The "we've got it" (email or WhatsApp) was skipped, cancelled or not delivered. */
+  notAcknowledged?: boolean
 }
 
 /** One WhatsApp message we sent or will send (TicketService.Delivery). */
@@ -502,7 +509,7 @@ export interface WhatsAppDelivery {
   kind: 'ACK' | 'REPLY' | 'FILE'
   fileId: string | null
   /** HELD: waits for them to answer the template (or write again). FAILED: not delivered (Try again). */
-  status: 'PENDING' | 'HELD' | 'SENT' | 'DELIVERED' | 'READ' | 'FAILED' | 'CANCELLED'
+  status: 'PENDING' | 'HELD' | 'SENT' | 'DELIVERED' | 'READ' | 'FAILED' | 'CANCELLED' | 'EXPIRED'
   /** Why it failed: META_ and Meta's code, HTTP_ and a status, NO_ANSWER, TEMPLATE_... */
   error: string | null
   sentAt: string | null
@@ -510,8 +517,10 @@ export interface WhatsAppDelivery {
 
 /** A ticket's WhatsApp side (TicketService.WhatsApp). */
 export interface TicketWhatsApp {
-  /** The number they wrote from; null once their account was deleted. */
+  /** The number they wrote from; null once their account was deleted or the number forgotten. */
   phone: string | null
+  /** The number asked not to get WhatsApp messages from us (STOP, or support set it). */
+  optedOut?: boolean
   /** Until when a reply goes as a normal WhatsApp message (24 hours from their newest); null: closed. */
   windowOpenUntil: string | null
   /** The template for replies outside the window is set on the server. */
@@ -595,6 +604,17 @@ export interface TicketDetail {
   replyVia?: 'WHATSAPP' | 'EMAIL' | 'APP' | null
   /** Null when nobody wrote on it from WhatsApp. */
   whatsapp?: TicketWhatsApp | null
+  /** The profile is the account with this WhatsApp number: matched by the number alone. */
+  matchedByWhatsApp?: boolean
+}
+
+/** GET /admin/tickets/whatsapp: is WhatsApp on and linked; events given up on (super admins). */
+export interface WhatsAppHealth {
+  enabled: boolean
+  /** When Meta reported the support number disconnected; null while linked. */
+  disconnectedAt: string | null
+  disconnectEvent: string | null
+  failedEvents: number
 }
 
 /** GET /admin/tickets/counts: for the menu badge. */
@@ -614,6 +634,10 @@ export interface AwayChange {
 export interface TicketCounts {
   mineOpen: number
   unassigned: number
+  /** Not resolved, 12 to 15 days after they came in (yours; a super admin's: everyone's). Missing before WhatsApp tickets. */
+  dueSoon?: number
+  /** Not resolved, over 15 days after they came in. */
+  overdue?: number
 }
 
 /** GET /admin/tickets/stats (super admins) */
