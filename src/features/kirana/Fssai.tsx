@@ -72,7 +72,7 @@ export function Fssai() {
                   <p className="text-sm text-warn">A renewal: the licence verified before keeps the shop taking orders until {dateOnly(c.keptUntil)}.</p>
                 )}
                 <div className="flex flex-wrap gap-2">
-                  <Button className="text-sm" onClick={() => { setNotice(null); setDeciding({ check: c, verified: true }) }}>
+                  <Button variant="secondary" className="text-sm" onClick={() => { setNotice(null); setDeciding({ check: c, verified: true }) }}>
                     Approve
                   </Button>
                   <Button variant="danger" className="text-sm" onClick={() => { setNotice(null); setDeciding({ check: c, verified: false }) }}>

@@ -146,7 +146,7 @@ export function RangePicker({ value, onChange }: { value: DayRange; onChange: (r
           From
           <input
             type="date"
-            className="min-h-11 rounded-xl border border-line bg-surface px-3 text-ink"
+            className="min-h-11 rounded-xl border border-edge bg-surface px-3 text-ink"
             value={value.from}
             max={value.to}
             min={addDays(value.to, -365)}
@@ -157,7 +157,7 @@ export function RangePicker({ value, onChange }: { value: DayRange; onChange: (r
           To
           <input
             type="date"
-            className="min-h-11 rounded-xl border border-line bg-surface px-3 text-ink"
+            className="min-h-11 rounded-xl border border-edge bg-surface px-3 text-ink"
             value={value.to}
             min={value.from}
             max={today}

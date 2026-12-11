@@ -4,9 +4,12 @@ import { useNavigate } from 'react-router'
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost'
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-brand bg-linear-to-br from-brand to-brand-deep text-brand-ink font-semibold shadow-lg shadow-brand/25 hover:brightness-110',
+  // The one main button on a screen: flat orange, navy text. Disabled: grey, not a faded orange (navy on half-faded
+  // orange reads as brown), at full strength (muted on raised is 6.6:1; faded to 60% it was 3.4:1)
+  primary:
+    'bg-action text-action-ink font-semibold active:bg-action-deep disabled:bg-raised disabled:text-muted disabled:border disabled:border-line disabled:opacity-100',
   secondary: 'bg-raised text-ink border border-line hover:bg-line',
-  danger: 'bg-bad/15 text-bad border border-bad/40 hover:bg-bad/25',
+  danger: 'bg-bad/15 text-bad border border-bad/40 hover:bg-bad/20',
   ghost: 'text-ink hover:bg-raised',
 }
 
@@ -23,7 +26,7 @@ export function Button({
       type="button"
       {...rest}
       disabled={disabled || busy}
-      className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 text-base transition disabled:cursor-not-allowed disabled:opacity-50 ${variants[variant]} ${className}`}
+      className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 text-base transition disabled:cursor-not-allowed disabled:opacity-60 ${variants[variant]} ${className}`}
     >
       {busy && <Spinner small />}
       {children}
@@ -48,7 +51,7 @@ export function Field({
         {...rest}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
-        className={`min-h-12 rounded-xl border bg-surface px-4 text-base text-ink placeholder:text-muted/60 focus:border-brand focus:outline-none ${error ? 'border-bad' : 'border-line'}`}
+        className={`min-h-12 rounded-xl border bg-surface px-4 text-base text-ink placeholder:text-muted/75 focus:border-brand focus:outline-none ${error ? 'border-bad' : 'border-edge'}`}
       />
       {error ? (
         <p id={`${id}-error`} className="text-sm text-bad">
@@ -140,7 +143,7 @@ export function Page({
   return (
     <div className="flex flex-1 flex-col">
       {(title || back) && (
-        <header className="sticky top-0 z-10 flex min-h-14 items-center gap-2 border-b border-line bg-bg/95 px-2 backdrop-blur">
+        <header className="sticky top-0 z-10 flex min-h-14 items-center gap-2 bg-surface px-2 shadow-bar">
           {back && (
             <button
               type="button"
@@ -168,7 +171,7 @@ export function Page({
  */
 function PageFooter({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky bottom-[var(--tabbar-h,0px)] z-10 border-t border-line bg-bg/95 px-4 pt-3 short:pt-2 pb-[var(--footer-pb,max(0.75rem,env(safe-area-inset-bottom)))] backdrop-blur">
+    <div className="sticky bottom-[var(--tabbar-h,0px)] z-10 border-t border-line bg-surface px-4 pt-3 short:pt-2 pb-[var(--footer-pb,max(0.75rem,env(safe-area-inset-bottom)))]">
       {children}
     </div>
   )
@@ -254,7 +257,7 @@ export function Chip({
       aria-pressed={selected}
       disabled={disabled}
       onClick={onClick}
-      className={`min-h-11 shrink-0 rounded-xl border px-4 text-sm transition disabled:opacity-40 ${selected ? 'border-brand bg-brand text-brand-ink font-semibold' : 'border-line bg-surface text-ink hover:bg-raised'}`}
+      className={`min-h-11 shrink-0 rounded-xl border px-4 text-sm transition disabled:opacity-40 ${selected ? 'border-brand bg-brand-deep text-brand-deep-ink font-semibold' : 'border-line bg-surface text-ink hover:bg-raised'}`}
     >
       {children}
     </button>
@@ -280,7 +283,7 @@ export function TextArea({
         {...rest}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
-        className={`rounded-xl border bg-surface px-4 py-3 text-base text-ink placeholder:text-muted/60 focus:border-brand focus:outline-none ${error ? 'border-bad' : 'border-line'} ${inputClassName}`}
+        className={`rounded-xl border bg-surface px-4 py-3 text-base text-ink placeholder:text-muted/75 focus:border-brand focus:outline-none ${error ? 'border-bad' : 'border-edge'} ${inputClassName}`}
       />
       {error ? (
         <p id={`${id}-error`} className="text-sm text-bad">
@@ -327,9 +330,10 @@ export function Switch({
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-8 w-14 shrink-0 rounded-full transition ${checked ? 'bg-brand' : 'bg-line'} disabled:opacity-50`}
+      // The edge is an inset ring, not a border, so the knob keeps the same 4px gap all round, on and off
+      className={`relative h-8 w-14 shrink-0 rounded-full ring-1 ring-inset transition ${checked ? 'bg-brand ring-brand' : 'bg-raised ring-edge'} disabled:opacity-50`}
     >
-      <span className={`absolute top-1 h-6 w-6 rounded-full bg-ink transition ${checked ? 'left-7' : 'left-1'}`} />
+      <span className={`absolute top-1 h-6 w-6 rounded-full transition ${checked ? 'left-7 bg-brand-ink' : 'left-1 bg-ink'}`} />
     </button>
   )
 }

@@ -668,7 +668,7 @@ function RegistrationDocument({
           {canAct && !removing && (
             <div className={canRecheck ? 'grid grid-cols-2 gap-2' : 'flex'}>
               {canRecheck && (
-                <Button busy={busy} onClick={() => run(() => adminApi.recheckLicence(shopId, version), 'Sent for checking again.')}>
+                <Button variant="secondary" busy={busy} onClick={() => run(() => adminApi.recheckLicence(shopId, version), 'Sent for checking again.')}>
                   Check again
                 </Button>
               )}
@@ -686,7 +686,7 @@ function RegistrationDocument({
                   maxLength={200}
                   rows={2}
                   onChange={(e) => setReason(e.target.value)}
-                  className="rounded-xl border border-line bg-surface p-3 text-base text-ink focus:border-brand focus:outline-none"
+                  className="rounded-xl border border-edge bg-surface p-3 text-base text-ink focus:border-brand focus:outline-none"
                 />
               </label>
               <Button variant="danger" busy={busy} disabled={reason.trim().length < 2} onClick={remove}>

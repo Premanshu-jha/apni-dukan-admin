@@ -1,7 +1,7 @@
 import { useCallback, useId, useRef, useState } from 'react'
 
-/** The one bar colour: brand blue, checked against the dark surface (lightness band and 3:1 contrast). */
-export const BAR = '#6b7fff'
+/** The one bar colour: brand blue (the theme's --color-brand), checked against the dark surface (lightness band and 3:1 contrast). */
+export const BAR = '#3d9bff'
 
 export interface Bar {
   /** the label under the bar and in the tooltip (a day, a month, an hour) */
