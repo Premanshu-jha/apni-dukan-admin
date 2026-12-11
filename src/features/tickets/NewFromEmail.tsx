@@ -11,11 +11,11 @@ import { IST } from '../../lib/time'
 import { AttachmentPicker, useAttachments } from './Attach'
 import { draftKey } from './labels'
 
-/** The longest email text the backend takes (TicketService.EMAIL_TEXT_MAX). */
+/** The longest text the backend takes (TicketService.EMAIL_TEXT_MAX). */
 export const EMAIL_TEXT_MAX = 10_000
 const NAME_MAX = 100
 const SUBJECT_MAX = 100
-/** "Email arrived at": at most this far back (TicketService.ARRIVED_WITHIN), and this far ahead for a fast clock (ARRIVED_SKEW). */
+/** "When it came in": at most this far back (TicketService.ARRIVED_WITHIN), and this far ahead for a fast clock (ARRIVED_SKEW). */
 const ARRIVED_WITHIN_MS = 7 * 24 * 60 * 60 * 1000
 const ARRIVED_SKEW_MS = 5 * 60 * 1000
 
@@ -24,12 +24,12 @@ interface Draft {
   requestId: string
   email: string
   phone: string
-  /** "I've confirmed this is the sender's own number" (off unless ticked) */
+  /** "I've confirmed this is their own number" (off unless ticked) */
   phoneConfirmed: boolean
   name: string
   subject: string
   message: string
-  /** "Email arrived at" as typed (yyyy-MM-ddTHH:mm, India time) */
+  /** "When it came in" as typed (yyyy-MM-ddTHH:mm, India time) */
   arrivedAt: string
 }
 
@@ -40,7 +40,7 @@ function newDraft(): Draft {
 /** The address as the backend checks it (TicketService.emailAddress): one address, no name or brackets around it. */
 export function emailProblem(typed: string): string | undefined {
   const e = typed.trim().toLowerCase()
-  if (!e) return 'Type the address the email came from.'
+  if (!e) return 'Type their email address.'
   const at = e.indexOf('@')
   const ok = e.length <= 254 && at > 0 && at === e.lastIndexOf('@') && e.indexOf('.', at + 2) > 0 && !e.endsWith('.')
     && [...e].every((c) => c > ' ' && c < '\u007f' && !'<>,;"()'.includes(c))
@@ -55,7 +55,7 @@ export function mobileOf(typed: string): string | null {
   return /^[6-9]\d{9}$/.test(d) ? d : null
 }
 
-/** "Email arrived at" (yyyy-MM-ddTHH:mm, India time) as an instant; null when it isn't one. */
+/** "When it came in" (yyyy-MM-ddTHH:mm, India time) as an instant; null when it isn't one. */
 export function arrivedInstant(typed: string): Date | null {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(typed)) return null
   const d = new Date(`${typed}:00+05:30`)
@@ -64,15 +64,15 @@ export function arrivedInstant(typed: string): Date | null {
 
 /** As TicketService.arrivedAt checks it: required, not in the future (a few minutes ahead is fine), at most 7 days back. */
 export function arrivedProblem(typed: string, now: number): string | undefined {
-  if (!typed) return 'Type when the email arrived: the date and time in the inbox.'
+  if (!typed) return 'Type when it came in: the date and time of the call, letter or email.'
   const d = arrivedInstant(typed)
-  if (!d) return 'Type the date and time the email arrived.'
-  if (d.getTime() > now + ARRIVED_SKEW_MS) return "That's in the future: type when the email arrived."
-  if (d.getTime() < now - ARRIVED_WITHIN_MS) return "That's more than 7 days ago: answer it from the inbox instead."
+  if (!d) return 'Type the date and time it came in.'
+  if (d.getTime() > now + ARRIVED_SKEW_MS) return "That's in the future: type when it came in."
+  if (d.getTime() < now - ARRIVED_WITHIN_MS) return "That's more than 7 days ago: answer them directly instead."
   return undefined
 }
 
-/** The ticket number an email names ("CLZ-1042", "clz 1042", "[CLZ-1042]"), as "CLZ-1042"; null when it names none. */
+/** The ticket number a complaint names ("CLZ-1042", "clz 1042", "[CLZ-1042]"), as "CLZ-1042"; null when it names none. */
 export function clzNumber(...texts: string[]): string | null {
   for (const t of texts) {
     const m = /(?:^|[^a-z0-9])clz\s*-?\s*(\d{1,9})(?!\d)/i.exec(t)
@@ -87,11 +87,13 @@ function cleanedLength(text: string): number {
 }
 
 /**
- * /tickets/new-from-email: "New ticket from an email". An email that came to support@clozest.in (now forwarded to the
- * owner's inbox) becomes a numbered ticket: support copies who sent it, when it arrived, the phone they gave (if any),
- * the subject and the text, and adds its attachments. A phone typed from an email may not be the writer's: only with
- * "I've confirmed this is the sender's own number" is the ticket linked to its account and answered on WhatsApp. An
- * email that names an existing CLZ number can be added to that ticket instead ("Add to CLZ-1042 as their message").
+ * /tickets/new-from-email: "New ticket by hand", extra to the automatic email tickets (an email to support@clozest.in
+ * becomes a ticket by itself). For a complaint that didn't come in as a ticket: by phone, by letter, in person, or an
+ * email that didn't become one (sent straight to the company inbox, forwarded, or one the backend didn't take). Support
+ * types who it is from, when it came in, the phone they gave (if any), the subject and what they said, and adds files.
+ * A phone typed in may not be the person's own: only with "I've confirmed this is their own number" is the ticket
+ * linked to its account and answered on WhatsApp. A pasted email that names an existing CLZ number can be added to that
+ * ticket instead ("Add to CLZ-1042 as their message").
  * What is typed stays in this browser (per person) until the ticket is made, with the form's own id: sending again
  * after a lost answer, a double tap or a reload makes no second ticket.
  */
@@ -107,6 +109,8 @@ export function NewFromEmail() {
   // Field messages show once a field was left, or after Create was tapped
   const [touched, setTouched] = useState<Record<string, boolean>>({})
   const [tried, setTried] = useState(false)
+  // "Add to CLZ-…" was tapped: it needs the address even when a phone is given
+  const [addTried, setAddTried] = useState(false)
   const sending = useRef(false)
 
   useEffect(() => {
@@ -125,17 +129,20 @@ export function NewFromEmail() {
   const length = cleanedLength(draft.message)
   const phone = draft.phone.trim() ? mobileOf(draft.phone) : null
   const problems = {
-    email: emailProblem(draft.email),
+    // Their address, or a phone alone (a call or a letter): at least one of the two
+    email: draft.email.trim() ? emailProblem(draft.email) : phone === null ? 'Type their email address or their mobile number (at least one).' : undefined,
     phone: draft.phone.trim() && phone === null ? "That isn't an Indian mobile number: check the 10 digits, or leave it empty." : undefined,
-    name: !draft.name.trim() ? 'Type their name, as the email gives it.' : draft.name.trim().length > NAME_MAX ? `At most ${NAME_MAX} characters.` : undefined,
+    name: !draft.name.trim() ? 'Type their name.' : draft.name.trim().length > NAME_MAX ? `At most ${NAME_MAX} characters.` : undefined,
     subject: draft.subject.trim().length > SUBJECT_MAX ? `At most ${SUBJECT_MAX} characters.` : undefined,
-    message: length < 2 ? "Paste what the email says." : length > EMAIL_TEXT_MAX ? `At most ${EMAIL_TEXT_MAX.toLocaleString('en-IN')} characters (now ${length.toLocaleString('en-IN')}). Keep the part that matters.` : undefined,
+    message: length < 2 ? "Type what they said, or paste the email." : length > EMAIL_TEXT_MAX ? `At most ${EMAIL_TEXT_MAX.toLocaleString('en-IN')} characters (now ${length.toLocaleString('en-IN')}). Keep the part that matters.` : undefined,
     arrivedAt: arrivedProblem(draft.arrivedAt, Date.now()),
   }
   const filesReady = !files.sending && !files.failed
   const ready = Object.values(problems).every((p) => p === undefined) && filesReady
   // Adding to an existing ticket needs only who sent it, the text and when it arrived
-  const addReady = !problems.email && !problems.message && !problems.arrivedAt && filesReady
+  // Adding a pasted email to a ticket needs the address it came from, even with a phone
+  const addEmailProblem = emailProblem(draft.email)
+  const addReady = !addEmailProblem && !problems.message && !problems.arrivedAt && filesReady
 
   // An email that names a ticket ("Re: [CLZ-1042] …"): is it one this person can see?
   const named = clzNumber(draft.subject, draft.message)
@@ -157,7 +164,7 @@ export function NewFromEmail() {
     try {
       const made = await adminApi.ticketFromEmail({
         requestId: draft.requestId,
-        email: draft.email.trim(),
+        email: draft.email.trim() || null,
         phone: phone,
         phoneConfirmed: phone !== null && draft.phoneConfirmed,
         name: draft.name.trim(),
@@ -182,6 +189,7 @@ export function NewFromEmail() {
   /** "Add to CLZ-1042 as their message": no new ticket. */
   async function addTo() {
     setTouched((t) => ({ ...t, email: true, message: true, arrivedAt: true }))
+    setAddTried(true)
     if (sending.current || !existing || !addReady) return
     sending.current = true
     setBusy('add')
@@ -211,7 +219,8 @@ export function NewFromEmail() {
   }
 
   // The backend's word on a field wins over the form's own check (they say the same)
-  const err = (field: 'email' | 'phone' | 'name' | 'subject' | 'message' | 'arrivedAt') => fieldError(error, field) ?? (shown(field) ? problems[field] : undefined)
+  const err = (field: 'email' | 'phone' | 'name' | 'subject' | 'message' | 'arrivedAt') =>
+    fieldError(error, field) ?? (field === 'email' && addTried && addEmailProblem ? addEmailProblem : shown(field) ? problems[field] : undefined)
   const fileProblem = error instanceof ApiError && ['FILE_NOT_FOUND', 'FILE_ALREADY_SENT', 'UPLOAD_GONE'].includes(error.code)
   const reused = error instanceof ApiError && error.code === 'REQUEST_REUSED'
   const fieldsOnly = error instanceof ApiError && error.code === 'VALIDATION_FAILED' && Object.keys(error.details).every((k) => ['email', 'phone', 'name', 'subject', 'message', 'arrivedAt'].includes(k))
@@ -220,7 +229,7 @@ export function NewFromEmail() {
   return (
     <Page
       back="/tickets"
-      title="New ticket from an email"
+      title="New ticket by hand"
       footer={
         <div className="flex flex-col gap-2">
           {error !== null && !fieldsOnly && (
@@ -264,12 +273,12 @@ export function NewFromEmail() {
     >
       <Card className="flex flex-col gap-2 text-sm">
         <p>
-          For an email that came to <strong>support@clozest.in</strong>. Copy what it says: it becomes a numbered ticket, given to you, due 15 days after the
-          email arrived.
+          For a complaint that didn&apos;t come in as a ticket: <strong>by phone, by letter, in person</strong>, or an email that didn&apos;t become a
+          ticket by itself (emails to support@clozest.in do). It becomes a numbered ticket, given to you, due 15 days after it came in.
         </p>
         <p className="text-muted">
           Nothing is emailed to them from here. You answer them yourself by email or phone, and keep your answer on the ticket. Only if you confirm the
-          mobile number in the email is theirs do replies go to it on WhatsApp (or in their Clozest app, if it is a Clozest account&apos;s).
+          mobile number is theirs do replies go to it on WhatsApp (or in their Clozest app, if it is a Clozest account&apos;s).
         </p>
       </Card>
       {existing && (
@@ -296,7 +305,7 @@ export function NewFromEmail() {
         inputMode="email"
         autoComplete="off"
         placeholder="name@gmail.com"
-        hint="The address the email came from."
+        hint="Leave it empty if they gave only a mobile number (a call or a letter): one of the two is needed."
         value={draft.email}
         onChange={(e) => set('email')(e.target.value)}
         onBlur={leave('email')}
@@ -304,10 +313,10 @@ export function NewFromEmail() {
       />
       <Field
         id="from-email-arrived"
-        label="Email arrived at (India time)"
+        label="When it came in (India time)"
         type="datetime-local"
         max={nowIst}
-        hint="The date and time the inbox shows for it. The 24 hours to acknowledge it and the 15 days to resolve it count from then."
+        hint="The date and time of the call, the letter or the email. The 24 hours to acknowledge it and the 15 days to resolve it count from then."
         value={draft.arrivedAt}
         onChange={(e) => set('arrivedAt')(e.target.value)}
         onBlur={leave('arrivedAt')}
@@ -315,12 +324,12 @@ export function NewFromEmail() {
       />
       <Field
         id="from-email-phone"
-        label="Their mobile number (if the email gives one)"
+        label="Their mobile number (if they gave one)"
         type="tel"
         inputMode="tel"
         autoComplete="off"
         placeholder="98765 43210"
-        hint="Shown on the ticket so you can call them. Leave it empty if the email has none: don't guess."
+        hint="Shown on the ticket so you can call them. Leave it empty if they gave none: don't guess."
         value={draft.phone}
         onChange={(e) => set('phone')(e.target.value)}
         onBlur={leave('phone')}
@@ -336,11 +345,11 @@ export function NewFromEmail() {
             onChange={(e) => setDraft((d) => ({ ...d, phoneConfirmed: e.target.checked }))}
           />
           <span className="flex flex-col gap-1">
-            <span className="font-medium">I&apos;ve confirmed this is the sender&apos;s own number</span>
+            <span className="font-medium">I&apos;ve confirmed this is their own number</span>
             <span className="text-muted">
               {draft.phoneConfirmed
                 ? 'The ticket is linked to the Clozest account with this number (if any), and the acknowledgement and replies go to it on WhatsApp.'
-                : "Leave it off unless you've checked (for example on a call). Off: the ticket isn't linked to any account and nothing is sent to this number, until it writes to us on WhatsApp itself."}
+                : "Leave it off unless you've checked (for example on a call). Off: the ticket isn't linked to any account and nothing is sent to this number, until it writes to us on WhatsApp naming the ticket's number."}
             </span>
           </span>
         </label>
@@ -349,7 +358,7 @@ export function NewFromEmail() {
         id="from-email-name"
         label="Their name"
         autoComplete="off"
-        hint="As the email signs it."
+        hint="As they give it."
         value={draft.name}
         onChange={(e) => set('name')(e.target.value)}
         onBlur={leave('name')}
@@ -359,7 +368,7 @@ export function NewFromEmail() {
         id="from-email-subject"
         label="Subject (optional)"
         autoComplete="off"
-        hint="The email's subject. Empty: the first words of the email."
+        hint="A few words on what it is about (an email's subject). Empty: the first words of what they said."
         value={draft.subject}
         onChange={(e) => set('subject')(e.target.value)}
         onBlur={leave('subject')}
@@ -367,16 +376,16 @@ export function NewFromEmail() {
       />
       <TextArea
         id="from-email-message"
-        label="What the email says"
+        label="What they said"
         rows={8}
-        hint={`Paste the email's text (up to ${EMAIL_TEXT_MAX.toLocaleString('en-IN')} characters).`}
+        hint={`Type it, or paste an email's text (up to ${EMAIL_TEXT_MAX.toLocaleString('en-IN')} characters).`}
         value={draft.message}
         onChange={(e) => set('message')(e.target.value)}
         onBlur={leave('message')}
         error={err('message')}
       />
       <div className="flex flex-col gap-2">
-        <p className="text-sm font-medium text-muted">The email&apos;s attachments (up to 5)</p>
+        <p className="text-sm font-medium text-muted">Files (up to 5): a photo of the letter, an email&apos;s attachments</p>
         <AttachmentPicker a={files} id="from-email-files" disabled={busy !== null} action="Create ticket" />
       </div>
     </Page>

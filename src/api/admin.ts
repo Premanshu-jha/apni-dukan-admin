@@ -181,7 +181,7 @@ export const adminApi = {
     write<AwayChange>('PUT', `${A}/tickets/away/${encodeURIComponent(userId)}`, { away }),
   ticketStats: () => api<TicketStats>('GET', `${A}/tickets/stats`),
   ticket: (id: string) => api<TicketDetail>('GET', `${A}/tickets/${encodeURIComponent(id)}`),
-  /** "New ticket from an email": the ticket (the same one again when this form's requestId made it already). */
+  /** "New ticket by hand": the ticket (the same one again when this form's requestId made it already). */
   ticketFromEmail: (form: TicketFromEmail) => write<TicketDetail>('POST', `${A}/tickets/from-email`, form),
   /** "Add to CLZ-1042 as their message": an email about that ticket (their message only from the ticket's own address, else an internal note). */
   addEmailToTicket: (id: string, form: TicketAddEmail) =>

@@ -613,8 +613,8 @@ export interface TicketDetail {
    */
   matchedByWhatsApp?: boolean
   /**
-   * A ticket made from an email with a phone: whether support confirmed it is the sender's own (false: not linked to
-   * any account, nothing sent to it until that number writes on WhatsApp itself); null or missing otherwise.
+   * A ticket made by hand with a phone: whether support confirmed it is their own (false: not linked to
+   * any account, nothing sent to it until a WhatsApp from it names the ticket's CLZ number); null or missing otherwise.
    */
   phoneConfirmed?: boolean | null
   /** BY_HAND: the acknowledgement to copy and send (English first, then their language when known); null otherwise. */
@@ -625,26 +625,29 @@ export interface TicketDetail {
 export interface ManualAck {
   /** "en", "hi", "te", ... */
   language: string
+  /** To send by email (asks them to reply keeping the ticket number in the subject). */
   text: string
+  /** For a call or a letter: without "reply to this email" (missing from an older backend). */
+  callText?: string
 }
 
 export type ReplyVia = 'WHATSAPP' | 'EMAIL' | 'APP' | 'BY_HAND'
 
-/** POST /admin/tickets/from-email: "New ticket from an email". */
+/** POST /admin/tickets/from-email: "New ticket by hand". */
 export interface TicketFromEmail {
   /** Made when the form opens: the same form sent twice is one ticket. */
   requestId: string
-  /** The address the email came from. */
-  email: string
-  /** An Indian mobile they gave in the email; null: none. */
+  /** Their email address; null when they gave only a mobile number (one of the two is required). */
+  email: string | null
+  /** An Indian mobile they gave; null: none. */
   phone: string | null
-  /** "I've confirmed this is the sender's own number": only then is the ticket linked to that phone's account and answered on WhatsApp. */
+  /** "I've confirmed this is their own number": only then is the ticket linked to that phone's account and answered on WhatsApp. */
   phoneConfirmed: boolean
   name: string
   /** Empty: the email's first words. */
   subject: string
   message: string
-  /** "Email arrived at" (ISO): the ticket's start; its 24 hours and 15 days count from it. Not in the future, at most 7 days back. */
+  /** "When it came in" (ISO): the ticket's start; its 24 hours and 15 days count from it. Not in the future, at most 7 days back. */
   arrivedAt: string
   fileIds: string[]
 }

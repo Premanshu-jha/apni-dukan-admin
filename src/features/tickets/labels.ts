@@ -17,7 +17,7 @@ export const SOURCE_LABELS: Record<TicketSource, string> = {
   CUSTOMER: 'Customer app',
   PARTNER: 'Partner app',
   WHATSAPP: 'WhatsApp',
-  EMAIL_MANUAL: 'Email, entered by support',
+  EMAIL_MANUAL: 'Made by hand',
 }
 
 export const VIEW_LABELS: Record<TicketView, string> = {

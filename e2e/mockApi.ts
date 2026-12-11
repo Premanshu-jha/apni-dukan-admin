@@ -65,11 +65,11 @@ export interface MockTicket {
   whatsapp?: { wa: string | null; lastIn: string; templateReady: boolean; deliveries: Json[]; optedOut?: boolean; notTheirs?: boolean }
   /** The "we've got it" didn't reach them (TicketStore.notAcknowledged). */
   notAcknowledged?: boolean
-  /** "New ticket from an email": the form's id (tickets.request_id). */
+  /** "New ticket by hand": the form's id (tickets.request_id). */
   requestId?: string
   /** What that form sent (tickets.request_hash): the same id with edited fields is 409 REQUEST_REUSED. */
   requestHash?: string
-  /** A ticket made from an email with a phone: support confirmed it is the sender's own (tickets.phone_confirmed). */
+  /** A ticket made by hand with a phone: support confirmed it is their own (tickets.phone_confirmed). */
   phoneConfirmed?: boolean
 }
 
@@ -940,7 +940,7 @@ export class MockApi {
           ? 'WHATSAPP'
           : t.requesterEmail !== null && t.source !== 'EMAIL_MANUAL' ? 'EMAIL'
             : live(t) ? 'APP'
-              : t.source === 'EMAIL_MANUAL' && t.requesterId === null && t.requesterEmail !== null ? 'BY_HAND' : null
+              : t.source === 'EMAIL_MANUAL' && t.requesterId === null && (t.requesterEmail !== null || !!t.whatsapp?.wa) ? 'BY_HAND' : null
       const whatsapp = (t: MockTicket) => {
         if (!t.whatsapp) return null
         const until = new Date(new Date(t.whatsapp.lastIn).getTime() + 24 * 3600_000)
@@ -973,7 +973,8 @@ export class MockApi {
       const manualAck = (t: MockTicket) => {
         const due = new Date(new Date(t.createdAt).getTime() + 15 * 86_400_000)
         const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric' }).format(due)
-        return [{ language: 'en', text: `Clozest Support: we've got your email and opened ticket ${t.number}. We'll resolve it by ${day}. To add anything, reply to this email and keep ${t.number} in the subject.` }]
+        const call = `Clozest Support: we've got your request and opened ticket ${t.number}. We'll resolve it by ${day}.`
+        return [{ language: 'en', text: `${call} To add anything, reply to this email and keep ${t.number} in the subject.`, callText: call }]
       }
       if (p === '/admin/tickets' && method === 'GET') {
         const view = url.searchParams.get('view') ?? 'ACTIVE'
@@ -1134,7 +1135,7 @@ export class MockApi {
         const errors: Json = {}
         const email = String(body.email ?? '').trim().toLowerCase()
         const at = email.indexOf('@')
-        if (!(at > 0 && at === email.lastIndexOf('@') && email.indexOf('.', at + 2) > 0 && !email.endsWith('.'))) errors.email = 'type the address the email came from, like name@gmail.com'
+        if (!(at > 0 && at === email.lastIndexOf('@') && email.indexOf('.', at + 2) > 0 && !email.endsWith('.'))) errors.email = 'type their email address, like name@gmail.com'
         const text = String(body.message ?? '').trim()
         if (text.length < 2 || text.length > 10_000) errors.message = 'write 2 to 10000 characters'
         const arrivedProblem = this.arrivedProblem(body.arrivedAt)
@@ -1144,13 +1145,14 @@ export class MockApi {
         const arrived = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
           .format(new Date(String(body.arrivedAt))).replace(' at ', ', ')
         const kept = theirs ? text : `Email from ${email} (not the address on this ticket), arrived ${arrived}:\n\n${text}`
-        if (t.messages.some((x) => x.body === kept && Date.now() - new Date(String(x.at)).getTime() < 10 * 60_000)) return ok(200, detail(t))
+        if (t.messages.some((x) => (x.body === kept || x.body === `(Pasted by support from an email: sender not proven)\n\n${kept}`) && Date.now() - new Date(String(x.at)).getTime() < 10 * 60_000)) return ok(200, detail(t))
         const taken = this.ticketFiles.take(body.fileIds, this.user.id)
         if (!Array.isArray(taken)) return fail(taken.status, taken.code, taken.message)
         const seq = t.messages.length + 1
         if (theirs) {
-          t.messages.push({ seq, direction: 'IN', author: t.requester, body: kept, attachments: 0, senderVerified: true, at: now, files: taken })
-          t.events.push({ event: 'EMAIL_ADDED', actor: this.user.name, detail: `Their email added by ${this.user.name}`, at: now })
+          // TicketService.addEmail: pasted by support, so never proven (no author, not in their app)
+          t.messages.push({ seq, direction: 'IN', author: t.requester, body: `(Pasted by support from an email: sender not proven)\n\n${kept}`, attachments: 0, senderVerified: false, at: now, files: taken })
+          t.events.push({ event: 'EMAIL_ADDED', actor: this.user.name, detail: `Their email pasted by ${this.user.name}: sender not proven`, at: now })
           if (t.status === 'RESOLVED') t.events.push({ event: 'REOPENED', actor: null, detail: 'They wrote again', at: now })
           t.status = 'OPEN'
           t.lastMessageAt = now
@@ -2730,13 +2732,13 @@ export class MockApi {
     return t
   }
 
-  /** Live accounts by phone (UserDirectory.findByPhone): a ticket made from an email with this phone is theirs. */
+  /** Live accounts by phone (UserDirectory.findByPhone): a ticket made by hand with this phone is theirs. */
   accountsByPhone: Record<string, { id: string; name: string }> = { '9811122233': { id: 'c1', name: 'Ravi Customer' } }
   /** Numbers that wrote STOP (whatsapp_opt_outs), as wa_id digits. */
   optedOut = new Set<string>()
 
   /**
-   * TicketService.fromEmail: "New ticket from an email". The same requestId again: the same ticket (200). A phone that
+   * TicketService.fromEmail: "New ticket by hand". The same requestId again: the same ticket (200). A phone that
    * is a live account's links it; given to whoever makes it; the "Got it" queued on WhatsApp when the phone can get
    * one, else not acknowledged (ACK_BY_HAND).
    */
@@ -2744,11 +2746,13 @@ export class MockApi {
     const errors: Json = {}
     const email = String(body.email ?? '').trim().toLowerCase()
     const at = email.indexOf('@')
-    if (!(email.length > 0 && email.length <= 254 && at > 0 && at === email.lastIndexOf('@') && email.indexOf('.', at + 2) > 0 && !email.endsWith('.')
-      && [...email].every((c) => c > ' ' && c < '\u007f' && !'<>,;"()'.includes(c)))) errors.email = 'type the address the email came from, like name@gmail.com'
     const typedPhone = body.phone === null || body.phone === undefined ? '' : String(body.phone)
     const digits = typedPhone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '').replace(/^0(?=\d{10}$)/, '')
     if (typedPhone.trim() && !PHONE.test(digits)) errors.phone = 'type an Indian mobile number (10 digits), or leave it empty'
+    // An address, or a phone alone: at least one of the two (TicketService.fromEmail)
+    if (!email && !typedPhone.trim()) errors.email = 'type their email address or their mobile number (at least one)'
+    else if (email && !(email.length <= 254 && at > 0 && at === email.lastIndexOf('@') && email.indexOf('.', at + 2) > 0 && !email.endsWith('.')
+      && [...email].every((c) => c > ' ' && c < '\u007f' && !'<>,;"()'.includes(c)))) errors.email = 'type their email address, like name@gmail.com'
     const name = String(body.name ?? '').trim().replace(/\s+/g, ' ')
     if (name.length < 1 || name.length > 100) errors.name = 'write 1 to 100 characters'
     const subject = String(body.subject ?? '').trim().replace(/\s+/g, ' ')
@@ -2766,7 +2770,7 @@ export class MockApi {
       [...((body.fileIds as string[] | undefined) ?? [])].sort()])
     const made = this.tickets.find((x) => x.requestId === body.requestId)
     if (made && made.requestHash !== hash) {
-      return { status: 409, body: { code: 'REQUEST_REUSED', message: `This form already made ticket ${made.number} with different details. Open ${made.number} to check it, or start a new form for another email.`, details: {} } }
+      return { status: 409, body: { code: 'REQUEST_REUSED', message: `This form already made ticket ${made.number} with different details. Open ${made.number} to check it, or start a new form for another complaint.`, details: {} } }
     }
     if (made) return { status: 200, body: detail(made) }
     const taken = this.ticketFiles.take(body.fileIds, this.user.id)
@@ -2781,14 +2785,14 @@ export class MockApi {
     const t: MockTicket = {
       id: `t${n}`, number: `CLZ-${n}`, source: 'EMAIL_MANUAL', status: 'OPEN',
       subject: subject.length >= 2 ? subject : text.replace(/\s+/g, ' ').slice(0, 100),
-      requester: account?.name ?? name, requesterId: account?.id ?? null, requesterEmail: email,
+      requester: account?.name ?? name, requesterId: account?.id ?? null, requesterEmail: email || null,
       assigneeId: this.user.id as string, createdAt: arrived, lastMessageAt: arrived, requestId: String(body.requestId), requestHash: hash,
       phoneConfirmed: confirmed,
       messages: [{ seq: 1, direction: 'IN', author: account?.name ?? name, body: text, attachments: 0, senderVerified: true, at: arrived, files: taken }],
       events: [
-        { event: 'CREATED', actor: this.user.name, detail: `From an email, entered by ${this.user.name}`, at: now },
+        { event: 'CREATED', actor: this.user.name, detail: `Made by hand, entered by ${this.user.name}`, at: now },
         { event: 'ASSIGNED', actor: null, detail: `Given to ${this.user.name}`, at: now },
-        ...(reachable ? [] : [{ event: 'ACK_BY_HAND', actor: null, detail: account ? 'No WhatsApp to acknowledge it on: send them the acknowledgement within 24 hours of the email' : 'Nothing is sent to them from here: send the acknowledgement by email or a call within 24 hours of the email', at: now }]),
+        ...(reachable ? [] : [{ event: 'ACK_BY_HAND', actor: null, detail: account ? 'No WhatsApp to acknowledge it on: send them the acknowledgement within 24 hours of when it came in' : 'Nothing is sent to them from here: send the acknowledgement by email or a call within 24 hours of when it came in', at: now }]),
       ],
       profile: account ? [{ order: 10, title: 'Account', lines: [`Name: ${account.name}`, `Phone: ${phone}`] }] : [],
       emailsWaiting: 0, emailsFailed: 0, version: 0,
@@ -2803,9 +2807,9 @@ export class MockApi {
   /** TicketService.arrivedAt: required, at most 5 minutes ahead, at most 7 days back. */
   private arrivedProblem(value: unknown): string | null {
     const at = typeof value === 'string' ? new Date(value).getTime() : Number.NaN
-    if (Number.isNaN(at)) return 'type when the email arrived (the date and time in the inbox)'
-    if (at > Date.now() + 5 * 60_000) return "that's in the future: type when the email arrived"
-    if (at < Date.now() - 7 * 86_400_000) return "that's more than 7 days ago: answer it from the inbox instead"
+    if (Number.isNaN(at)) return 'type when it came in (the date and time of the call, letter or email)'
+    if (at > Date.now() + 5 * 60_000) return "that's in the future: type when it came in"
+    if (at < Date.now() - 7 * 86_400_000) return "that's more than 7 days ago: answer them directly instead"
     return null
   }
 

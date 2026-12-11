@@ -76,7 +76,7 @@ export function TicketDetail() {
 
 function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () => void }) {
   const backTo = useBackTo()
-  // Just made from an email, or an email just added to it (NewFromEmail): say so once
+  // Just made by hand, or an email just added to it (NewFromEmail): say so once
   const navState = useLocation().state as { made?: unknown; added?: unknown } | null
   const made = navState?.made
   const added = navState?.added
@@ -158,7 +158,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
     }
   }
 
-  /** Copies one language's acknowledgement to paste into an email. */
+  /** Copies one acknowledgement text (by its key: language and email or call) to paste or read out. */
   async function copyAck(language: string, text: string) {
     try {
       await navigator.clipboard.writeText(text)
@@ -371,7 +371,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
         <div className="flex flex-wrap items-center gap-2">
           <Pill tone={STATUS_TONES[t.status]}>{STATUS_LABELS[t.status]}</Pill>
           <span className="text-sm text-muted">
-            {SOURCE_LABELS[t.source]} · {fromEmail ? `Email arrived ${dateTimeIst(t.createdAt)}` : dateTimeIst(t.createdAt)}
+            {SOURCE_LABELS[t.source]} · {fromEmail ? `Came in ${dateTimeIst(t.createdAt)}` : dateTimeIst(t.createdAt)}
           </span>
         </div>
         <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{t.subject}</h2>
@@ -387,22 +387,29 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
         )}
         {t.notAcknowledged && via === 'BY_HAND' && (d.manualAck ?? []).length > 0 && (
           <div className="flex flex-col gap-2 rounded-xl border border-line bg-raised p-3 text-sm">
-            <p className="font-medium">Acknowledgement to send them (by email from the inbox, or read it out on a call)</p>
-            {(d.manualAck ?? []).map((a) => (
-              <div key={a.language} className="flex flex-col gap-1">
-                <p className="whitespace-pre-wrap [overflow-wrap:anywhere]" lang={a.language} data-testid={`manual-ack-${a.language}`}>
-                  {a.text}
-                </p>
-                <Button variant="secondary" className="self-start text-sm" onClick={() => void copyAck(a.language, a.text)}>
-                  {copied?.language === a.language
-                    ? copied.ok ? 'Copied' : "Couldn't copy: select the text and copy it"
-                    : `Copy${(d.manualAck ?? []).length > 1 ? ` (${ACK_LANGUAGE_NAMES[a.language] ?? a.language})` : ''}`}
-                </Button>
-              </div>
-            ))}
+            <p className="font-medium">Acknowledgement to send them: by email from the inbox, or for a call or a letter</p>
+            {(d.manualAck ?? []).flatMap((a) => {
+              const lang = (d.manualAck ?? []).length > 1 ? ` (${ACK_LANGUAGE_NAMES[a.language] ?? a.language})` : ''
+              // The call/letter text never says "reply to this email" (an older backend sends none)
+              const texts: { key: string; label: string; body: string; testId: string }[] = [
+                { key: `${a.language}-email`, label: `Copy for an email${lang}`, body: a.text, testId: `manual-ack-${a.language}` },
+                ...(a.callText ? [{ key: `${a.language}-call`, label: `Copy for a call or letter${lang}`, body: a.callText, testId: `manual-ack-call-${a.language}` }] : []),
+              ]
+              return texts.map((x) => (
+                <div key={x.key} className="flex flex-col gap-1">
+                  <p className="whitespace-pre-wrap [overflow-wrap:anywhere]" lang={a.language} data-testid={x.testId}>
+                    {x.body}
+                  </p>
+                  <Button variant="secondary" className="self-start text-sm" onClick={() => void copyAck(x.key, x.body)}>
+                    {copied?.language === x.key ? (copied.ok ? 'Copied' : "Couldn't copy: select the text and copy it") : x.label}
+                  </Button>
+                </div>
+              ))
+            })}
           </div>
         )}
-        {t.notAcknowledged && (
+        {/* Only where nothing reaches them from here: elsewhere the backend's own "Got it" clears it */}
+        {t.notAcknowledged && via === 'BY_HAND' && (
           <Button variant="secondary" className="text-sm" busy={acking} onClick={() => void acknowledged()}>
             I&apos;ve sent the acknowledgement
           </Button>
@@ -432,7 +439,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
       <Card className="flex flex-col gap-2">
         <h2 className="flex flex-wrap items-center gap-2 font-semibold">
           Who asked
-          {d.matchedByWhatsApp && <Pill tone="warn">{fromEmail ? 'Matched by the phone number in the email only' : 'Matched by WhatsApp number only'}</Pill>}
+          {d.matchedByWhatsApp && <Pill tone="warn">{fromEmail ? 'Matched by the phone number typed in only' : 'Matched by WhatsApp number only'}</Pill>}
         </h2>
         <p className="[overflow-wrap:anywhere]">
           <strong>{t.requester}</strong>
@@ -440,12 +447,12 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
         </p>
         {wa?.phone && (
           <p className="text-sm">
-            {fromEmail ? 'Phone (from the email)' : 'WhatsApp'}:{' '}
+            {fromEmail ? 'Phone (typed in)' : 'WhatsApp'}:{' '}
             <a className="text-link underline" href={`tel:+${wa.phone.replace(/\D/g, '')}`}>
               {wa.phone}
             </a>
             {fromEmail && d.phoneConfirmed === false ? (
-              <span className="text-muted"> · not confirmed as theirs: not linked to any account, and nothing is sent to it until it writes to us on WhatsApp</span>
+              <span className="text-muted"> · not confirmed as theirs: not linked to any account, and nothing is sent to it until it writes to us on WhatsApp naming {t.number}</span>
             ) : d.requesterId === null && (
               <span className="text-muted"> · no Clozest account uses this number{fromEmail ? '' : ' (the name is the one they set in WhatsApp)'}</span>
             )}
