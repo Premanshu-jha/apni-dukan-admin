@@ -1,5 +1,8 @@
 @import 'tailwindcss';
 
+/* `short:`: a phone screen 700px high or less (360x640 and the like), where pinned footers are kept compact */
+@custom-variant short (@media (max-height: 700px));
+
 /* Dark theme only, taken from the Clozest logo: the logo's deep navy behind everything, its blue on buttons (fading
    into the pin's violet), and its orange for small highlights. Colours are named by role so screens never hard-code
    a hex; src/theme.test.ts checks the main pairs meet WCAG AA. */

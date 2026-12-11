@@ -17,6 +17,7 @@ export const SOURCE_LABELS: Record<TicketSource, string> = {
   CUSTOMER: 'Customer app',
   PARTNER: 'Partner app',
   WHATSAPP: 'WhatsApp',
+  EMAIL_MANUAL: 'Made by hand',
 }
 
 export const VIEW_LABELS: Record<TicketView, string> = {
@@ -56,6 +57,10 @@ export const EVENT_LABELS: Record<string, string> = {
   WHATSAPP_OPTED_OUT: "Don't WhatsApp",
   WHATSAPP_OPTED_IN: 'WhatsApp allowed again',
   FORGOTTEN: 'Number forgotten',
+  ACK_BY_HAND: 'Acknowledge it yourself',
+  ACK_SENT_BY_HAND: 'Acknowledgement sent',
+  EMAIL_ADDED: 'Their email added',
+  NOTE_ADDED: 'Internal note',
 }
 
 /**

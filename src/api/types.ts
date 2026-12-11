@@ -472,7 +472,7 @@ export interface TestModeState {
 /** OPEN: waiting on us. WAITING: we replied, waiting on them. RESOLVED: answered (their reply opens it again). */
 export type TicketStatus = 'OPEN' | 'WAITING' | 'RESOLVED'
 /** Where it came from: an email, either app, or a WhatsApp message to the support number. */
-export type TicketSource = 'EMAIL' | 'CUSTOMER' | 'PARTNER' | 'WHATSAPP'
+export type TicketSource = 'EMAIL' | 'CUSTOMER' | 'PARTNER' | 'WHATSAPP' | 'EMAIL_MANUAL'
 /**
  * The lists: ACTIVE = open or waiting; UNASSIGNED is for super admins; DUE_SOON and OVERDUE: not resolved 12 to 15 days,
  * and over 15 days, after they came in (the grievance promise).
@@ -533,13 +533,13 @@ export interface TicketWhatsApp {
 
 export interface TicketMessage {
   seq: number
-  /** IN: from the person. OUT: our reply. */
-  direction: 'IN' | 'OUT'
+  /** IN: from the person. OUT: our reply. NOTE: support's internal note (an email from another address about this ticket; never shown to them). */
+  direction: 'IN' | 'OUT' | 'NOTE'
   author: string
   body: string
-  /** Files they attached: kept only in the support Gmail inbox. */
+  /** Files an email had that weren't brought in (old emailed tickets only; not shown). */
   attachments: number
-  /** False for an email whose sender we couldn't prove (it may not be from them). */
+  /** False for an old email (source EMAIL) whose sender wasn't proven: shown as "sender not proven". */
   senderVerified: boolean
   at: string
   /** Photos, videos and PDFs sent with it in the apps or with a reply. Missing from a backend before round 4a. */
@@ -598,14 +598,67 @@ export interface TicketDetail {
   lastIncomingSeq: number
   /** Send it back with a reassignment (409 TICKET_CHANGED). */
   version: number
-  /** False when the first email's sender couldn't be proven: confirm who it is before acting on it. */
+  /** False for an old emailed ticket (source EMAIL) whose sender wasn't proven: the "couldn't prove" banner shows. */
   senderVerified: boolean
-  /** Where a reply goes now; null: nowhere (close it). Missing before WhatsApp tickets: by email when there is an address. */
-  replyVia?: 'WHATSAPP' | 'EMAIL' | 'APP' | null
+  /**
+   * Where a reply goes now: WHATSAPP, EMAIL, APP (only in their app), BY_HAND (kept on the ticket only: support emails
+   * or calls them), or null: nowhere (close it). Missing before WhatsApp tickets: by email when there is an address.
+   */
+  replyVia?: ReplyVia | null
   /** Null when nobody wrote on it from WhatsApp. */
   whatsapp?: TicketWhatsApp | null
-  /** The profile is the account with this WhatsApp number: matched by the number alone. */
+  /**
+   * The profile is the account with this phone number, matched by the number alone: the WhatsApp number they wrote
+   * from, or the phone given in an email support made into a ticket.
+   */
   matchedByWhatsApp?: boolean
+  /**
+   * A ticket made by hand with a phone: whether support confirmed it is their own (false: not linked to
+   * any account, nothing sent to it until a WhatsApp from it names the ticket's CLZ number); null or missing otherwise.
+   */
+  phoneConfirmed?: boolean | null
+  /** BY_HAND: the acknowledgement to copy and send (English first, then their language when known); null otherwise. */
+  manualAck?: ManualAck[] | null
+}
+
+/** The acknowledgement support sends by hand, in one language. */
+export interface ManualAck {
+  /** "en", "hi", "te", ... */
+  language: string
+  /** To send by email (asks them to reply keeping the ticket number in the subject). */
+  text: string
+  /** For a call or a letter: without "reply to this email" (missing from an older backend). */
+  callText?: string
+}
+
+export type ReplyVia = 'WHATSAPP' | 'EMAIL' | 'APP' | 'BY_HAND'
+
+/** POST /admin/tickets/from-email: "New ticket by hand". */
+export interface TicketFromEmail {
+  /** Made when the form opens: the same form sent twice is one ticket. */
+  requestId: string
+  /** Their email address; null when they gave only a mobile number (one of the two is required). */
+  email: string | null
+  /** An Indian mobile they gave; null: none. */
+  phone: string | null
+  /** "I've confirmed this is their own number": only then is the ticket linked to that phone's account and answered on WhatsApp. */
+  phoneConfirmed: boolean
+  name: string
+  /** Empty: the email's first words. */
+  subject: string
+  message: string
+  /** "When it came in" (ISO): the ticket's start; its 24 hours and 15 days count from it. Not in the future, at most 7 days back. */
+  arrivedAt: string
+  fileIds: string[]
+}
+
+/** POST /admin/tickets/{id}/from-email: "Add to CLZ-1042 as their message". */
+export interface TicketAddEmail {
+  /** Their message only when this is the address on the ticket; otherwise support's internal note. */
+  email: string
+  message: string
+  arrivedAt: string
+  fileIds: string[]
 }
 
 /** GET /admin/tickets/whatsapp: is WhatsApp on and linked; events given up on (super admins). */

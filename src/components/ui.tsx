@@ -155,11 +155,21 @@ export function Page({
         </header>
       )}
       <main className="flex min-w-0 flex-1 flex-col gap-4 px-4 py-4">{children}</main>
-      {footer && (
-        <div className="sticky bottom-0 border-t border-line bg-bg/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
-          {footer}
-        </div>
-      )}
+      {footer && <PageFooter>{footer}</PageFooter>}
+    </div>
+  )
+}
+
+/**
+ * A screen's pinned footer: above the bottom bar on the tabbed screens (Shell sets --tabbar-h), at the very bottom
+ * elsewhere (sign-in); over the screen's content, under the bar (z-20) and sheets (z-30). Above the bar, the bar already
+ * keeps clear of the phone's safe area, so Shell sets --footer-pb to a plain 0.75rem (0.5rem on a short screen);
+ * elsewhere the footer keeps clear of it itself. Tighter at the top on a short screen too.
+ */
+function PageFooter({ children }: { children: ReactNode }) {
+  return (
+    <div className="sticky bottom-[var(--tabbar-h,0px)] z-10 border-t border-line bg-bg/95 px-4 pt-3 short:pt-2 pb-[var(--footer-pb,max(0.75rem,env(safe-area-inset-bottom)))] backdrop-blur">
+      {children}
     </div>
   )
 }
@@ -256,8 +266,9 @@ export function TextArea({
   hint,
   error,
   id,
+  inputClassName = '',
   ...rest
-}: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; hint?: string; error?: string; id: string }) {
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; hint?: string; error?: string; id: string; inputClassName?: string }) {
   return (
     <div className="flex flex-col gap-2">
       <label htmlFor={id} className="text-sm font-medium text-muted">
@@ -269,7 +280,7 @@ export function TextArea({
         {...rest}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
-        className={`rounded-xl border bg-surface px-4 py-3 text-base text-ink placeholder:text-muted/60 focus:border-brand focus:outline-none ${error ? 'border-bad' : 'border-line'}`}
+        className={`rounded-xl border bg-surface px-4 py-3 text-base text-ink placeholder:text-muted/60 focus:border-brand focus:outline-none ${error ? 'border-bad' : 'border-line'} ${inputClassName}`}
       />
       {error ? (
         <p id={`${id}-error`} className="text-sm text-bad">

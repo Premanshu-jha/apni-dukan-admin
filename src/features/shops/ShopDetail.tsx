@@ -198,7 +198,7 @@ export function ShopDetail() {
             <Button
               key={d}
               variant={d === 'approve' || d === 'reinstate' ? 'primary' : d === 'reject' || d === 'ask-to-fix' ? 'secondary' : 'danger'}
-              className="flex-1"
+              className="flex-1 whitespace-nowrap"
               disabled={stale !== null}
               onClick={() => {
                 setNotice(null)

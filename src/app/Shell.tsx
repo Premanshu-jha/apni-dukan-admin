@@ -20,7 +20,10 @@ export function Shell() {
   const kirana = useKiranaWaiting(kiranaScreens.length > 0)
   const kiranaWaiting = waitingTotal(kiranaScreens, kirana.data)
   return (
-    <div className="mx-auto flex min-h-dvh max-w-lg flex-col md:max-w-2xl">
+    // --tabbar-h: the bottom bar's height (56px tabs, its 1px top border, the phone's safe area), so a screen's pinned
+    // footer (Page's footer) sits above the bar instead of under it; --footer-pb: that footer's bottom padding (the bar
+    // already keeps clear of the safe area)
+    <div className="mx-auto flex min-h-dvh max-w-lg flex-col [--tabbar-h:calc(3.5rem_+_1px_+_env(safe-area-inset-bottom))] [--footer-pb:0.75rem] short:[--footer-pb:0.5rem] md:max-w-2xl">
       <div className="flex flex-1 flex-col">
         <Outlet />
       </div>
