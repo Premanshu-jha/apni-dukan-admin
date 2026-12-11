@@ -10,7 +10,7 @@ import { readsText } from '../../lib/labels'
 import { isSuperAdmin } from '../../lib/roles'
 import { storage } from '../../lib/storage'
 import { dateTimeIst } from '../../lib/time'
-import { AttachmentPicker, MessageFiles, useAttachments } from './Attach'
+import { AttachIconButton, AttachmentPicker, MessageFiles, useAttachments } from './Attach'
 import { DELIVERY_LABELS, deliveryProblem, draftKey, EVENT_LABELS, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES } from './labels'
 import { Due } from './TicketList'
 
@@ -266,7 +266,8 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
       title={t.number}
       footer={
         canReply ? (
-          <div className="flex flex-col gap-2">
+          // A short phone keeps the reply box compact: tighter gaps, a smaller box, the paperclip beside Send
+          <div className="flex flex-col gap-2 short:gap-1.5">
             {feedback}
             {unread && (
               <Banner tone="warn">
@@ -282,6 +283,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
                 via === 'WHATSAPP' ? 'sent on WhatsApp' : via === 'APP' ? 'shown in their app' : via === 'BY_HAND' ? 'kept here: you send it yourself' : 'emailed to them'
               }${t.status === 'RESOLVED' ? '; opens it again' : ''})`}
               rows={text.trim() ? 4 : 2}
+              inputClassName="short:max-h-[5.5rem] short:py-1.5"
               value={text}
               onChange={(e) => setText(e.target.value)}
               error={tooLong ? `At most ${REPLY_MAX} characters (now ${length}).` : undefined}
@@ -303,7 +305,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
               </p>
             )}
             {d.requesterId !== null || via === 'WHATSAPP' ? (
-              <AttachmentPicker a={files} id="reply-files" disabled={busy !== null} />
+              <AttachmentPicker a={files} id="reply-files" disabled={busy !== null} iconWhenShort />
             ) : (
               <p className="text-xs text-muted">
                 {fromEmail
@@ -314,10 +316,11 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             {files.sending && <p className="text-sm text-muted">Send works once the files have finished uploading.</p>}
             {files.failed && <p className="text-sm text-bad">A file didn't go up: try it again or remove it.</p>}
             <div className="flex gap-2">
-              <Button variant="secondary" className="flex-1" busy={busy === 'reply'} disabled={!replyReady || unread || busy !== null} onClick={() => void send(false)}>
+              {(d.requesterId !== null || via === 'WHATSAPP') && <AttachIconButton a={files} id="reply-files" disabled={busy !== null} />}
+              <Button variant="secondary" className="flex-1 whitespace-nowrap short:px-2" busy={busy === 'reply'} disabled={!replyReady || unread || busy !== null} onClick={() => void send(false)}>
                 Send reply
               </Button>
-              <Button className="flex-1" busy={busy === 'resolve'} disabled={!replyReady || unread || busy !== null} onClick={() => void send(true)}>
+              <Button className="flex-1 whitespace-nowrap short:px-2" busy={busy === 'resolve'} disabled={!replyReady || unread || busy !== null} onClick={() => void send(true)}>
                 Send &amp; resolve
               </Button>
             </div>
