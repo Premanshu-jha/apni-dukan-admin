@@ -196,16 +196,19 @@ export function useAttachments() {
 export type Attachments = ReturnType<typeof useAttachments>
 
 /** What a picked file's status line says (screen readers hear it only when it changes kind, not each percent). */
-function statusText(i: Picked): string {
+function statusText(i: Picked, action: string): string {
   if (i.status === 'failed') return i.error ?? "It didn't go up."
   if (i.status === 'sending') return i.kind === 'video' && i.progress > 0 && i.progress < 1 ? `Uploading… ${Math.round(i.progress * 100)}% of ${sizeText(i.size)}` : `Uploading… ${sizeText(i.size)}`
   return i.asFile || i.file?.contentType === DOWNLOAD_ONLY
-    ? `Attached as a file (it can't be shown here, only downloaded) · ${sizeText(i.file?.sizeBytes ?? i.size)} · goes when you tap Send`
-    : `Attached · ${sizeText(i.file?.sizeBytes ?? i.size)} · goes when you tap Send`
+    ? `Attached as a file (it can't be shown here, only downloaded) · ${sizeText(i.file?.sizeBytes ?? i.size)} · goes when you tap ${action}`
+    : `Attached · ${sizeText(i.file?.sizeBytes ?? i.size)} · goes when you tap ${action}`
 }
 
-/** "Add photo, video or file" and the files picked, each with how it is going and a way to take it out. */
-export function AttachmentPicker({ a, id, disabled }: { a: Attachments; id: string; disabled?: boolean }) {
+/**
+ * "Add photo, video or file" and the files picked, each with how it is going and a way to take it out. `action` is the
+ * button that sends them ("Send" for a reply).
+ */
+export function AttachmentPicker({ a, id, disabled, action = 'Send' }: { a: Attachments; id: string; disabled?: boolean; action?: string }) {
   const input = useRef<HTMLInputElement | null>(null)
   const button = useRef<HTMLButtonElement | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -252,7 +255,7 @@ export function AttachmentPicker({ a, id, disabled }: { a: Attachments; id: stri
               )}
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="text-sm font-medium [overflow-wrap:anywhere]">{i.name}</span>
-                <span className={`text-xs ${i.status === 'failed' ? 'text-bad' : 'text-muted'}`}>{statusText(i)}</span>
+                <span className={`text-xs ${i.status === 'failed' ? 'text-bad' : 'text-muted'}`}>{statusText(i, action)}</span>
                 <span className="sr-only" aria-live="polite">
                   {i.status === 'sending' ? `${i.name}: uploading` : i.status === 'failed' ? `${i.name}: ${i.error ?? 'failed'}` : `${i.name}: attached`}
                 </span>
