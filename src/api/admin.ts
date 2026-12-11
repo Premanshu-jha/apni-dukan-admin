@@ -31,7 +31,9 @@ import type {
   TeamMember,
   TestModeState,
   TicketCounts,
+  TicketAddEmail,
   TicketDetail,
+  TicketFromEmail,
   TicketStats,
   TicketSummary,
   TicketView,
@@ -179,6 +181,13 @@ export const adminApi = {
     write<AwayChange>('PUT', `${A}/tickets/away/${encodeURIComponent(userId)}`, { away }),
   ticketStats: () => api<TicketStats>('GET', `${A}/tickets/stats`),
   ticket: (id: string) => api<TicketDetail>('GET', `${A}/tickets/${encodeURIComponent(id)}`),
+  /** "New ticket from an email": the ticket (the same one again when this form's requestId made it already). */
+  ticketFromEmail: (form: TicketFromEmail) => write<TicketDetail>('POST', `${A}/tickets/from-email`, form),
+  /** "Add to CLZ-1042 as their message": an email about that ticket (their message only from the ticket's own address, else an internal note). */
+  addEmailToTicket: (id: string, form: TicketAddEmail) =>
+    write<TicketDetail>('POST', `${A}/tickets/${encodeURIComponent(id)}/from-email`, form),
+  /** "I've sent the acknowledgement": the ticket is no longer "Not acknowledged". */
+  acknowledgeTicket: (id: string) => write<TicketDetail>('POST', `${A}/tickets/${encodeURIComponent(id)}/acknowledged`, {}),
   /** Sends the answer (on WhatsApp when they wrote there last, else by email); `resolve` also resolves the ticket. */
   replyTicket: (id: string, seenSeq: number, body: string, resolve: boolean, fileIds: string[] = []) =>
     write<TicketDetail>('POST', `${A}/tickets/${encodeURIComponent(id)}/reply`, { seenSeq, body, resolve, fileIds }),
