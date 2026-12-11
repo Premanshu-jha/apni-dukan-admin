@@ -40,7 +40,7 @@ export interface MockTicket {
   number: string
   subject: string
   status: 'OPEN' | 'WAITING' | 'RESOLVED'
-  source: 'EMAIL' | 'CUSTOMER' | 'PARTNER' | 'WHATSAPP'
+  source: 'EMAIL' | 'CUSTOMER' | 'PARTNER' | 'WHATSAPP' | 'EMAIL_MANUAL'
   requester: string
   requesterId: string | null
   requesterEmail: string | null
@@ -65,6 +65,12 @@ export interface MockTicket {
   whatsapp?: { wa: string | null; lastIn: string; templateReady: boolean; deliveries: Json[]; optedOut?: boolean; notTheirs?: boolean }
   /** The "we've got it" didn't reach them (TicketStore.notAcknowledged). */
   notAcknowledged?: boolean
+  /** "New ticket from an email": the form's id (tickets.request_id). */
+  requestId?: string
+  /** What that form sent (tickets.request_hash): the same id with edited fields is 409 REQUEST_REUSED. */
+  requestHash?: string
+  /** A ticket made from an email with a phone: support confirmed it is the sender's own (tickets.phone_confirmed). */
+  phoneConfirmed?: boolean
 }
 
 /** A delivery as the backend answers it (the fake keeps which message it belongs to in messageSeq). */
@@ -923,13 +929,18 @@ export class MockApi {
         })
         return out
       }
-      // TicketService.replyVia: WhatsApp when their newest message came by WhatsApp (WhatsApp on), else email, else the app
-      // for a live account (a deleted one shows as "Deleted account")
+      // TicketService.replyVia: WhatsApp when their newest message came by WhatsApp (WhatsApp on; a ticket made by hand:
+      // whenever its confirmed phone WhatsApp can reach), else email (the account's or the address an emailed ticket came
+      // from; never a ticket made by hand), else the app for a live account (a deleted one shows as "Deleted account"),
+      // else by hand for a ticket made by hand for someone with no account
       const lastInByWhatsApp = (t: MockTicket) => [...t.messages].reverse().find((m) => m.direction === 'IN')?.whatsapp === true
+      const live = (t: MockTicket) => t.requesterId !== null && t.requester !== 'Deleted account'
       const replyVia = (t: MockTicket) =>
-        !this.whatsappOff && !t.whatsapp?.optedOut && !t.whatsapp?.notTheirs && t.whatsapp?.wa && lastInByWhatsApp(t)
+        !this.whatsappOff && !t.whatsapp?.optedOut && !t.whatsapp?.notTheirs && t.whatsapp?.wa && ((t.source === 'EMAIL_MANUAL' && t.phoneConfirmed) || lastInByWhatsApp(t))
           ? 'WHATSAPP'
-          : t.requesterEmail !== null ? 'EMAIL' : t.requesterId !== null && t.requester !== 'Deleted account' ? 'APP' : null
+          : t.requesterEmail !== null && t.source !== 'EMAIL_MANUAL' ? 'EMAIL'
+            : live(t) ? 'APP'
+              : t.source === 'EMAIL_MANUAL' && t.requesterId === null && t.requesterEmail !== null ? 'BY_HAND' : null
       const whatsapp = (t: MockTicket) => {
         if (!t.whatsapp) return null
         const until = new Date(new Date(t.whatsapp.lastIn).getTime() + 24 * 3600_000)
@@ -954,8 +965,16 @@ export class MockApi {
         senderVerified: t.senderVerified ?? true,
         replyVia: replyVia(t),
         whatsapp: whatsapp(t),
-        matchedByWhatsApp: t.source === 'WHATSAPP' && t.requesterId !== null,
+        matchedByWhatsApp: (t.source === 'WHATSAPP' || t.source === 'EMAIL_MANUAL') && t.requesterId !== null,
+        phoneConfirmed: t.source === 'EMAIL_MANUAL' && t.whatsapp?.wa ? (t.phoneConfirmed ?? false) : null,
+        manualAck: replyVia(t) === 'BY_HAND' ? manualAck(t) : null,
       })
+      // TicketService.manualAck: English (the fake knows no one's language for these), with the Due by day in India
+      const manualAck = (t: MockTicket) => {
+        const due = new Date(new Date(t.createdAt).getTime() + 15 * 86_400_000)
+        const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric' }).format(due)
+        return [{ language: 'en', text: `Clozest Support: we've got your email and opened ticket ${t.number}. We'll resolve it by ${day}. To add anything, reply to this email and keep ${t.number} in the subject.` }]
+      }
       if (p === '/admin/tickets' && method === 'GET') {
         const view = url.searchParams.get('view') ?? 'ACTIVE'
         if (view === 'UNASSIGNED' && !isSuper) return superOnly()
@@ -1081,7 +1100,11 @@ export class MockApi {
           })
         return ok(200, { people, unassigned: this.tickets.filter((t) => t.assigneeId === null && t.status !== 'RESOLVED').length })
       }
-      const m = p.match(/^\/admin\/tickets\/([^/]+)(\/reply|\/close|\/assign|\/reopen|\/whatsapp\/[^/]+\/retry|\/whatsapp\/opt-out|\/whatsapp\/forget)?$/)
+      if (p === '/admin/tickets/from-email' && method === 'POST') {
+        const r = this.fromEmail(body ?? {}, detail)
+        return ok(r.status, r.body)
+      }
+      const m = p.match(/^\/admin\/tickets\/([^/]+)(\/reply|\/close|\/assign|\/reopen|\/whatsapp\/[^/]+\/retry|\/whatsapp\/opt-out|\/whatsapp\/forget|\/from-email|\/acknowledged)?$/)
       // The backend's ids are UUIDs (the fake's are t1001…): anything else is a 400 from the path's conversion
       if (m && !/^(t\d+|[0-9a-f-]{36})$/.test(decodeURIComponent(m[1]))) return fail(400, 'VALIDATION_FAILED', 'Some fields are not valid', { id: 'not valid' })
       const t = m ? this.tickets.find((x) => x.id === decodeURIComponent(m[1])) : undefined
@@ -1092,10 +1115,52 @@ export class MockApi {
         return fail(400, 'AWAY', 'That person is away. Choose someone who is here.')
       }
       if (support && t.assigneeId !== this.user.id) {
-        return m[2] ? fail(409, 'NOT_YOURS', 'This ticket was given to someone else meanwhile.') : fail(404, 'NOT_FOUND', 'Ticket not found.')
+        // Adding an email or acknowledging: TicketService answers 404, as for reading it
+        return m[2] && m[2] !== '/from-email' && m[2] !== '/acknowledged' ? fail(409, 'NOT_YOURS', 'This ticket was given to someone else meanwhile.') : fail(404, 'NOT_FOUND', 'Ticket not found.')
       }
       const now = new Date().toISOString()
       if (!m[2]) return ok(200, older(detail(t)))
+      if (m[2] === '/acknowledged') {
+        // TicketService.acknowledged: once; again changes nothing
+        if (t.notAcknowledged) {
+          t.notAcknowledged = false
+          t.version += 1
+          t.events.push({ event: 'ACK_SENT_BY_HAND', actor: this.user.name, detail: `Acknowledgement sent by ${this.user.name}`, at: now })
+        }
+        return ok(200, detail(t))
+      }
+      if (m[2] === '/from-email') {
+        // TicketService.addEmail: their message only from the address on the ticket, else support's internal note
+        const errors: Json = {}
+        const email = String(body.email ?? '').trim().toLowerCase()
+        const at = email.indexOf('@')
+        if (!(at > 0 && at === email.lastIndexOf('@') && email.indexOf('.', at + 2) > 0 && !email.endsWith('.'))) errors.email = 'type the address the email came from, like name@gmail.com'
+        const text = String(body.message ?? '').trim()
+        if (text.length < 2 || text.length > 10_000) errors.message = 'write 2 to 10000 characters'
+        const arrivedProblem = this.arrivedProblem(body.arrivedAt)
+        if (arrivedProblem) errors.arrivedAt = arrivedProblem
+        if (Object.keys(errors).length > 0) return fail(400, 'VALIDATION_FAILED', 'Some fields are not valid', errors)
+        const theirs = (t.requesterEmail ?? '').toLowerCase() === email
+        const arrived = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+          .format(new Date(String(body.arrivedAt))).replace(' at ', ', ')
+        const kept = theirs ? text : `Email from ${email} (not the address on this ticket), arrived ${arrived}:\n\n${text}`
+        if (t.messages.some((x) => x.body === kept && Date.now() - new Date(String(x.at)).getTime() < 10 * 60_000)) return ok(200, detail(t))
+        const taken = this.ticketFiles.take(body.fileIds, this.user.id)
+        if (!Array.isArray(taken)) return fail(taken.status, taken.code, taken.message)
+        const seq = t.messages.length + 1
+        if (theirs) {
+          t.messages.push({ seq, direction: 'IN', author: t.requester, body: kept, attachments: 0, senderVerified: true, at: now, files: taken })
+          t.events.push({ event: 'EMAIL_ADDED', actor: this.user.name, detail: `Their email added by ${this.user.name}`, at: now })
+          if (t.status === 'RESOLVED') t.events.push({ event: 'REOPENED', actor: null, detail: 'They wrote again', at: now })
+          t.status = 'OPEN'
+          t.lastMessageAt = now
+        } else {
+          t.messages.push({ seq, direction: 'NOTE', author: this.user.name, body: kept, attachments: 0, senderVerified: true, at: now, files: taken })
+          t.events.push({ event: 'NOTE_ADDED', actor: this.user.name, detail: `An email from another address kept as a note by ${this.user.name}`, at: now })
+        }
+        t.version += 1
+        return ok(200, detail(t))
+      }
       if (m[2] === '/whatsapp/opt-out') {
         if (!t.whatsapp?.wa) return fail(400, 'NO_WHATSAPP', 'This ticket has no WhatsApp number.')
         t.whatsapp.optedOut = !!body.optOut
@@ -1121,7 +1186,11 @@ export class MockApi {
         if (via === null && t.whatsapp?.wa && t.whatsapp.optedOut) return fail(409, 'WHATSAPP_OPTED_OUT', 'They asked not to get WhatsApp messages from us and have no Clozest app, so call them instead.')
         if (via === null && t.whatsapp?.wa) return fail(409, 'WHATSAPP_OFF', "They wrote on WhatsApp, which is switched off on the server, so this reply can't reach them.")
         if (via === null) return fail(409, 'REQUESTER_GONE', 'They deleted their account, so there is no address to send a reply to. Close the ticket instead.')
-        if (withFiles && t.requesterId === null && via !== 'WHATSAPP') return fail(400, 'FILES_NEED_APP', "They wrote by email and have no Clozest account, so files can't reach them. Describe it in words.")
+        if (withFiles && t.requesterId === null && via !== 'WHATSAPP') {
+          return fail(400, 'FILES_NEED_APP', t.source === 'EMAIL_MANUAL'
+            ? "They have no Clozest app and this reply doesn't go on WhatsApp, so files can't reach them from here. Attach them to your own email to them."
+            : "They wrote by email and have no Clozest account, so files can't reach them. Describe it in words.")
+        }
         if (detail(t).lastIncomingSeq > Number(body.seenSeq)) return fail(409, 'NEW_MESSAGE', 'They wrote again while you were typing. Read their new message, then send your reply.')
         if (t.assigneeId === null) {
           t.assigneeId = this.user.id
@@ -1142,8 +1211,10 @@ export class MockApi {
           if (taken.length === 0 || text.length + 60 > 1024) t.whatsapp.deliveries.push({ id: n(), kind: 'REPLY', fileId: null, status, error: null, sentAt: null, messageSeq: seq })
           for (const f of taken) t.whatsapp.deliveries.push({ id: n(), kind: 'FILE', fileId: f.id, status, error: null, sentAt: null, messageSeq: seq })
         } else if (via === 'EMAIL') t.emailsWaiting += 1
+        // A reply never clears "Not acknowledged" by itself ("I've sent the acknowledgement" does)
         t.version += 1
-        t.events.push({ event: body.resolve ? 'RESOLVED' : 'REPLIED', actor: this.user.name, detail: null, at: now })
+        const byHand = via === 'BY_HAND' ? (body.resolve ? 'With a reply kept here, to send by hand (email or call)' : 'Kept here, to send by hand (email or call)') : null
+        t.events.push({ event: body.resolve ? 'RESOLVED' : 'REPLIED', actor: this.user.name, detail: byHand ?? (body.resolve ? 'With a reply' : null), at: now })
         this.replies.push({ id: t.id, body: text, resolve: !!body.resolve })
         return ok(200, detail(t))
       }
@@ -2657,6 +2728,85 @@ export class MockApi {
     })
     t.messages[0].whatsapp = true
     return t
+  }
+
+  /** Live accounts by phone (UserDirectory.findByPhone): a ticket made from an email with this phone is theirs. */
+  accountsByPhone: Record<string, { id: string; name: string }> = { '9811122233': { id: 'c1', name: 'Ravi Customer' } }
+  /** Numbers that wrote STOP (whatsapp_opt_outs), as wa_id digits. */
+  optedOut = new Set<string>()
+
+  /**
+   * TicketService.fromEmail: "New ticket from an email". The same requestId again: the same ticket (200). A phone that
+   * is a live account's links it; given to whoever makes it; the "Got it" queued on WhatsApp when the phone can get
+   * one, else not acknowledged (ACK_BY_HAND).
+   */
+  private fromEmail(body: Json, detail: (t: MockTicket) => Json): { status: number; body: unknown } {
+    const errors: Json = {}
+    const email = String(body.email ?? '').trim().toLowerCase()
+    const at = email.indexOf('@')
+    if (!(email.length > 0 && email.length <= 254 && at > 0 && at === email.lastIndexOf('@') && email.indexOf('.', at + 2) > 0 && !email.endsWith('.')
+      && [...email].every((c) => c > ' ' && c < '\u007f' && !'<>,;"()'.includes(c)))) errors.email = 'type the address the email came from, like name@gmail.com'
+    const typedPhone = body.phone === null || body.phone === undefined ? '' : String(body.phone)
+    const digits = typedPhone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '').replace(/^0(?=\d{10}$)/, '')
+    if (typedPhone.trim() && !PHONE.test(digits)) errors.phone = 'type an Indian mobile number (10 digits), or leave it empty'
+    const name = String(body.name ?? '').trim().replace(/\s+/g, ' ')
+    if (name.length < 1 || name.length > 100) errors.name = 'write 1 to 100 characters'
+    const subject = String(body.subject ?? '').trim().replace(/\s+/g, ' ')
+    if (subject.length > 100) errors.subject = 'write 0 to 100 characters'
+    const text = String(body.message ?? '').trim()
+    if (text.length < 2 || text.length > 10_000) errors.message = 'write 2 to 10000 characters'
+    if (!body.requestId) errors.requestId = 'required'
+    const arrivedProblem = this.arrivedProblem(body.arrivedAt)
+    if (arrivedProblem) errors.arrivedAt = arrivedProblem
+    if (Object.keys(errors).length > 0) return { status: 400, body: { code: 'VALIDATION_FAILED', message: 'Some fields are not valid', details: errors } }
+    const phone = typedPhone.trim() ? digits : null
+    const confirmed = phone !== null && body.phoneConfirmed === true
+    // TicketService.fingerprint: what the form sent (the arrival to the minute, the files in any order)
+    const hash = JSON.stringify([email, phone, confirmed, name, subject, text, Math.floor(new Date(String(body.arrivedAt)).getTime() / 60_000),
+      [...((body.fileIds as string[] | undefined) ?? [])].sort()])
+    const made = this.tickets.find((x) => x.requestId === body.requestId)
+    if (made && made.requestHash !== hash) {
+      return { status: 409, body: { code: 'REQUEST_REUSED', message: `This form already made ticket ${made.number} with different details. Open ${made.number} to check it, or start a new form for another email.`, details: {} } }
+    }
+    if (made) return { status: 200, body: detail(made) }
+    const taken = this.ticketFiles.take(body.fileIds, this.user.id)
+    if (!Array.isArray(taken)) return { status: taken.status, body: { code: taken.code, message: taken.message, details: {} } }
+    // Only a confirmed phone links the ticket to its account and gets the "Got it" on WhatsApp
+    const account = phone && confirmed ? this.accountsByPhone[phone] ?? null : null
+    const wa = phone ? `91${phone}` : null
+    const arrived = new Date(Math.min(new Date(String(body.arrivedAt)).getTime(), Date.now())).toISOString()
+    const now = new Date().toISOString()
+    const n = 1001 + this.tickets.length
+    const reachable = confirmed && wa !== null && !this.whatsappOff && !this.optedOut.has(wa)
+    const t: MockTicket = {
+      id: `t${n}`, number: `CLZ-${n}`, source: 'EMAIL_MANUAL', status: 'OPEN',
+      subject: subject.length >= 2 ? subject : text.replace(/\s+/g, ' ').slice(0, 100),
+      requester: account?.name ?? name, requesterId: account?.id ?? null, requesterEmail: email,
+      assigneeId: this.user.id as string, createdAt: arrived, lastMessageAt: arrived, requestId: String(body.requestId), requestHash: hash,
+      phoneConfirmed: confirmed,
+      messages: [{ seq: 1, direction: 'IN', author: account?.name ?? name, body: text, attachments: 0, senderVerified: true, at: arrived, files: taken }],
+      events: [
+        { event: 'CREATED', actor: this.user.name, detail: `From an email, entered by ${this.user.name}`, at: now },
+        { event: 'ASSIGNED', actor: null, detail: `Given to ${this.user.name}`, at: now },
+        ...(reachable ? [] : [{ event: 'ACK_BY_HAND', actor: null, detail: account ? 'No WhatsApp to acknowledge it on: send them the acknowledgement within 24 hours of the email' : 'Nothing is sent to them from here: send the acknowledgement by email or a call within 24 hours of the email', at: now }]),
+      ],
+      profile: account ? [{ order: 10, title: 'Account', lines: [`Name: ${account.name}`, `Phone: ${phone}`] }] : [],
+      emailsWaiting: 0, emailsFailed: 0, version: 0,
+      notAcknowledged: !reachable,
+      // The person never wrote on WhatsApp: the window is closed (the template goes first, the "Got it" waits)
+      whatsapp: wa ? { wa, lastIn: '2000-01-01T00:00:00Z', templateReady: true, optedOut: this.optedOut.has(wa), deliveries: reachable ? [{ id: 'd0', kind: 'ACK', fileId: null, status: 'HELD', error: null, sentAt: null }] : [] } : undefined,
+    }
+    this.tickets.push(t)
+    return { status: 201, body: detail(t) }
+  }
+
+  /** TicketService.arrivedAt: required, at most 5 minutes ahead, at most 7 days back. */
+  private arrivedProblem(value: unknown): string | null {
+    const at = typeof value === 'string' ? new Date(value).getTime() : Number.NaN
+    if (Number.isNaN(at)) return 'type when the email arrived (the date and time in the inbox)'
+    if (at > Date.now() + 5 * 60_000) return "that's in the future: type when the email arrived"
+    if (at < Date.now() - 7 * 86_400_000) return "that's more than 7 days ago: answer it from the inbox instead"
+    return null
   }
 
   /** The person wrote again (a reply to our email): the ticket waits on us again. */

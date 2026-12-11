@@ -93,11 +93,13 @@ test("a ticket that isn't theirs (moved meanwhile) says so, also when it moves w
   await expect(page.getByText("This ticket isn't yours")).toBeVisible()
 })
 
-test('a forged-looking email says to confirm who it is; the phone is tappable', async ({ page, context, api }) => {
+test('a forged-looking email says to confirm who it is, its message is "sender not proven"; the phone is tappable', async ({ page, context, api }) => {
   await asSupport(context, api)
   const t = api.addTicket({ senderVerified: false, source: 'EMAIL' })
+  t.messages[0].senderVerified = false
   await page.goto(`/tickets/${t.id}`)
-  await expect(page.getByText("We couldn't prove this email came from ravi@gmail.com")).toBeVisible()
+  await expect(page.getByText("We couldn't prove this email came from ravi@gmail.com: it may be from someone else.")).toBeVisible()
+  await expect(page.getByText(/· sender not proven/)).toBeVisible()
   await expect(page.getByRole('link', { name: '9811122233' })).toHaveAttribute('href', 'tel:+919811122233')
 })
 
