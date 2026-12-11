@@ -14,6 +14,9 @@ import { AttachmentPicker, MessageFiles, useAttachments } from './Attach'
 import { DELIVERY_LABELS, deliveryProblem, draftKey, EVENT_LABELS, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES } from './labels'
 import { Due } from './TicketList'
 
+/** The manual acknowledgement's languages, on its Copy buttons. */
+const ACK_LANGUAGE_NAMES: Record<string, string> = { en: 'English', hi: 'Hindi', te: 'Telugu', kn: 'Kannada', mr: 'Marathi', ta: 'Tamil' }
+
 /** Longest reply the backend takes (TicketService.REPLY_MAX). */
 const REPLY_MAX = 5000
 /** Answers that mean the ticket on screen is out of date: read it again. */
@@ -30,10 +33,12 @@ function isGone(e: unknown): boolean {
 }
 
 /**
- * /tickets/:id: who asked (their account, business and latest bookings; the WhatsApp number they wrote from), the
- * conversation, and the reply box. A reply goes on WhatsApp when their newest message came by WhatsApp (files as
- * WhatsApp photos, videos and documents), otherwise by email; "Send & resolve" also resolves it. A super admin can move it to someone else. What is
- * typed is kept in this browser (per person) until it is sent, so leaving the page or a refusal never loses it.
+ * /tickets/:id: who asked (their account, business and latest bookings; the WhatsApp number they wrote from, or the
+ * phone an email gave), the conversation, and the reply box, which says how the reply reaches them (the backend's
+ * replyVia): on WhatsApp (files as WhatsApp photos, videos and documents), by email, in their app, or not at all from
+ * here (BY_HAND: support emails or calls them, and the reply is kept on the ticket). "Send & resolve" also resolves
+ * it. A super admin can move it to someone else. What is typed is kept in this browser (per person) until it is sent,
+ * so leaving the page or a refusal never loses it.
  */
 /** Where the arrow goes: the list (with its view or search) the ticket was opened from, else all tickets. */
 function useBackTo(): string {
@@ -71,6 +76,10 @@ export function TicketDetail() {
 
 function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () => void }) {
   const backTo = useBackTo()
+  // Just made from an email, or an email just added to it (NewFromEmail): say so once
+  const navState = useLocation().state as { made?: unknown; added?: unknown } | null
+  const made = navState?.made
+  const added = navState?.added
   const me = useAdmin()
   const qc = useQueryClient()
   const superAdmin = isSuperAdmin(me.adminRole)
@@ -80,7 +89,11 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
   const files = useAttachments()
   const [busy, setBusy] = useState<'reply' | 'resolve' | null>(null)
   const [error, setError] = useState<unknown>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(() =>
+    typeof made === 'string' ? `Ticket ${made} made. It's yours.` : typeof added === 'string' ? added : null,
+  )
+  const [acking, setAcking] = useState(false)
+  const [copied, setCopied] = useState<{ language: string; ok: boolean } | null>(null)
   // Close without reply: what they had read when the sheet opened (a message arriving meanwhile must stop it)
   const [closing, setClosing] = useState<number | null>(null)
   const [moving, setMoving] = useState(false)
@@ -129,6 +142,32 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
     }
   }
 
+  /** "I've sent the acknowledgement": they got it from support by hand (email or a call). */
+  async function acknowledged() {
+    setAcking(true)
+    setError(null)
+    setNotice(null)
+    try {
+      took(await adminApi.acknowledgeTicket(t.id))
+      setNotice('Marked acknowledged.')
+    } catch (e) {
+      setError(e)
+      if (e instanceof ApiError && STALE_CODES.includes(e.code)) refetch()
+    } finally {
+      setAcking(false)
+    }
+  }
+
+  /** Copies one language's acknowledgement to paste into an email. */
+  async function copyAck(language: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied({ language, ok: true })
+    } catch {
+      setCopied({ language, ok: false })
+    }
+  }
+
   /** Closed by mistake: open it again; nobody is emailed. */
   async function reopen() {
     setReopening(true)
@@ -174,6 +213,10 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
       took(await adminApi.replyTicket(t.id, seen, text.trim(), resolve, files.fileIds))
       setText('')
       files.clear()
+      if (via === 'BY_HAND') {
+        setNotice(`${resolve ? 'Kept on the ticket and resolved' : 'Kept on the ticket'}. Now send it to them yourself: ${byHandWays}.`)
+        return
+      }
       const where =
         via === 'WHATSAPP'
           ? withFiles ? ' and the files on WhatsApp' : ' on WhatsApp'
@@ -201,6 +244,10 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
   const waFailed = wa ? [...wa.other, ...d.messages.flatMap((m) => m.whatsappDeliveries ?? [])].filter((x) => x.status === 'FAILED') : []
   const guestNumber = wa?.phone && d.requesterId === null
   const hasPhone = d.profile.some((s) => s.lines.some((l) => l.startsWith('Phone: ')))
+  const fromEmail = t.source === 'EMAIL_MANUAL'
+  const ackBy = dateTimeIst(new Date(new Date(t.createdAt).getTime() + 24 * 60 * 60 * 1000).toISOString())
+  // BY_HAND: how support reaches them themselves (the address, and the phone the email gave)
+  const byHandWays = [d.requesterEmail ? `email ${d.requesterEmail}` : null, wa?.phone ? `call ${wa.phone}` : null].filter(Boolean).join(' or ') || 'email or call them'
 
   // Notices and refusals sit right above the buttons that caused them, not out of sight at the top
   const feedback = (
@@ -232,7 +279,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             <TextArea
               id="ticket-reply"
               label={`${t.status === 'RESOLVED' ? 'Reply' : 'Your reply'} (${
-                via === 'WHATSAPP' ? 'sent on WhatsApp' : via === 'APP' ? 'shown in their app' : 'emailed to them'
+                via === 'WHATSAPP' ? 'sent on WhatsApp' : via === 'APP' ? 'shown in their app' : via === 'BY_HAND' ? 'kept here: you send it yourself' : 'emailed to them'
               }${t.status === 'RESOLVED' ? '; opens it again' : ''})`}
               rows={text.trim() ? 4 : 2}
               value={text}
@@ -240,19 +287,29 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
               error={tooLong ? `At most ${REPLY_MAX} characters (now ${length}).` : undefined}
               placeholder="Hi, we've checked this and…"
             />
+            {via === 'BY_HAND' && (
+              <p className="text-xs text-muted [overflow-wrap:anywhere]">Nothing is sent from here: {byHandWays} yourself, and keep what you told them here.</p>
+            )}
+            {via === 'APP' && fromEmail && (
+              <p className="text-xs text-muted">Shown in their Clozest app (Need help, then My requests) with a notification. Nothing is emailed.</p>
+            )}
             {via === 'WHATSAPP' && wa && (
               <p className="text-xs text-muted">
                 {wa.windowOpenUntil
                   ? `Goes on WhatsApp as a normal message (until ${dateTimeIst(wa.windowOpenUntil)}). Photos up to 5 MB and MP4 videos up to 16 MB go as WhatsApp photos and videos, other files (up to 10 MB) as documents; bigger ones as ${d.requesterId ? '"open it in the app"' : 'a link that works for an hour'}.`
                   : wa.templateReady
-                    ? `They haven't written for 24 hours, so WhatsApp first sends "We replied to ${t.number}" with a Show reply button; your reply and files follow when they tap it or write.`
-                    : "They haven't written for 24 hours and no WhatsApp template is set up, so your reply waits until they write again."}
+                    ? `They haven't written on WhatsApp in the last 24 hours, so WhatsApp first sends "We replied to ${t.number}" with a Show reply button; your reply and files follow when they tap it or write.`
+                    : "They haven't written on WhatsApp in the last 24 hours and no WhatsApp template is set up, so your reply waits until they write again."}
               </p>
             )}
             {d.requesterId !== null || via === 'WHATSAPP' ? (
               <AttachmentPicker a={files} id="reply-files" disabled={busy !== null} />
             ) : (
-              <p className="text-xs text-muted">They wrote by email and have no Clozest app, so files can't reach them: describe it in words.</p>
+              <p className="text-xs text-muted">
+                {fromEmail
+                  ? "Files can't be sent from here: attach them to your own email to them."
+                  : "They wrote by email and have no Clozest app, so files can't reach them: describe it in words."}
+              </p>
             )}
             {files.sending && <p className="text-sm text-muted">Send works once the files have finished uploading.</p>}
             {files.failed && <p className="text-sm text-bad">A file didn't go up: try it again or remove it.</p>}
@@ -276,6 +333,9 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
           We couldn't prove this email came from {d.requesterEmail ?? 'them'}: it may be from someone else. Don't change
           anything for them or share details until you've confirmed who it is.
         </Banner>
+      )}
+      {via === 'BY_HAND' && (
+        <Banner tone="warn">Nothing reaches them from here: answer them yourself ({byHandWays}), then keep your answer on the ticket.</Banner>
       )}
       {d.emailsFailed > 0 && (
         <Banner tone="bad">
@@ -311,15 +371,41 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
         <div className="flex flex-wrap items-center gap-2">
           <Pill tone={STATUS_TONES[t.status]}>{STATUS_LABELS[t.status]}</Pill>
           <span className="text-sm text-muted">
-            {SOURCE_LABELS[t.source]} · {dateTimeIst(t.createdAt)}
+            {SOURCE_LABELS[t.source]} · {fromEmail ? `Email arrived ${dateTimeIst(t.createdAt)}` : dateTimeIst(t.createdAt)}
           </span>
         </div>
         <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{t.subject}</h2>
         {(t.dueBy || t.notAcknowledged) && (
           <p className="flex flex-wrap items-center gap-2 text-sm">
             {t.dueBy && <Due dueBy={t.dueBy} now={Date.now()} />}
-            {t.notAcknowledged && <Pill tone="warn">Not acknowledged: our "we've got it" didn't reach them</Pill>}
+            {t.notAcknowledged && (
+              <Pill tone="warn">
+                {fromEmail && via !== 'WHATSAPP' ? `Not acknowledged: send the acknowledgement by ${ackBy}` : 'Not acknowledged: our "we\'ve got it" didn\'t reach them'}
+              </Pill>
+            )}
           </p>
+        )}
+        {t.notAcknowledged && via === 'BY_HAND' && (d.manualAck ?? []).length > 0 && (
+          <div className="flex flex-col gap-2 rounded-xl border border-line bg-raised p-3 text-sm">
+            <p className="font-medium">Acknowledgement to send them (by email from the inbox, or read it out on a call)</p>
+            {(d.manualAck ?? []).map((a) => (
+              <div key={a.language} className="flex flex-col gap-1">
+                <p className="whitespace-pre-wrap [overflow-wrap:anywhere]" lang={a.language} data-testid={`manual-ack-${a.language}`}>
+                  {a.text}
+                </p>
+                <Button variant="secondary" className="self-start text-sm" onClick={() => void copyAck(a.language, a.text)}>
+                  {copied?.language === a.language
+                    ? copied.ok ? 'Copied' : "Couldn't copy: select the text and copy it"
+                    : `Copy${(d.manualAck ?? []).length > 1 ? ` (${ACK_LANGUAGE_NAMES[a.language] ?? a.language})` : ''}`}
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+        {t.notAcknowledged && (
+          <Button variant="secondary" className="text-sm" busy={acking} onClick={() => void acknowledged()}>
+            I&apos;ve sent the acknowledgement
+          </Button>
         )}
         <p className="text-sm text-muted">
           With: <span className="text-ink">{t.assigneeName ?? 'Unassigned'}</span>
@@ -346,7 +432,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
       <Card className="flex flex-col gap-2">
         <h2 className="flex flex-wrap items-center gap-2 font-semibold">
           Who asked
-          {d.matchedByWhatsApp && <Pill tone="warn">Matched by WhatsApp number only</Pill>}
+          {d.matchedByWhatsApp && <Pill tone="warn">{fromEmail ? 'Matched by the phone number in the email only' : 'Matched by WhatsApp number only'}</Pill>}
         </h2>
         <p className="[overflow-wrap:anywhere]">
           <strong>{t.requester}</strong>
@@ -354,11 +440,15 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
         </p>
         {wa?.phone && (
           <p className="text-sm">
-            WhatsApp:{' '}
+            {fromEmail ? 'Phone (from the email)' : 'WhatsApp'}:{' '}
             <a className="text-link underline" href={`tel:+${wa.phone.replace(/\D/g, '')}`}>
               {wa.phone}
             </a>
-            {d.requesterId === null && <span className="text-muted"> · no Clozest account uses this number (the name is the one they set in WhatsApp)</span>}
+            {fromEmail && d.phoneConfirmed === false ? (
+              <span className="text-muted"> · not confirmed as theirs: not linked to any account, and nothing is sent to it until it writes to us on WhatsApp</span>
+            ) : d.requesterId === null && (
+              <span className="text-muted"> · no Clozest account uses this number{fromEmail ? '' : ' (the name is the one they set in WhatsApp)'}</span>
+            )}
             {wa.optedOut && <span className="text-bad"> · asked not to get WhatsApp messages</span>}
           </p>
         )}
@@ -377,7 +467,9 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
         {readsText(d.requesterLanguage) && <p className="text-sm">{readsText(d.requesterLanguage)}</p>}
         {d.requesterId === null && d.requesterEmail && !wa?.phone && (
           <p className="text-sm text-muted">
-            {d.senderVerified ? "No Clozest account uses this email, so there's no profile to show." : 'Not matched to an account: the sender is unproven.'}
+            {fromEmail
+              ? "Not matched to a Clozest account (an address typed in is never matched), so there's no profile to show."
+              : d.senderVerified ? "No Clozest account uses this email, so there's no profile to show." : 'Not matched to an account: the sender is unproven.'}
           </p>
         )}
         {d.earlierTickets > 0 && d.requesterId && (
@@ -412,10 +504,15 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
         {d.messages.map((m) => (
           <div
             key={m.seq}
-            className={`flex flex-col gap-1 rounded-2xl border p-3 ${m.direction === 'OUT' ? 'ml-6 border-brand/40 bg-brand/10' : 'mr-6 border-line bg-surface'}`}
+            className={`flex flex-col gap-1 rounded-2xl border p-3 ${
+              m.direction === 'OUT' ? 'ml-6 border-brand/40 bg-brand/10' : m.direction === 'NOTE' ? 'mx-3 border-dashed border-warn/50 bg-warn/5' : 'mr-6 border-line bg-surface'
+            }`}
           >
             <p className="text-xs text-muted">
-              {m.direction === 'OUT' && !m.whatsapp ? `${m.author} (support)` : m.author} · {dateTimeIst(m.at)}
+              {m.direction === 'NOTE'
+                ? `Internal note by ${m.author} (not shown to them)`
+                : m.direction === 'OUT' && !m.whatsapp ? `${m.author} (support)` : m.author}{' '}
+              · {dateTimeIst(m.at)}
               {m.direction === 'IN' && m.senderVerified === false && ' · sender not proven'}
               {m.whatsapp && m.direction === 'IN' && ' · on WhatsApp'}
             </p>
@@ -545,8 +642,9 @@ function ForgetSheet({ d, onClose, onDone }: { d: Detail; onClose: () => void; o
     <Sheet open title={`Forget ${d.whatsapp?.phone ?? 'this number'}?`} onClose={busy ? () => {} : onClose}>
       <div className="flex flex-col gap-4">
         <p className="text-muted">
-          Only when they asked us to delete their data. On every ticket from this number, the number, their WhatsApp name, the subject, every
-          message (ours too) and the files are removed for good; the ticket numbers and dates stay. A locked copy is kept for a year, as the law asks.
+          Only when they asked us to delete their data. On every ticket from this number, the number, their name and email address, the subject,
+          every message (ours too) and the files are removed for good; the ticket numbers and dates stay. A locked copy is kept for a year, as the law
+          asks.
         </p>
         {error !== null && <Banner tone="bad">{isNetwork(error) ? "You're offline: nothing was removed." : explain(error)}</Banner>}
         <div className="flex gap-2">
