@@ -57,3 +57,70 @@ for (const size of SIZES) {
     })
   })
 }
+
+test.describe('a short phone (360x640)', () => {
+  test.use({ viewport: { width: 360, height: 640 } })
+
+  test('the reply box is compact: the paperclip beside Send reply and Send & resolve, which stay on one line', async ({ page, context, api }) => {
+    await signedIn(context, api)
+    const t = api.addTicket({ subject: 'Offer not applied to my booking SB12' })
+    await page.goto(`/tickets/${t.id}`)
+    await expect(page.getByRole('heading', { name: t.number })).toBeVisible()
+    const send = page.getByRole('button', { name: 'Send reply', exact: true })
+    const footerHeight = () =>
+      send.evaluate((el) => {
+        let p = el as HTMLElement | null
+        while (p && !p.className.includes('sticky')) p = p.parentElement
+        return p!.getBoundingClientRect().height
+      })
+    // 229 px empty and 277 px typed before; now about 167 and 189
+    expect(await footerHeight()).toBeLessThanOrEqual(170)
+    const clip = page.getByRole('button', { name: 'Add photo, video or file' })
+    await expect(clip).toHaveCount(1)   // the text button is hidden here, the paperclip shown
+    const [c, s, r] = await Promise.all([clip.boundingBox(), send.boundingBox(), page.getByRole('button', { name: 'Send & resolve' }).boundingBox()])
+    expect(c!.y).toBe(s!.y)
+    expect(s!.height).toBeLessThanOrEqual(48)
+    expect(r!.height).toBeLessThanOrEqual(48)
+    await page.getByLabel(/^Your reply/).fill('Hi, we checked this and the offer is applied now. '.repeat(4))
+    expect(await footerHeight()).toBeLessThanOrEqual(195)
+    // The paperclip picks files as the text button did: they show in the list to send
+    const chooser = page.waitForEvent('filechooser')
+    await clip.click()
+    await (await chooser).setFiles({ name: 'bill.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 bill') })
+    await expect(page.getByRole('list', { name: 'Files to send' })).toContainText('bill.pdf')
+    // Taken out again: the keyboard goes back to the paperclip
+    await page.getByRole('button', { name: 'Remove bill.pdf' }).click()
+    await expect(clip).toBeFocused()
+  })
+
+  test('a business: Send back stays on one line, and nothing scrolls sideways', async ({ page, context, api }) => {
+    const shop = api.addShop({ name: 'Shine Unisex Salon', type: 'SALON' })
+    await signedIn(context, api)
+    await page.goto(`/shops/${shop.id as string}`)
+    const b = (await page.getByRole('button', { name: 'Send back', exact: true }).boundingBox())!
+    expect(b.height).toBeLessThanOrEqual(48)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  })
+
+  test('above the tab bar a footer has no second safe-area padding: the bar keeps clear of it', async ({ page, context, api }) => {
+    await signedIn(context, api)
+    const t = api.addTicket()
+    await page.goto(`/tickets/${t.id}`)
+    const pb = await page.getByRole('button', { name: 'Send reply', exact: true }).evaluate((el) => {
+      let p = el as HTMLElement | null
+      while (p && !p.className.includes('sticky')) p = p.parentElement
+      return getComputedStyle(p!).paddingBottom
+    })
+    expect(pb).toBe('8px')
+  })
+})
+
+test('a laptop or tall phone keeps the "Add photo, video or file" button above the reply, no paperclip', async ({ page, context, api }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signedIn(context, api)
+  const t = api.addTicket()
+  await page.goto(`/tickets/${t.id}`)
+  const add = page.getByRole('button', { name: 'Add photo, video or file' })
+  await expect(add).toHaveCount(1)
+  await expect(add).toHaveText(/📎 Add photo, video or file/)
+})

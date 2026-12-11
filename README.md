@@ -334,6 +334,12 @@ round. **Rollout order:** backend #97, admin #47, backend #98, then this (admin 
   ticket by hand (Create ticket), a ticket (Send reply, Send & resolve) and a business (Approve, Add note). Shell gives
   the bar's height, safe area included, as `--tabbar-h`, and Page pins its footer that far up, over the content and
   under the bar (at the bottom on sign-in, which has no bar).
+- Above the tab bar a pinned footer no longer adds the phone's safe area again (the bar already does): Shell sets
+  `--footer-pb`. One `PageFooter` draws every screen's footer.
+- On a short phone (700 px high or less: `short:`), a ticket's reply box is compact: the paperclip (read out as "Add
+  photo, video or file") beside Send reply and Send & resolve, tighter gaps and padding, and the box grows to about 3½
+  lines, then scrolls (about 60 px less empty, 90 px less typed at 360x640). Same words, same files.
+- A business's decision buttons stay on one line ("Send back" wrapped at 360 px).
 
 ### Unreleased — WhatsApp tickets
 
