@@ -156,7 +156,9 @@ export function Page({
       )}
       <main className="flex min-w-0 flex-1 flex-col gap-4 px-4 py-4">{children}</main>
       {footer && (
-        <div className="sticky bottom-0 border-t border-line bg-bg/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+        // Above the bottom bar on the tabbed screens (Shell sets --tabbar-h), at the very bottom elsewhere (sign-in); over
+        // the screen's content, under the bar (z-20) and sheets (z-30)
+        <div className="sticky bottom-[var(--tabbar-h,0px)] z-10 border-t border-line bg-bg/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
           {footer}
         </div>
       )}

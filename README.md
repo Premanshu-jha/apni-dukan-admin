@@ -330,6 +330,10 @@ round. **Rollout order:** backend #97, admin #47, backend #98, then this (admin 
   by itself.
 - The WhatsApp window line now says "haven't written on WhatsApp in the last 24 hours" (true also for someone who
   never wrote there).
+- A screen's pinned footer now sits above the bottom tab bar instead of partly under it, on phones and laptops: New
+  ticket by hand (Create ticket), a ticket (Send reply, Send & resolve) and a business (Approve, Add note). Shell gives
+  the bar's height, safe area included, as `--tabbar-h`, and Page pins its footer that far up, over the content and
+  under the bar (at the bottom on sign-in, which has no bar).
 
 ### Unreleased — WhatsApp tickets
 
