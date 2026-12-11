@@ -289,6 +289,48 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 
 ## Changelog
 
+### Unreleased — New ticket by hand
+
+Extra to the automatic email tickets, which stay as they are (an email to support@clozest.in still becomes a ticket by
+itself, with its "We couldn't prove this email came from…" and "sender not proven" warnings, its files "only in the
+email: open it in the support Gmail inbox", and "They wrote by email and have no Clozest app"). Needs the backend's
+round (`POST /admin/tickets/from-email`, `source: EMAIL_MANUAL`, `replyVia: BY_HAND`, `arrivedAt`, `phoneConfirmed`,
+`manualAck`, `POST /admin/tickets/{id}/from-email`, `POST /admin/tickets/{id}/acknowledged`), on top of the WhatsApp
+round. **Rollout order:** backend #97, admin #47, backend #98, then this (admin #48). Nothing changes in Cloudflare.
+
+- **New ticket by hand** (`/tickets/new-from-email`, from "✍️ New ticket by hand" on the tickets page): for a complaint
+  that didn't come in as a ticket, **by phone, by letter, in person, or an email that didn't become a ticket by
+  itself**. Their email address (optional when they gave a mobile number: one of the two is needed), **when it came
+  in** (required, India time; not in the future, at most 7 days back: the
+  ticket's 24 hours and 15 days count from it), their mobile number if they gave one (an Indian mobile), their name, the
+  subject (optional) and what they said (up to 10,000 characters), plus files (up to 5: a photo of the letter, an
+  email's attachments; uploaded as for a reply). Each field is checked before sending, in plain words. What is typed
+  stays in this browser until the ticket is made, with the form's own id, so a double tap, a lost answer or a reload
+  never makes two; the same form sent again with other words is refused, with "Make it a new ticket". The new ticket
+  opens with "Ticket CLZ-… made. It's yours."
+- **"I've confirmed this is their own number"** (shown once a mobile is typed; off by default, and cleared when the
+  number changes): off, the ticket isn't linked to any account and nothing is sent to that number until it writes on
+  WhatsApp naming the ticket's number (the ticket says "not confirmed as theirs"); on, a Clozest account's number links the ticket
+  ("Matched by the phone number typed in only") and replies go there on WhatsApp.
+- **A pasted email about an existing ticket**: when the subject or text names a ticket (CLZ-1042) this person can see,
+  the form says "This looks like a reply to CLZ-1042" with a link, and offers **"Add to CLZ-1042 as their message"**
+  instead of a new ticket. It is their message when it came from the address on that ticket; otherwise it is kept as
+  an **internal note** ("Internal note by … (not shown to them)", in a dashed box). Their message is marked "(Pasted
+  by support from an email: sender not proven)", with "· sender not proven". (A reply that reaches
+  support@clozest.in with the number in its subject joins its ticket by itself.)
+- **How a reply reaches them**, on every ticket: on WhatsApp, emailed, shown in their app, or **kept here: you send it
+  yourself** (a ticket made by hand for someone with no account and no WhatsApp: a banner says to email or call them,
+  the address and phone given, and after sending "Now send it to them yourself"; files: "attach them to your own email
+  to them").
+- A ticket made by hand: "Made by hand · Came in …"; "Phone (typed in)"; "Not acknowledged: send the acknowledgement by
+  …" (24 hours after it came in). On a ticket answered by hand, **the acknowledgement to copy** ("we've got your
+  request", the ticket number and "We'll resolve it by {Due by}", in English and in their language when known) with
+  "Copy for an email" and "Copy for a call or letter" (no "reply to this email"), and **"I've sent the
+  acknowledgement"** (only on a ticket answered by hand): a reply never clears "Not acknowledged"
+  by itself.
+- The WhatsApp window line now says "haven't written on WhatsApp in the last 24 hours" (true also for someone who
+  never wrote there).
+
 ### Unreleased — WhatsApp tickets
 
 Needs the backend's WhatsApp round (`source: WHATSAPP`, `requesterPhone`, `replyVia`, `whatsapp`,
