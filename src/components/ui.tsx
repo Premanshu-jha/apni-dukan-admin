@@ -1,5 +1,6 @@
-import { useEffect, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
+import { useContext, useEffect, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
 import { useNavigate } from 'react-router'
+import { InTabShell } from './tabShell'
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost'
 
@@ -127,7 +128,10 @@ export function EmptyState({ title, body, action }: { title: string; body?: stri
   )
 }
 
-/** A screen with a title bar; `back` shows a back arrow. */
+/**
+ * A screen with a title bar; `back` shows a back arrow. On a tab screen (the app's top bar is above it) the title is the
+ * page's first heading instead of a second bar.
+ */
 export function Page({
   title,
   back,
@@ -140,6 +144,17 @@ export function Page({
   footer?: ReactNode
 }) {
   const navigate = useNavigate()
+  const inTabShell = useContext(InTabShell)
+  if (inTabShell && !back)
+    return (
+      <div className="flex flex-1 flex-col">
+        <main className="flex min-w-0 flex-1 flex-col gap-4 px-4 pt-3 pb-4">
+          {title && <h1 className="font-display text-xl font-bold [overflow-wrap:anywhere]">{title}</h1>}
+          {children}
+        </main>
+        {footer && <PageFooter>{footer}</PageFooter>}
+      </div>
+    )
   return (
     <div className="flex flex-1 flex-col">
       {(title || back) && (
