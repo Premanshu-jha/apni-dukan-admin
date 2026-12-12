@@ -500,6 +500,14 @@ export interface TicketSummary {
   dueBy?: string | null
   /** The "we've got it" (email or WhatsApp) was skipped, cancelled or not delivered. */
   notAcknowledged?: boolean
+  /** When it was last opened again after a resolve (dueBy counts from here); null: never. Missing before backend V114. */
+  reopenedAt?: string | null
+  /** Lists and search: the newest message's first 140 characters; null on a ticket's own page. Missing before V114. */
+  preview?: string | null
+  /** Who wrote that message: IN (them), OUT (support) or NOTE. */
+  previewFrom?: 'IN' | 'OUT' | 'NOTE' | null
+  /** They wrote after a support person last opened it (or nobody has yet). Missing before V114. */
+  unread?: boolean
 }
 
 /** One WhatsApp message we sent or will send (TicketService.Delivery). */
@@ -548,6 +556,8 @@ export interface TicketMessage {
   whatsapp?: boolean
   /** Our reply's WhatsApp messages (its words and files), with how far each got. */
   whatsappDeliveries?: WhatsAppDelivery[]
+  /** The app screen it was written from (a key such as "bookings"): shown as "Opened from: bookings". Missing before V114. */
+  about?: string | null
 }
 
 /** A file on a ticket message (a photo, video or PDF shown; any other kind only downloaded). */

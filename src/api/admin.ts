@@ -171,6 +171,12 @@ export const adminApi = {
     /** `stayed`: open ones nobody else could take (their own question, or nobody else in support). */
     write<{ moved: number; stayed: number }>('POST', `${A}/tickets/move`, { fromUserId, toUserId }),
   /** A resolved ticket opens again; nobody is emailed. */
+  /**
+   * "Move to a new ticket" on one of their messages: answers the new ticket. 400 NOT_THEIRS / FIRST_MESSAGE; 404;
+   * 409 NOT_YOURS / TICKET_CHANGED.
+   */
+  moveMessage: (id: string, seq: number, version: number) =>
+    write<TicketDetail>('POST', `${A}/tickets/${encodeURIComponent(id)}/messages/${seq}/move`, { version }),
   reopenTicket: (id: string, version: number) =>
     write<TicketDetail>('POST', `${A}/tickets/${encodeURIComponent(id)}/reopen`, { version }),
   ticketCounts: () => api<TicketCounts>('GET', `${A}/tickets/counts`),
