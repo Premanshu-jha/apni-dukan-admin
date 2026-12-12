@@ -19,7 +19,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
         <p className="text-muted">Nothing was lost. Start again to carry on.</p>
         <button
           type="button"
-          className="min-h-12 rounded-xl bg-brand px-5 font-semibold text-brand-ink"
+          className="min-h-12 rounded-xl bg-action px-5 font-semibold text-action-ink active:bg-action-deep"
           onClick={() => window.location.assign('/')}
         >
           Start again

@@ -1,4 +1,5 @@
 import type { AdminRole, Designation, User } from '../api/types'
+import type { LineIconName } from '../components/LineIcon'
 
 /** Only people on the Clozest team get past the sign-in. */
 export function isTeam(role: AdminRole | null | undefined): boolean {
@@ -17,7 +18,7 @@ export function roleOf(user: User | null | undefined): AdminRole {
 export interface Tab {
   to: string
   label: string
-  icon: string
+  icon: LineIconName
 }
 
 /** A support person: an ADMIN whose designation is SUPPORT (only tickets, no businesses). */
@@ -38,19 +39,19 @@ export function handlesTickets(role: AdminRole | null | undefined, designation: 
 export function tabsFor(role: AdminRole, designation?: Designation | null): Tab[] {
   if (isSupport(role, designation)) {
     return [
-      { to: '/tickets', label: 'Tickets', icon: '✉' },
-      { to: '/more', label: 'More', icon: '☰' },
+      { to: '/tickets', label: 'Tickets', icon: 'tickets' },
+      { to: '/more', label: 'More', icon: 'more' },
     ]
   }
   return [
-    { to: '/', label: 'Businesses', icon: '▦' },
+    { to: '/', label: 'Businesses', icon: 'businesses' },
     ...(isSuperAdmin(role)
-      ? [
-          { to: '/tickets', label: 'Tickets', icon: '✉' },
-          { to: '/support', label: 'Strikes', icon: '☏' },
-          { to: '/team', label: 'Team', icon: '☺' },
-        ]
-      : [{ to: '/leads', label: 'Leads', icon: '◎' }]),
-    { to: '/more', label: 'More', icon: '☰' },
+      ? ([
+          { to: '/tickets', label: 'Tickets', icon: 'tickets' },
+          { to: '/support', label: 'Strikes', icon: 'strikes' },
+          { to: '/team', label: 'Team', icon: 'team' },
+        ] satisfies Tab[])
+      : ([{ to: '/leads', label: 'Leads', icon: 'leads' }] satisfies Tab[])),
+    { to: '/more', label: 'More', icon: 'more' },
   ]
 }

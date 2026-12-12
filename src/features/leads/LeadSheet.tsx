@@ -290,7 +290,7 @@ export function LeadSheet({
                     setFollowUpOn(e.target.value)
                     touch('followUpOn')
                   }}
-                  className="min-h-12 flex-1 rounded-xl border border-line bg-surface px-4 text-base text-ink"
+                  className="min-h-12 flex-1 rounded-xl border border-edge bg-surface px-4 text-base text-ink"
                 />
                 {followUpOn && (
                   <Button
@@ -338,7 +338,7 @@ export function LeadSheet({
                     setAssignedTo(e.target.value || null)
                     touch('assignedTo')
                   }}
-                  className="min-h-12 rounded-xl border border-line bg-surface px-4 text-base text-ink"
+                  className="min-h-12 rounded-xl border border-edge bg-surface px-4 text-base text-ink"
                 >
                   <option value="">Nobody yet</option>
                   {base?.assignedTo && !fieldTeam.some((m) => m.userId === base.assignedTo!.id) && (

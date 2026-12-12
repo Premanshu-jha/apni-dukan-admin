@@ -186,7 +186,7 @@ function FunnelTab() {
           <select
             value={index}
             onChange={(e) => setIndex(Number(e.target.value))}
-            className="min-h-12 rounded-xl border border-line bg-surface px-4 text-base text-ink"
+            className="min-h-12 rounded-xl border border-edge bg-surface px-4 text-base text-ink"
           >
             {districts.map((x, i) => (
               <option key={`${x.kind}|${x.district}|${x.state}`} value={i}>

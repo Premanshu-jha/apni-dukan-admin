@@ -289,6 +289,43 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 
 ## Changelog
 
+### Unreleased — WhatsApp "kept stopping" in words
+
+- A WhatsApp message the backend marks FAILED with `NO_OUTCOME` (backend #97: every try was cut off before WhatsApp
+  answered) now says "Sending kept stopping before WhatsApp answered: tap Try again" instead of "WhatsApp refused it"
+  (`src/features/tickets/labels.ts`; tests `src/features/tickets/labels.test.ts`, `e2e/whatsapp.spec.ts`).
+
+### Unreleased — the new Clozest look
+
+Look only: no wording change except the tagline and the ADMIN label; no behaviour or API change. The same brand as the customer app (#47) and the partner app (#73),
+from the owner-approved design spec. Stacked on New ticket by hand (#48), which is stacked on WhatsApp tickets (#47):
+merge those first. Nothing to do in Railway or Cloudflare.
+
+- **Colours** (`src/index.css`): navy only (bg `#0a1f44`, surface `#0f2752`, raised `#15305f`, line `#24467e`), ink
+  `#eef3ff`, muted `#a9b9da`, link `#6fb2ff`. Two blues: `brand` `#3d9bff` (focus rings, switches, progress, the avatar,
+  checkboxes) and `brand-deep` `#1c63c4` only to fill the selected tab or chip (white text, a brand edge). Two oranges:
+  `action` `#f58a07` with navy text for **the one main button on a screen** (pressed `action-deep` `#e36a00`; no
+  gradient or glow) and `accent` `#ff9a1a` (not used in the admin today). Input borders `edge` `#5a7bb5` (3:1 on every
+  surface), placeholders at 75% muted, `bad` `#ff8a8a`. Native controls drawn dark (`color-scheme: dark`).
+- **Logo:** the approved artwork as a file (`public/brand/logo-on-dark.svg`, the same file as the apps), with ADMIN in
+  muted (was orange) and the tagline "Near You. For You." as live text on the sign-in screens. New favicon and
+  install icons (`public/icon.svg`, `npm run icons` from it and `scripts/brand/icon-square.svg`); theme colour
+  `#0a1f44`. The offline page shows the logo and an orange "Try again"; its store is `offline-v3`.
+- **Top bar on the tab screens** (Businesses, Tickets, Strikes, Team, Leads, More): the logo with ADMIN under it
+  (tapping it opens the first tab) and the person's initial (to More, as the More tab; hidden from screen readers).
+  The screen's title is the page's first heading under it. Inner screens keep their own bar with Back, now solid
+  surface with a shadow.
+- **Bottom bar:** solid, with outline icons (22 px, stroke 1.75; Strikes a warning triangle, apart from Test mode's flag) instead of the symbols, and the active tab underlined
+  in link blue. The counts on Tickets and More are navy on the status red (white on it was under AA).
+- **One orange button per screen:** a salon's licence "Check again" and an FSSAI row's "Approve" are now secondary
+  (Approve in the footer, and the confirm sheet, are the main ones); while "Yes, search N" asks, the Leads search
+  button is secondary.
+- The analytics chart's bars are the brand blue (`#3d9bff`).
+- A disabled main button is grey at full strength (muted on raised, 6.6:1), not faded. Pinned footers are solid
+  surface (no see-through blur).
+- Tests: `src/theme.test.ts` (every pair's contrast, deep blue only as a selected fill, no faint placeholders),
+  `e2e/brand.spec.ts` (top bar only on tab screens, tagline, one orange button, nothing wider than 360/390 px).
+
 ### Unreleased — New ticket by hand
 
 Extra to the automatic email tickets, which stay as they are (an email to support@clozest.in still becomes a ticket by

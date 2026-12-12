@@ -10,7 +10,7 @@ export function UpdatePrompt() {
         <p className="text-sm">New version available</p>
         <button
           type="button"
-          className="min-h-10 rounded-xl bg-brand px-4 font-semibold text-brand-ink"
+          className="min-h-10 rounded-xl bg-action px-4 font-semibold text-action-ink active:bg-action-deep"
           onClick={reloadToUpdate}
         >
           Reload
