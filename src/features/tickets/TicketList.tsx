@@ -267,8 +267,21 @@ function Row({ t, now, showAssignee }: { t: TicketSummary; now: number; showAssi
         <span className="text-muted">{SOURCE_LABELS[t.source]}</span>
         {t.dueBy && <Due dueBy={t.dueBy} now={now} />}
         {t.notAcknowledged && <Pill tone="warn">Not acknowledged</Pill>}
+        {t.unread && (
+          <span className="inline-flex items-center gap-1 font-semibold text-accent">
+            <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-accent" />
+            New message
+          </span>
+        )}
       </span>
-      <span className="font-semibold [overflow-wrap:anywhere]">{t.subject}</span>
+      <span className={`[overflow-wrap:anywhere] ${t.unread ? 'font-bold' : 'font-semibold'}`}>{t.subject}</span>
+      {/* The newest message (theirs, or ours): a message added to an open ticket shows here, not only its old subject */}
+      {t.preview && (
+        <span className="line-clamp-2 text-sm [overflow-wrap:anywhere]">
+          <span className="text-muted">{t.previewFrom === 'OUT' ? 'You: ' : t.previewFrom === 'NOTE' ? 'Note: ' : 'They wrote: '}</span>
+          {t.preview}
+        </span>
+      )}
       <span className="text-sm text-muted [overflow-wrap:anywhere]">
         {t.requester}
         {t.requesterPhone && t.requesterPhone !== t.requester && ` · ${t.requesterPhone}`} · {howLong(t.lastMessageAt, now) === 'just now' ? 'just now' : `${howLong(t.lastMessageAt, now)} ago`}

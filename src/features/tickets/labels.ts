@@ -61,6 +61,8 @@ export const EVENT_LABELS: Record<string, string> = {
   ACK_SENT_BY_HAND: 'Acknowledgement sent',
   EMAIL_ADDED: 'Their email added',
   NOTE_ADDED: 'Internal note',
+  MOVED_OUT: 'Message moved to a new ticket',
+  TELL_BY_HAND: 'Tell them yourself',
 }
 
 /**
