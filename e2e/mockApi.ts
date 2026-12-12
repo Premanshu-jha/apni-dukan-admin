@@ -65,6 +65,10 @@ export interface MockTicket {
   whatsapp?: { wa: string | null; lastIn: string; templateReady: boolean; deliveries: Json[]; optedOut?: boolean; notTheirs?: boolean }
   /** The "we've got it" didn't reach them (TicketStore.notAcknowledged). */
   notAcknowledged?: boolean
+  /** When it was last opened again after a resolve (tickets.reopened_at): dueBy counts from it. */
+  reopenedAt?: string | null
+  /** The newest seq a support person opened it at (tickets.support_seen_seq); missing: never opened. */
+  supportSeenSeq?: number
   /** "New ticket by hand": the form's id (tickets.request_id). */
   requestId?: string
   /** What that form sent (tickets.request_hash): the same id with edited fields is 409 REQUEST_REUSED. */
@@ -911,20 +915,35 @@ export class MockApi {
         id: t.id, number: t.number, subject: t.subject, status: t.status, source: t.source, requester: t.requester,
         assigneeId: t.assigneeId, assigneeName: names(t.assigneeId), createdAt: t.createdAt, lastMessageAt: t.lastMessageAt,
         requesterPhone: t.whatsapp?.wa ? shownPhone(t.whatsapp.wa) : null,
-        // The grievance promise: resolved within 15 days of coming in (TicketService.DUE_DAYS)
-        dueBy: t.status === 'RESOLVED' ? null : new Date(new Date(t.createdAt).getTime() + 15 * 86_400_000).toISOString(),
+        // The grievance promise: resolved within 15 days of coming in, or of the last reopen (TicketService.DUE_DAYS)
+        dueBy: t.status === 'RESOLVED' ? null : new Date(new Date(t.reopenedAt ?? t.createdAt).getTime() + 15 * 86_400_000).toISOString(),
         notAcknowledged: t.notAcknowledged ?? false,
+        reopenedAt: t.reopenedAt ?? null,
+        preview: null as string | null, previewFrom: null as string | null, unread: false,
       })
+      // Lists and search (TicketStore.previews): the newest message's first 140 characters, and whether they wrote after
+      // support last opened it
+      const listed = (t: MockTicket) => {
+        const last = t.messages[t.messages.length - 1]
+        const lastIn = Math.max(0, ...t.messages.filter((x) => x.direction === 'IN').map((x) => x.seq as number))
+        return {
+          ...summary(t),
+          preview: last ? String(last.body).slice(0, 140) : null,
+          previewFrom: last ? (last.direction as string) : null,
+          unread: lastIn > 0 && (t.supportSeenSeq === undefined || lastIn > t.supportSeenSeq),
+        }
+      }
       // An older backend (before WhatsApp tickets): none of the WhatsApp or grievance fields
       const older = (x: Json): Json => {
         if (!this.olderBackend) return x
         const out = { ...x }
-        for (const k of ['requesterPhone', 'dueBy', 'notAcknowledged', 'replyVia', 'whatsapp', 'matchedByWhatsApp']) delete out[k]
+        for (const k of ['requesterPhone', 'dueBy', 'notAcknowledged', 'replyVia', 'whatsapp', 'matchedByWhatsApp', 'reopenedAt', 'preview', 'previewFrom', 'unread']) delete out[k]
         if (out.ticket) out.ticket = older(out.ticket as Json)
         if (Array.isArray(out.messages)) out.messages = (out.messages as Json[]).map((m) => {
           const n = { ...m }
           delete n.whatsapp
           delete n.whatsappDeliveries
+          delete n.about
           return n
         })
         return out
@@ -982,7 +1001,7 @@ export class MockApi {
         const statuses = view === 'OPEN' ? ['OPEN'] : view === 'WAITING' ? ['WAITING'] : view === 'RESOLVED' ? ['RESOLVED'] : ['OPEN', 'WAITING']
         const assignee = support ? this.user.id : url.searchParams.get('assignee')
         // DUE_SOON: 12 to 15 days since it came in; OVERDUE: over 15 (TicketService.list)
-        const age = (t: MockTicket) => (Date.now() - new Date(t.createdAt).getTime()) / 86_400_000
+        const age = (t: MockTicket) => (Date.now() - new Date(t.reopenedAt ?? t.createdAt).getTime()) / 86_400_000
         const rows = this.tickets
           .filter((t) => statuses.includes(t.status))
           .filter((t) => (view === 'OVERDUE' ? age(t) > 15 : view === 'DUE_SOON' ? age(t) > 12 && age(t) <= 15 : true))
@@ -992,7 +1011,7 @@ export class MockApi {
         const beforeId = url.searchParams.get('beforeId')
         // As TicketStore.list: after the cursor by time, then by id among equal times (a row that moved doesn't matter)
         const after = before ? rows.filter((t) => t.lastMessageAt < before || (t.lastMessageAt === before && t.id > String(beforeId))) : rows
-        return ok(200, after.slice(0, 50).map(summary).map(older))
+        return ok(200, after.slice(0, 50).map(listed).map(older))
       }
       if (p === '/admin/tickets/whatsapp' && method === 'GET') {
         return ok(200, { enabled: !this.whatsappOff, disconnectedAt: this.whatsappDisconnectedAt, disconnectEvent: this.whatsappDisconnectedAt ? 'PARTNER_REMOVED' : null, failedEvents: isSuper ? this.whatsappFailedEvents : 0 })
@@ -1019,7 +1038,7 @@ export class MockApi {
         const before = url.searchParams.get('before')
         const beforeId = url.searchParams.get('beforeId')
         if ((before === null) !== (beforeId === null)) return fail(400, 'VALIDATION_FAILED', 'Some fields are not valid', { beforeId: 'send before and beforeId together' })
-        const ordered = rows.map(summary).sort((a, b) => (b.lastMessageAt as string).localeCompare(a.lastMessageAt as string) || (a.id as string).localeCompare(b.id as string))
+        const ordered = rows.map(listed).sort((a, b) => (b.lastMessageAt as string).localeCompare(a.lastMessageAt as string) || (a.id as string).localeCompare(b.id as string))
         const rest = before === null ? ordered : ordered.filter((t) => (t.lastMessageAt as string) < before || ((t.lastMessageAt as string) === before && (t.id as string) > beforeId!))
         return ok(200, rest.slice(0, 50))
       }
@@ -1085,7 +1104,7 @@ export class MockApi {
         const unassigned = isSuper ? this.tickets.filter((t) => t.assigneeId === null && t.status !== 'RESOLVED').length : 0
         // TicketService.counts: a support person's own, a super admin's everyone's
         const theirs = this.tickets.filter((t) => t.status !== 'RESOLVED' && (isSuper || t.assigneeId === this.user.id))
-        const age = (t: MockTicket) => (Date.now() - new Date(t.createdAt).getTime()) / 86_400_000
+        const age = (t: MockTicket) => (Date.now() - new Date(t.reopenedAt ?? t.createdAt).getTime()) / 86_400_000
         return ok(200, this.olderBackend ? { mineOpen, unassigned } : {
           mineOpen, unassigned, dueSoon: theirs.filter((t) => age(t) > 12 && age(t) <= 15).length, overdue: theirs.filter((t) => age(t) > 15).length,
         })
@@ -1105,7 +1124,7 @@ export class MockApi {
         const r = this.fromEmail(body ?? {}, detail)
         return ok(r.status, r.body)
       }
-      const m = p.match(/^\/admin\/tickets\/([^/]+)(\/reply|\/close|\/assign|\/reopen|\/whatsapp\/[^/]+\/retry|\/whatsapp\/opt-out|\/whatsapp\/forget|\/from-email|\/acknowledged)?$/)
+      const m = p.match(/^\/admin\/tickets\/([^/]+)(\/messages\/\d+\/move|\/reply|\/close|\/assign|\/reopen|\/whatsapp\/[^/]+\/retry|\/whatsapp\/opt-out|\/whatsapp\/forget|\/from-email|\/acknowledged)?$/)
       // The backend's ids are UUIDs (the fake's are t1001…): anything else is a 400 from the path's conversion
       if (m && !/^(t\d+|[0-9a-f-]{36})$/.test(decodeURIComponent(m[1]))) return fail(400, 'VALIDATION_FAILED', 'Some fields are not valid', { id: 'not valid' })
       const t = m ? this.tickets.find((x) => x.id === decodeURIComponent(m[1])) : undefined
@@ -1120,7 +1139,34 @@ export class MockApi {
         return m[2] && m[2] !== '/from-email' && m[2] !== '/acknowledged' ? fail(409, 'NOT_YOURS', 'This ticket was given to someone else meanwhile.') : fail(404, 'NOT_FOUND', 'Ticket not found.')
       }
       const now = new Date().toISOString()
-      if (!m[2]) return ok(200, older(detail(t)))
+      if (!m[2]) {
+        // Opened by support: nothing of theirs is unread any more (TicketStore.seenBySupport)
+        if (t.messages.length > 0) t.supportSeenSeq = Math.max(t.supportSeenSeq ?? 0, ...t.messages.map((x) => x.seq as number))
+        return ok(200, older(detail(t)))
+      }
+      if (m[2].startsWith('/messages/') && method === 'POST') {
+        // TicketService.moveMessage: version, then the message (404), theirs (400 NOT_THEIRS), not the first (FIRST_MESSAGE)
+        if (Number(body.version) !== t.version) return fail(409, 'TICKET_CHANGED', 'This ticket changed meanwhile. Check it again, then choose.')
+        const seq = Number(m[2].split('/')[2])
+        const msg = t.messages.find((x) => x.seq === seq)
+        if (!msg) return fail(404, 'NOT_FOUND', 'Message not found.')
+        if (msg.direction !== 'IN') return fail(400, 'NOT_THEIRS', 'Only a message from them can be moved to a new ticket.')
+        if (t.messages.find((x) => x.direction === 'IN') === msg) return fail(400, 'FIRST_MESSAGE', 'This is the message the ticket began with, so it stays. Move a later one.')
+        const words = String(msg.body).replace(/\s+/g, ' ').trim()
+        const made = this.addTicket({
+          subject: words ? (words.length <= 100 ? words : `${words.slice(0, 99)}…`) : '(a file they sent)',
+          source: t.source, requester: t.requester, requesterId: t.requesterId, requesterEmail: t.requesterEmail,
+          assigneeId: t.assigneeId, createdAt: msg.at as string, lastMessageAt: msg.at as string, profile: t.profile,
+          messages: [msg], whatsapp: t.whatsapp,
+          events: [{ event: 'CREATED', actor: this.user.name, detail: `Moved from ${t.number} by ${this.user.name}`, at: now }],
+        })
+        t.messages = t.messages.filter((x) => x !== msg)
+        t.lastMessageAt = t.messages.reduce((a, x) => ((x.at as string) > a ? (x.at as string) : a), t.createdAt)
+        t.version += 1
+        t.events.push({ event: 'MOVED_OUT', actor: this.user.name, detail: `Their message moved to ${made.number} by ${this.user.name}`, at: now })
+        this.movedMessages.push({ from: t.number, to: made.number })
+        return ok(200, detail(made))
+      }
       if (m[2] === '/acknowledged') {
         // TicketService.acknowledged: once; again changes nothing
         if (t.notAcknowledged) {
@@ -1235,6 +1281,7 @@ export class MockApi {
         if (t.status === 'RESOLVED') {
           t.status = 'OPEN'
           t.version += 1
+          t.reopenedAt = now
           t.events.push({ event: 'REOPENED', actor: this.user.name, detail: 'Opened again (nobody was emailed)', at: now })
         }
         return ok(200, detail(t))
@@ -2689,6 +2736,9 @@ export class MockApi {
   replies: Array<{ id: string; body: string; resolve: boolean }> = []
 
   /** A ticket with one message from the person; open, given to `assigneeId` (default: the signed-in person). */
+  /** Messages support moved to a new ticket, in order (TicketService.moveMessage). */
+  movedMessages: Array<{ from: string; to: string }> = []
+
   addTicket(over: Partial<MockTicket> & { message?: string } = {}): MockTicket {
     const n = 1001 + this.tickets.length
     const at = over.createdAt ?? new Date(Date.now() - 3600_000).toISOString()
