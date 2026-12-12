@@ -30,8 +30,10 @@
   --color-action-deep: #e36a00;
   /* Links, the active tab and its underline */
   --color-link: #6fb2ff;
-  /* The logo's orange made light enough to read as text, for small highlights */
-  --color-accent: #ff9a1a;
+  /* The light orange (peach), the logo's orange made lighter and softer, so it reads as a second shade next to the main
+     button, as brand and brand-deep do: small highlights only. Its pills and cards are tinted from action (a light orange
+     tinted over navy turns grey). Never a button or a big fill. */
+  --color-accent: #ffc091;
   --color-good: #3ddc97;
   --color-warn: #fbbf24;
   --color-bad: #ff8a8a;

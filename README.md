@@ -325,6 +325,9 @@ merge those first. Nothing to do in Railway or Cloudflare.
   surface (no see-through blur).
 - Tests: `src/theme.test.ts` (every pair's contrast, deep blue only as a selected fill, no faint placeholders),
   `e2e/brand.spec.ts` (top bar only on tab screens, tagline, one orange button, nothing wider than 360/390 px).
+- **Two oranges that look different, as in the apps:** `accent` is now the light orange (peach) **#ffc091** (was
+  #ff9a1a, too close to the main button's #f58a07). No admin screen uses it today, so nothing changes on screen; the
+  token matches the apps. `src/theme.test.ts` checks the two oranges stay apart and that nothing is tinted from `accent`.
 
 ### Unreleased — New ticket by hand
 
