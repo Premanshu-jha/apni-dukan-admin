@@ -744,3 +744,21 @@ Checked on this branch, stacked on `af42837` (#48). Look only: no API change.
 | B7 | An installed app offline after updating | The new offline store (`offline-v3`) keeps the page, CSS, icon and logo; older stores dropped | unit:sw | OK-tested |
 | B8 | A pinned footer before scrolling, at 360x640, 390x640, 390x844 and 1440x900: New ticket by hand (Cancel, Create ticket), a ticket (Send reply, Send & resolve), a business (Approve, Add note) | Each button wholly above the bottom tab bar and the topmost element at its centre (fixed on #48, row 415: Shell's `--tabbar-h`, here 56 px plus the safe area as this bar has no top border; the tab screens' Page footer lifted too) | e2e:footer | OK-tested |
 
+
+## Adding to open requests, and moving a message (backend V114) — 2026-12-12
+
+| # | Scenario | What the API answers | What the screen shows | Backend test | App test | Verdict |
+| --- | --- | --- | --- | --- | --- | --- |
+| M1 | The person adds a message to an open ticket from the app | `GET /admin/tickets` rows: `preview` (newest message, 140 characters), `previewFrom` IN, `unread` true | The row shows "They wrote: …" and **New message**; the subject stays | HelpdeskIT "the admin list shows the newest message and unread…" | e2e:addToOpen "a message added to an open ticket…" | OK-tested |
+| M2 | Support opens it, then goes back to the list | `GET /admin/tickets/{id}` sets support_seen_seq; the list's `unread` false | No dot; the lists are read again when shown (no stale dot from the cache) | HelpdeskIT "the admin list…" | e2e:addToOpen "a message added…" | OK-tested |
+| M3 | Support replies | The newest message is ours: `previewFrom` OUT, `unread` false | "You: …" | HelpdeskIT "the admin list…" | — | OK-tested (backend) |
+| M4 | A message written from an app screen | `messages[].about` ("subscription") | "Opened from: subscription" in small grey English | HelpdeskIT "the screen a message was written from…" | e2e:addToOpen | OK-tested |
+| M5 | A message is about something else: Move to a new ticket | `POST /admin/tickets/{id}/messages/{seq}/move {version}` 200 with the new ticket | Confirm sheet (the message, who keeps it, how they are told: by email and in their app / on WhatsApp / in their app / tell them yourself), then the new ticket opens with "Moved to the new ticket CLZ-1002. They are told its number." | HelpdeskIT "support moves a message…" | e2e:addToOpen "Move to a new ticket…" | OK-tested |
+| M6 | Keep it here | — | The sheet closes, nothing moves | — | e2e:addToOpen "Move to a new ticket…" | OK-tested |
+| M7 | The first message, or support's own | 400 FIRST_MESSAGE / NOT_THEIRS | No "Move" button on the first message or on ours (the API refuses anyway) | HelpdeskIT "support moves a message…" | e2e:addToOpen (one button only) | OK-tested |
+| M8 | The ticket changed meanwhile (reassigned, a reply) | 409 TICKET_CHANGED | The sheet closes, the reason shows, the ticket is read again | HelpdeskIT "support moves a message…" | e2e:addToOpen "…changed meanwhile…" | OK-tested |
+| M9 | Another support person's ticket | 404 | (never shown to them) | HelpdeskIT "support moves a message…" | — | OK-tested (backend) |
+| M10 | The person is told | email `email.ticket.moved` (or WhatsApp `whatsapp.ticket.moved` where our replies go there), in-app HELP_MOVED; with neither, History "Tell them yourself" | Shown as the sheet's "how they are told" | HelpdeskIT "support moves a message…" (email) | — | OK-tested (email); WhatsApp and by-hand: OK-untested |
+| M11 | Due by after the person reopened a resolved ticket | `dueBy` = the reopen + 15 days; `reopenedAt`; DUE_SOON / OVERDUE and counts from it | Due by counts from the reopen | HelpdeskIT "after a reopen dueBy counts from the reopen…" | (mock follows it) | OK-tested (backend); legal reading to be confirmed |
+| M12 | An older backend | No preview, unread, about | List and ticket as before | — | e2e:addToOpen "an older backend…" | OK-tested |
+| M13 | Many at once | One extra query per list page for previews (no query per row); the move holds the helpdesk lock like any change of holder | — | — | — | OK-untested (by design) |

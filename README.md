@@ -289,6 +289,24 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 
 ## Changelog
 
+### Unreleased — adding to open requests, and moving a message (backend V114, #103)
+
+- **The list shows what is new on a ticket:** each row has the newest message under the subject ("They wrote: …",
+  "You: …", "Note: …", two lines at most) and a **New message** dot while the person wrote after support last opened it
+  (`preview`, `previewFrom`, `unread` on the backend's summaries; `src/features/tickets/TicketList.tsx`). A message added
+  to an open ticket from the apps now stands out instead of hiding under the old subject. Opening a ticket marks the
+  lists to be read again, so the dot goes when you come back.
+- **"Opened from: bookings":** a small grey line on a message written from an app screen (`about`, a screen key, in
+  English) (`TicketDetail.tsx`).
+- **Move to a new ticket:** on each of their messages but the first, "Move to a new ticket" asks first (the message, who
+  keeps it, how they are told) and then opens the new ticket, dated when they sent it; both tickets' History says so
+  (`MOVED_OUT`, "Moved from CLZ-…"). A ticket that changed meanwhile says so and is read again
+  (`adminApi.moveMessage`, `SplitSheet`).
+- An older backend without these fields still works (no preview, no dot, no line). `e2e/mockApi.ts` follows the
+  backend (previews, unread until opened, due from the last reopen, the move's answers and order); tests
+  `e2e/addToOpen.spec.ts`. `playwright.config.ts`: another port with `E2E_PORT`, a running server reused only with
+  `E2E_REUSE=1`.
+
 ### Unreleased — WhatsApp "kept stopping" in words
 
 - A WhatsApp message the backend marks FAILED with `NO_OUTCOME` (backend #97: every try was cut off before WhatsApp
