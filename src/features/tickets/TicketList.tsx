@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { adminApi, useAway, useTicketList, useTicketSearch, useTicketStats } from '../../api/admin'
+import { adminApi, keys, useAway, useTicketCounts, useTicketList, useTicketSearch, useTicketStats, useWhatsAppHealth } from '../../api/admin'
 import { explain, isNetwork } from '../../api/errors'
 import type { TicketSummary, TicketView } from '../../api/types'
 import { useAdmin } from '../../app/guards'
@@ -9,11 +9,11 @@ import { Banner, Button, Card, Chip, EmptyState, ErrorState, Field, Loading, Pag
 import { useDebounced } from '../../lib/useDebounced'
 import { isSuperAdmin, isSupport } from '../../lib/roles'
 import { MarkAway } from '../team/MarkAway'
-import { howLong } from '../../lib/time'
+import { dateTimeIst, howLong } from '../../lib/time'
 import { useNow } from '../../lib/useNow'
 import { isTicketView, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES, VIEW_LABELS } from './labels'
 
-const VIEWS: TicketView[] = ['OPEN', 'WAITING', 'RESOLVED']
+const VIEWS: TicketView[] = ['OPEN', 'WAITING', 'RESOLVED', 'DUE_SOON', 'OVERDUE']
 
 /**
  * /tickets: a support person's own tickets (waiting on us first, then waiting on them, then resolved). A super
@@ -31,6 +31,7 @@ export function TicketList() {
   const who = superAdmin ? params.get('who') : null
   const list = useTicketList(view, view === 'UNASSIGNED' ? null : who)
   const stats = useTicketStats(superAdmin)
+  const counts = useTicketCounts(true)
   const now = useNow(60_000)
   const rows = list.data?.pages.flat() ?? []
   const whoName = who ? stats.data?.people.find((p) => p.userId === who)?.name ?? 'One person' : null
@@ -80,6 +81,7 @@ export function TicketList() {
   return (
     <Page title={superAdmin ? 'Support tickets' : 'My tickets'}>
       {isSupport(me.adminRole, me.designation) && <SelfAway />}
+      <WhatsAppStatus superAdmin={superAdmin} />
       <form role="search" onSubmit={(e) => e.preventDefault()}>
         <Field
           id="ticket-search"
@@ -184,6 +186,8 @@ export function TicketList() {
         {[...VIEWS, ...(superAdmin ? (['UNASSIGNED'] as TicketView[]) : [])].map((v) => (
           <Chip key={v} selected={view === v} onClick={() => go({ view: v })}>
             {VIEW_LABELS[v]}
+            {v === 'DUE_SOON' && (counts.data?.dueSoon ?? 0) > 0 && ` (${counts.data?.dueSoon})`}
+            {v === 'OVERDUE' && (counts.data?.overdue ?? 0) > 0 && ` (${counts.data?.overdue})`}
           </Chip>
         ))}
       </div>
@@ -204,8 +208,14 @@ export function TicketList() {
         <ErrorState message={explain(list.error)} onRetry={() => void list.refetch()} />
       ) : rows.length === 0 ? (
         <EmptyState
-          title={view === 'OPEN' ? 'Nothing waiting on you' : `No tickets here`}
-          body={view === 'OPEN' ? 'New questions from customers and salons show up here.' : undefined}
+          title={view === 'OPEN' ? 'Nothing waiting on you' : view === 'OVERDUE' ? 'Nothing overdue' : `No tickets here`}
+          body={
+            view === 'OPEN'
+              ? 'New questions from customers and salons show up here.'
+              : view === 'DUE_SOON' || view === 'OVERDUE'
+                ? 'Every ticket is due 15 days after it came in (the promise on the Contact page). Due soon: 12 days or more.'
+                : undefined
+          }
         />
       ) : (
         <>
@@ -248,10 +258,13 @@ function Row({ t, now, showAssignee }: { t: TicketSummary; now: number; showAssi
         <span className="font-semibold tabular-nums">{t.number}</span>
         <Pill tone={STATUS_TONES[t.status]}>{STATUS_LABELS[t.status]}</Pill>
         <span className="text-muted">{SOURCE_LABELS[t.source]}</span>
+        {t.dueBy && <Due dueBy={t.dueBy} now={now} />}
+        {t.notAcknowledged && <Pill tone="warn">Not acknowledged</Pill>}
       </span>
       <span className="font-semibold [overflow-wrap:anywhere]">{t.subject}</span>
       <span className="text-sm text-muted [overflow-wrap:anywhere]">
-        {t.requester} · {howLong(t.lastMessageAt, now) === 'just now' ? 'just now' : `${howLong(t.lastMessageAt, now)} ago`}
+        {t.requester}
+        {t.requesterPhone && t.requesterPhone !== t.requester && ` · ${t.requesterPhone}`} · {howLong(t.lastMessageAt, now) === 'just now' ? 'just now' : `${howLong(t.lastMessageAt, now)} ago`}
         {showAssignee && ` · ${t.assigneeName ?? 'Unassigned'}`}
       </span>
     </Link>
@@ -313,6 +326,59 @@ function SelfAway() {
           }}
         />
       )}
+    </>
+  )
+}
+
+/** Due by (the grievance promise: 15 days after it came in): overdue in red, due soon (3 days or less left) in amber. */
+export function Due({ dueBy, now }: { dueBy: string; now: number }) {
+  const left = new Date(dueBy).getTime() - now
+  if (left < 0) return <Pill tone="bad">Overdue since {dateTimeIst(dueBy)}</Pill>
+  if (left <= 3 * 24 * 3600_000) return <Pill tone="warn">Due by {dateTimeIst(dueBy)}</Pill>
+  return <span className="text-muted">Due by {dateTimeIst(dueBy)}</span>
+}
+
+/**
+ * WhatsApp's link: a red banner when Meta disconnected the support number (the Business app wasn't opened for 13 days,
+ * or the provider removed it); for super admins, the WhatsApp events given up on, with Queue again.
+ */
+function WhatsAppStatus({ superAdmin }: { superAdmin: boolean }) {
+  const health = useWhatsAppHealth()
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+  const h = health.data
+  if (!h?.enabled) return superAdmin && note ? <Banner tone="info">{note}</Banner> : null
+  async function requeue() {
+    setBusy(true)
+    setNote(null)
+    try {
+      const r = await adminApi.requeueWhatsApp()
+      setNote(`${r.requeued} queued again.`)
+      void qc.invalidateQueries({ queryKey: keys.whatsAppHealth })
+    } catch (e) {
+      setNote(isNetwork(e) ? "You're offline: try again when you're back." : explain(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      {h.disconnectedAt && (
+        <Banner tone="bad">
+          WhatsApp disconnected ({dateTimeIst(h.disconnectedAt)}): open the WhatsApp Business app on the support phone and reconnect. Until then
+          WhatsApp messages don't become tickets and replies don't go out.
+        </Banner>
+      )}
+      {superAdmin && h.failedEvents > 0 && (
+        <Banner tone="warn">
+          {h.failedEvents === 1 ? "1 WhatsApp message couldn't" : `${h.failedEvents} WhatsApp messages couldn't`} be made into tickets (kept 8 days).{' '}
+          <Button variant="secondary" className="min-h-9 px-3 text-xs" busy={busy} onClick={() => void requeue()}>
+            Queue again
+          </Button>
+        </Banner>
+      )}
+      {superAdmin && note && <Banner tone="info">{note}</Banner>}
     </>
   )
 }

@@ -44,10 +44,10 @@ test('a ticket shows who asked with their profile; the typed reply survives leav
   await page.getByRole('button', { name: 'Send & resolve' }).dblclick()
   await expect(page.getByText('Sent and resolved. They get your reply by email.')).toBeVisible()
   expect(api.replies).toEqual([{ id: t.id, body: 'We have applied the offer and refunded ₹50.', resolve: true }])
-  await expect(page.getByLabel('Reply (opens it again)')).toHaveValue('')
+  await expect(page.getByLabel('Reply (emailed to them; opens it again)')).toHaveValue('')
   await expect(page.getByText('An email to them is on its way.')).toBeVisible()
   await page.reload()
-  await expect(page.getByLabel('Reply (opens it again)')).toHaveValue('')   // the sent draft is forgotten
+  await expect(page.getByLabel('Reply (emailed to them; opens it again)')).toHaveValue('')   // the sent draft is forgotten
 })
 
 test('they wrote again while the reply was typed: refused, their new message shows, the reply stays', async ({ page, context, api }) => {

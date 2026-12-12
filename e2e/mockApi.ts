@@ -40,7 +40,7 @@ export interface MockTicket {
   number: string
   subject: string
   status: 'OPEN' | 'WAITING' | 'RESOLVED'
-  source: 'EMAIL' | 'CUSTOMER' | 'PARTNER'
+  source: 'EMAIL' | 'CUSTOMER' | 'PARTNER' | 'WHATSAPP'
   requester: string
   requesterId: string | null
   requesterEmail: string | null
@@ -57,6 +57,26 @@ export interface MockTicket {
   senderVerified?: boolean
   /** The person's saved app language (users.language); null or missing: none. */
   requesterLanguage?: string | null
+  /**
+   * The WhatsApp side (TicketService.WhatsApp), with the number as wa_id digits in `wa`; missing: nobody wrote from
+   * WhatsApp. `lastIn` is their newest WhatsApp message (the 24-hour window); `templateReady` as WHATSAPP_TEMPLATE_REPLY;
+   * `notTheirs`: an account's phone is no longer that number (replies by email or in the app).
+   */
+  whatsapp?: { wa: string | null; lastIn: string; templateReady: boolean; deliveries: Json[]; optedOut?: boolean; notTheirs?: boolean }
+  /** The "we've got it" didn't reach them (TicketStore.notAcknowledged). */
+  notAcknowledged?: boolean
+}
+
+/** A delivery as the backend answers it (the fake keeps which message it belongs to in messageSeq). */
+function withoutSeq(d: Json): Json {
+  const out = { ...d }
+  delete out.messageSeq
+  return out
+}
+
+/** "+91 98480 12345" for an Indian mobile, else "+" and the digits (TicketService.shownPhone). */
+function shownPhone(wa: string): string {
+  return wa.length === 12 && wa.startsWith('91') ? `+91 ${wa.slice(2, 7)} ${wa.slice(7)}` : `+${wa}`
 }
 
 export interface Call {
@@ -884,28 +904,84 @@ export class MockApi {
       const summary = (t: MockTicket) => ({
         id: t.id, number: t.number, subject: t.subject, status: t.status, source: t.source, requester: t.requester,
         assigneeId: t.assigneeId, assigneeName: names(t.assigneeId), createdAt: t.createdAt, lastMessageAt: t.lastMessageAt,
+        requesterPhone: t.whatsapp?.wa ? shownPhone(t.whatsapp.wa) : null,
+        // The grievance promise: resolved within 15 days of coming in (TicketService.DUE_DAYS)
+        dueBy: t.status === 'RESOLVED' ? null : new Date(new Date(t.createdAt).getTime() + 15 * 86_400_000).toISOString(),
+        notAcknowledged: t.notAcknowledged ?? false,
       })
+      // An older backend (before WhatsApp tickets): none of the WhatsApp or grievance fields
+      const older = (x: Json): Json => {
+        if (!this.olderBackend) return x
+        const out = { ...x }
+        for (const k of ['requesterPhone', 'dueBy', 'notAcknowledged', 'replyVia', 'whatsapp', 'matchedByWhatsApp']) delete out[k]
+        if (out.ticket) out.ticket = older(out.ticket as Json)
+        if (Array.isArray(out.messages)) out.messages = (out.messages as Json[]).map((m) => {
+          const n = { ...m }
+          delete n.whatsapp
+          delete n.whatsappDeliveries
+          return n
+        })
+        return out
+      }
+      // TicketService.replyVia: WhatsApp when their newest message came by WhatsApp (WhatsApp on), else email, else the app
+      // for a live account (a deleted one shows as "Deleted account")
+      const lastInByWhatsApp = (t: MockTicket) => [...t.messages].reverse().find((m) => m.direction === 'IN')?.whatsapp === true
+      const replyVia = (t: MockTicket) =>
+        !this.whatsappOff && !t.whatsapp?.optedOut && !t.whatsapp?.notTheirs && t.whatsapp?.wa && lastInByWhatsApp(t)
+          ? 'WHATSAPP'
+          : t.requesterEmail !== null ? 'EMAIL' : t.requesterId !== null && t.requester !== 'Deleted account' ? 'APP' : null
+      const whatsapp = (t: MockTicket) => {
+        if (!t.whatsapp) return null
+        const until = new Date(new Date(t.whatsapp.lastIn).getTime() + 24 * 3600_000)
+        const ds = t.whatsapp.deliveries
+        return {
+          phone: t.whatsapp.wa ? shownPhone(t.whatsapp.wa) : null,
+          optedOut: t.whatsapp.optedOut ?? false,
+          windowOpenUntil: until.getTime() > Date.now() ? until.toISOString() : null,
+          templateReady: t.whatsapp.templateReady,
+          waiting: ds.filter((d) => d.status === 'PENDING' || d.status === 'HELD').length,
+          failed: ds.filter((d) => d.status === 'FAILED').length,
+          other: ds.filter((d) => !d.messageSeq).map(withoutSeq),
+        }
+      }
+      const withDeliveries = (t: MockTicket) =>
+        t.messages.map((m) => ({ ...m, whatsappDeliveries: (t.whatsapp?.deliveries ?? []).filter((d) => d.messageSeq === m.seq).map(withoutSeq) }))
       const detail = (t: MockTicket) => ({
-        ticket: summary(t), requesterId: t.requesterId, requesterLanguage: t.requesterLanguage ?? null, requesterEmail: t.requesterEmail, messages: t.messages,
+        ticket: summary(t), requesterId: t.requesterId, requesterLanguage: t.requesterLanguage ?? null, requesterEmail: t.requesterEmail, messages: withDeliveries(t),
         events: t.events, profile: t.profile, earlierTickets: t.requesterId ? this.tickets.filter((x) => x.requesterId === t.requesterId).length - 1 : 0, emailsWaiting: t.emailsWaiting, emailsFailed: t.emailsFailed,
         lastIncomingSeq: Math.max(0, ...t.messages.filter((m) => m.direction === 'IN').map((m) => m.seq as number)),
         version: t.version,
         senderVerified: t.senderVerified ?? true,
+        replyVia: replyVia(t),
+        whatsapp: whatsapp(t),
+        matchedByWhatsApp: t.source === 'WHATSAPP' && t.requesterId !== null,
       })
       if (p === '/admin/tickets' && method === 'GET') {
         const view = url.searchParams.get('view') ?? 'ACTIVE'
         if (view === 'UNASSIGNED' && !isSuper) return superOnly()
         const statuses = view === 'OPEN' ? ['OPEN'] : view === 'WAITING' ? ['WAITING'] : view === 'RESOLVED' ? ['RESOLVED'] : ['OPEN', 'WAITING']
         const assignee = support ? this.user.id : url.searchParams.get('assignee')
+        // DUE_SOON: 12 to 15 days since it came in; OVERDUE: over 15 (TicketService.list)
+        const age = (t: MockTicket) => (Date.now() - new Date(t.createdAt).getTime()) / 86_400_000
         const rows = this.tickets
           .filter((t) => statuses.includes(t.status))
+          .filter((t) => (view === 'OVERDUE' ? age(t) > 15 : view === 'DUE_SOON' ? age(t) > 12 && age(t) <= 15 : true))
           .filter((t) => (view === 'UNASSIGNED' ? t.assigneeId === null : assignee ? t.assigneeId === assignee : true))
           .sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt) || a.id.localeCompare(b.id))
         const before = url.searchParams.get('before')
         const beforeId = url.searchParams.get('beforeId')
         // As TicketStore.list: after the cursor by time, then by id among equal times (a row that moved doesn't matter)
         const after = before ? rows.filter((t) => t.lastMessageAt < before || (t.lastMessageAt === before && t.id > String(beforeId))) : rows
-        return ok(200, after.slice(0, 50).map(summary))
+        return ok(200, after.slice(0, 50).map(summary).map(older))
+      }
+      if (p === '/admin/tickets/whatsapp' && method === 'GET') {
+        return ok(200, { enabled: !this.whatsappOff, disconnectedAt: this.whatsappDisconnectedAt, disconnectEvent: this.whatsappDisconnectedAt ? 'PARTNER_REMOVED' : null, failedEvents: isSuper ? this.whatsappFailedEvents : 0 })
+      }
+      if (p === '/admin/tickets/whatsapp/requeue' && method === 'POST') {
+        if (!isSuper) return superOnly()
+        const requeued = this.whatsappFailedEvents
+        this.whatsappFailedEvents = 0
+        return ok(200, { requeued })
       }
       if (p === '/admin/tickets/search') {
         const q = (url.searchParams.get('q') ?? '').trim()
@@ -916,7 +992,7 @@ export class MockApi {
         if (requester) rows = this.tickets.filter((t) => t.requesterId === requester)
         else if (num) rows = this.tickets.filter((t) => t.number === `CLZ-${Number(num[1])}`)
         else if (q.includes('@')) rows = this.tickets.filter((t) => (t.requesterEmail ?? '').toLowerCase() === q.toLowerCase())
-        else if (/^\+?[\d\s-]{10,}$/.test(q)) rows = this.tickets.filter((t) => t.profile.some((s) => (s.lines as string[]).includes(`Phone: ${q.replace(/\D/g, '').slice(-10)}`)))
+        else if (/^\+?[\d\s-]{10,}$/.test(q)) rows = this.tickets.filter((t) => t.profile.some((s) => (s.lines as string[]).includes(`Phone: ${q.replace(/\D/g, '').slice(-10)}`)) || (t.whatsapp?.wa ?? '').endsWith(q.replace(/\D/g, '').slice(-10)))
         else return fail(400, 'VALIDATION_FAILED', 'Some fields are not valid', { q: 'type a ticket number (CLZ-1042), a mobile number or an email' })
         if (support) rows = rows.filter((t) => t.assigneeId === this.user.id)
         // 50 a page, newest activity first: the next after the last one's lastMessageAt and id (both or neither)
@@ -987,7 +1063,12 @@ export class MockApi {
       if (p === '/admin/tickets/counts') {
         const mineOpen = this.tickets.filter((t) => t.assigneeId === this.user.id && t.status === 'OPEN').length
         const unassigned = isSuper ? this.tickets.filter((t) => t.assigneeId === null && t.status !== 'RESOLVED').length : 0
-        return ok(200, { mineOpen, unassigned })
+        // TicketService.counts: a support person's own, a super admin's everyone's
+        const theirs = this.tickets.filter((t) => t.status !== 'RESOLVED' && (isSuper || t.assigneeId === this.user.id))
+        const age = (t: MockTicket) => (Date.now() - new Date(t.createdAt).getTime()) / 86_400_000
+        return ok(200, this.olderBackend ? { mineOpen, unassigned } : {
+          mineOpen, unassigned, dueSoon: theirs.filter((t) => age(t) > 12 && age(t) <= 15).length, overdue: theirs.filter((t) => age(t) > 15).length,
+        })
       }
       if (p === '/admin/tickets/stats') {
         if (!isSuper) return superOnly()
@@ -1000,7 +1081,7 @@ export class MockApi {
           })
         return ok(200, { people, unassigned: this.tickets.filter((t) => t.assigneeId === null && t.status !== 'RESOLVED').length })
       }
-      const m = p.match(/^\/admin\/tickets\/([^/]+)(\/reply|\/close|\/assign|\/reopen)?$/)
+      const m = p.match(/^\/admin\/tickets\/([^/]+)(\/reply|\/close|\/assign|\/reopen|\/whatsapp\/[^/]+\/retry|\/whatsapp\/opt-out|\/whatsapp\/forget)?$/)
       // The backend's ids are UUIDs (the fake's are t1001…): anything else is a 400 from the path's conversion
       if (m && !/^(t\d+|[0-9a-f-]{36})$/.test(decodeURIComponent(m[1]))) return fail(400, 'VALIDATION_FAILED', 'Some fields are not valid', { id: 'not valid' })
       const t = m ? this.tickets.find((x) => x.id === decodeURIComponent(m[1])) : undefined
@@ -1014,13 +1095,33 @@ export class MockApi {
         return m[2] ? fail(409, 'NOT_YOURS', 'This ticket was given to someone else meanwhile.') : fail(404, 'NOT_FOUND', 'Ticket not found.')
       }
       const now = new Date().toISOString()
-      if (!m[2]) return ok(200, detail(t))
+      if (!m[2]) return ok(200, older(detail(t)))
+      if (m[2] === '/whatsapp/opt-out') {
+        if (!t.whatsapp?.wa) return fail(400, 'NO_WHATSAPP', 'This ticket has no WhatsApp number.')
+        t.whatsapp.optedOut = !!body.optOut
+        if (body.optOut) for (const x of t.whatsapp.deliveries) if (['PENDING', 'HELD', 'FAILED'].includes(String(x.status))) x.status = 'CANCELLED'
+        t.events.push({ event: body.optOut ? 'WHATSAPP_OPTED_OUT' : 'WHATSAPP_OPTED_IN', actor: this.user.name, detail: null, at: now })
+        return ok(200, detail(t))
+      }
+      if (m[2] === '/whatsapp/forget') {
+        // TicketService.forgetWhatsAppNumber: a number with no account; words, subject and files gone
+        if (t.requesterId !== null || !t.whatsapp?.wa) return fail(400, 'NOT_A_GUEST', 'Only a WhatsApp number with no Clozest account is forgotten here. Someone with an account deletes it in the app.')
+        t.whatsapp.wa = null
+        t.requester = 'Deleted account'
+        t.subject = '(removed at their request)'
+        t.messages = t.messages.map((x) => ({ ...x, body: '(removed at their request)', files: [] }))
+        t.events.push({ event: 'FORGOTTEN', actor: this.user.name, detail: null, at: now })
+        return ok(200, detail(t))
+      }
       if (m[2] === '/reply') {
         const text = String(body.body ?? '').trim()
         const withFiles = Array.isArray(body.fileIds) && body.fileIds.length > 0
         if ((!text && !withFiles) || text.length > 5000) return invalid({ body: 'write 1 to 5000 characters' })
-        if (t.requesterEmail === null) return fail(409, 'REQUESTER_GONE', 'They deleted their account, so there is no address to send a reply to. Close the ticket instead.')
-        if (withFiles && t.requesterId === null) return fail(400, 'FILES_NEED_APP', "They wrote by email and have no Clozest account, so files can't reach them. Describe it in words.")
+        const via = replyVia(t)
+        if (via === null && t.whatsapp?.wa && t.whatsapp.optedOut) return fail(409, 'WHATSAPP_OPTED_OUT', 'They asked not to get WhatsApp messages from us and have no Clozest app, so call them instead.')
+        if (via === null && t.whatsapp?.wa) return fail(409, 'WHATSAPP_OFF', "They wrote on WhatsApp, which is switched off on the server, so this reply can't reach them.")
+        if (via === null) return fail(409, 'REQUESTER_GONE', 'They deleted their account, so there is no address to send a reply to. Close the ticket instead.')
+        if (withFiles && t.requesterId === null && via !== 'WHATSAPP') return fail(400, 'FILES_NEED_APP', "They wrote by email and have no Clozest account, so files can't reach them. Describe it in words.")
         if (detail(t).lastIncomingSeq > Number(body.seenSeq)) return fail(409, 'NEW_MESSAGE', 'They wrote again while you were typing. Read their new message, then send your reply.')
         if (t.assigneeId === null) {
           t.assigneeId = this.user.id
@@ -1028,13 +1129,32 @@ export class MockApi {
         }
         const taken = this.ticketFiles.take(body.fileIds, this.user.id)
         if (!Array.isArray(taken)) return fail(taken.status, taken.code, taken.message)
-        t.messages.push({ seq: t.messages.length + 1, direction: 'OUT', author: this.user.name, body: text, attachments: 0, senderVerified: true, at: now, files: taken })
+        const seq = t.messages.length + 1
+        t.messages.push({ seq, direction: 'OUT', author: this.user.name, body: text, attachments: 0, senderVerified: true, at: now, files: taken })
         t.status = body.resolve ? 'RESOLVED' : 'WAITING'
         t.lastMessageAt = now
-        t.emailsWaiting += 1
+        if (via === 'WHATSAPP' && t.whatsapp) {
+          // TicketService.queueWhatsAppReply: the words (or the first file's caption), then each file
+          const open = new Date(t.whatsapp.lastIn).getTime() + 24 * 3600_000 > Date.now()
+          const status = open ? 'PENDING' : 'HELD'
+          const n = () => `d${t.whatsapp!.deliveries.length + 1}`
+          // The words go as the first file's caption when they fit one (1,024 with the signature, about 60)
+          if (taken.length === 0 || text.length + 60 > 1024) t.whatsapp.deliveries.push({ id: n(), kind: 'REPLY', fileId: null, status, error: null, sentAt: null, messageSeq: seq })
+          for (const f of taken) t.whatsapp.deliveries.push({ id: n(), kind: 'FILE', fileId: f.id, status, error: null, sentAt: null, messageSeq: seq })
+        } else if (via === 'EMAIL') t.emailsWaiting += 1
         t.version += 1
         t.events.push({ event: body.resolve ? 'RESOLVED' : 'REPLIED', actor: this.user.name, detail: null, at: now })
         this.replies.push({ id: t.id, body: text, resolve: !!body.resolve })
+        return ok(200, detail(t))
+      }
+      if (m[2]?.startsWith('/whatsapp/') && m[2].endsWith('/retry')) {
+        // TicketService.retryWhatsApp: only a failed one of this ticket, still with a number
+        const id = decodeURIComponent(m[2].split('/')[2])
+        const d = t.whatsapp?.deliveries.find((x) => x.id === id)
+        if (!d || !['FAILED', 'EXPIRED'].includes(String(d.status)) || !t.whatsapp?.wa) return fail(409, 'NOT_FAILED', "That WhatsApp message isn't waiting to be sent again. Check the ticket again.")
+        d.status = 'PENDING'
+        d.error = null
+        t.events.push({ event: 'WHATSAPP_RETRIED', actor: this.user.name, detail: `Sent again by ${this.user.name}`, at: now })
         return ok(200, detail(t))
       }
       if (m[2] === '/reopen') {
@@ -2478,6 +2598,14 @@ export class MockApi {
     }
   }
 
+  /** Answers as a backend before WhatsApp tickets: no replyVia, whatsapp, dueBy, notAcknowledged or grievance counts. */
+  olderBackend = false
+  /** WHATSAPP_ENABLED off on the server: no reply goes on WhatsApp (TicketService.whatsAppNumber). */
+  whatsappOff = false
+  /** Meta reported the support number disconnected (GET /admin/tickets/whatsapp). */
+  whatsappDisconnectedAt: string | null = null
+  /** WhatsApp events given up on (super admins see the count). */
+  whatsappFailedEvents = 0
   /** Support tickets (TicketService), newest last added. */
   tickets: MockTicket[] = []
   /** Support files (TicketFileService): photos and PDFs, videos to the fake R2; shown from the photo server. */
@@ -2512,6 +2640,22 @@ export class MockApi {
       ...over,
     }
     this.tickets.push(t)
+    return t
+  }
+
+  /**
+   * A WhatsApp ticket from a number with no account (TicketService.receiveWhatsApp): the "Got it" in `deliveries`
+   * (sent); `hoursAgo` is when they last wrote (over 24: Meta's window has closed).
+   */
+  addWhatsAppTicket(over: Partial<MockTicket> & { message?: string; hoursAgo?: number; templateReady?: boolean } = {}): MockTicket {
+    const at = new Date(Date.now() - (over.hoursAgo ?? 1) * 3600_000).toISOString()
+    const t = this.addTicket({
+      source: 'WHATSAPP', requester: 'Ravi K', requesterId: null, requesterEmail: null, profile: [], createdAt: at,
+      events: [{ event: 'CREATED', actor: null, detail: 'By WhatsApp', at }],
+      whatsapp: { wa: '919000000777', lastIn: at, templateReady: over.templateReady ?? true, deliveries: [{ id: 'd0', kind: 'ACK', fileId: null, status: 'READ', error: null, sentAt: at }] },
+      ...over,
+    })
+    t.messages[0].whatsapp = true
     return t
   }
 

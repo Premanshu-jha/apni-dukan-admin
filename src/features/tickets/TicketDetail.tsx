@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
-import { adminApi, keys, useTicket, useTicketStats, useAway } from '../../api/admin'
+import { adminApi, keys, useTicket, useTicketStats, useAway, useWhatsAppHealth } from '../../api/admin'
 import { ApiError, explain, isNetwork } from '../../api/errors'
-import type { TicketDetail as Detail } from '../../api/types'
+import type { TicketDetail as Detail, WhatsAppDelivery } from '../../api/types'
 import { useAdmin } from '../../app/guards'
 import { Banner, Button, Card, EmptyState, ErrorState, Loading, Page, Pill, Sheet, TextArea } from '../../components/ui'
 import { readsText } from '../../lib/labels'
@@ -11,12 +11,13 @@ import { isSuperAdmin } from '../../lib/roles'
 import { storage } from '../../lib/storage'
 import { dateTimeIst } from '../../lib/time'
 import { AttachmentPicker, MessageFiles, useAttachments } from './Attach'
-import { draftKey, EVENT_LABELS, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES } from './labels'
+import { DELIVERY_LABELS, deliveryProblem, draftKey, EVENT_LABELS, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES } from './labels'
+import { Due } from './TicketList'
 
 /** Longest reply the backend takes (TicketService.REPLY_MAX). */
 const REPLY_MAX = 5000
 /** Answers that mean the ticket on screen is out of date: read it again. */
-const STALE_CODES = ['NEW_MESSAGE', 'NOT_YOURS', 'REQUESTER_GONE', 'TICKET_CHANGED']
+const STALE_CODES = ['NEW_MESSAGE', 'NOT_YOURS', 'REQUESTER_GONE', 'TICKET_CHANGED', 'WHATSAPP_OFF', 'NOT_FAILED', 'RECIPIENT_CHANGED', 'WHATSAPP_OPTED_OUT']
 
 /** The length the backend counts (MessageText.clean): spaces before line breaks dropped, at most 2 empty lines. */
 function cleanedLength(text: string): number {
@@ -29,8 +30,9 @@ function isGone(e: unknown): boolean {
 }
 
 /**
- * /tickets/:id: who asked (their account, business and latest bookings), the conversation, and the reply box. A
- * reply is emailed to them; "Send & resolve" also resolves it. A super admin can move it to someone else. What is
+ * /tickets/:id: who asked (their account, business and latest bookings; the WhatsApp number they wrote from), the
+ * conversation, and the reply box. A reply goes on WhatsApp when their newest message came by WhatsApp (files as
+ * WhatsApp photos, videos and documents), otherwise by email; "Send & resolve" also resolves it. A super admin can move it to someone else. What is
  * typed is kept in this browser (per person) until it is sent, so leaving the page or a refusal never loses it.
  */
 /** Where the arrow goes: the list (with its view or search) the ticket was opened from, else all tickets. */
@@ -87,6 +89,45 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
   const unread = d.lastIncomingSeq > seen
   const sending = useRef(false)
   const [reopening, setReopening] = useState(false)
+  const [retrying, setRetrying] = useState<string | null>(null)
+  // Try again while offline: its own words (not the reply box's "your reply is kept here")
+  const [retryOffline, setRetryOffline] = useState(false)
+  const [forgetting, setForgetting] = useState(false)
+  const [optBusy, setOptBusy] = useState(false)
+  const health = useWhatsAppHealth()
+
+  /** A WhatsApp message that wasn't delivered (or expired): send it again. */
+  async function retry(delivery: WhatsAppDelivery) {
+    setRetrying(delivery.id)
+    setError(null)
+    setNotice(null)
+    setRetryOffline(false)
+    try {
+      took(await adminApi.retryWhatsApp(t.id, delivery.id))
+      setNotice('Sending it again on WhatsApp.')
+    } catch (e) {
+      if (isNetwork(e)) setRetryOffline(true)
+      else setError(e)
+      if (e instanceof ApiError && STALE_CODES.includes(e.code)) refetch()
+    } finally {
+      setRetrying(null)
+    }
+  }
+
+  /** "Don't WhatsApp" on their number, or allowed again. */
+  async function setOptOut(optOut: boolean) {
+    setOptBusy(true)
+    setError(null)
+    setNotice(null)
+    try {
+      took(await adminApi.setWhatsAppOptOut(t.id, optOut))
+      setNotice(optOut ? "Marked \"Don't WhatsApp\". Replies go only in their app, or call them." : 'WhatsApp allowed again.')
+    } catch (e) {
+      setError(e)
+    } finally {
+      setOptBusy(false)
+    }
+  }
 
   /** Closed by mistake: open it again; nobody is emailed. */
   async function reopen() {
@@ -133,7 +174,12 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
       took(await adminApi.replyTicket(t.id, seen, text.trim(), resolve, files.fileIds))
       setText('')
       files.clear()
-      const where = withFiles ? ' by email; the files are in their app (Need help, then My requests)' : ' by email'
+      const where =
+        via === 'WHATSAPP'
+          ? withFiles ? ' and the files on WhatsApp' : ' on WhatsApp'
+          : via === 'APP'
+            ? ' in their Clozest app (Need help, then My requests)'
+            : withFiles ? ' by email; the files are in their app (Need help, then My requests)' : ' by email'
       setNotice(resolve ? `Sent and resolved. They get your reply${where}.` : `Sent. They get your reply${where}.`)
     } catch (e) {
       setError(e)
@@ -148,13 +194,19 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
   const tooLong = length > REPLY_MAX
   // With a file the words may be left out; a file still going up (or failed) holds Send
   const replyReady = !tooLong && !files.sending && !files.failed && (length > 0 || files.fileIds.length > 0)
-  const canReply = d.requesterEmail !== null
+  // Where a reply goes (an older backend doesn't say: by email when there is an address)
+  const via = d.replyVia !== undefined ? d.replyVia : d.requesterEmail !== null ? 'EMAIL' : null
+  const canReply = via !== null
+  const wa = d.whatsapp ?? null
+  const waFailed = wa ? [...wa.other, ...d.messages.flatMap((m) => m.whatsappDeliveries ?? [])].filter((x) => x.status === 'FAILED') : []
+  const guestNumber = wa?.phone && d.requesterId === null
   const hasPhone = d.profile.some((s) => s.lines.some((l) => l.startsWith('Phone: ')))
 
   // Notices and refusals sit right above the buttons that caused them, not out of sight at the top
   const feedback = (
     <>
       {notice && <Banner tone="good">{notice}</Banner>}
+      {retryOffline && <Banner tone="bad">You&apos;re offline: tap Try again when you&apos;re back.</Banner>}
       {error !== null && (
         <Banner tone="bad">{isNetwork(error) ? "You're offline. Your reply is kept here: send it again when you're back." : explain(error)}</Banner>
       )}
@@ -179,14 +231,25 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             )}
             <TextArea
               id="ticket-reply"
-              label={t.status === 'RESOLVED' ? 'Reply (opens it again)' : 'Your reply (emailed to them)'}
+              label={`${t.status === 'RESOLVED' ? 'Reply' : 'Your reply'} (${
+                via === 'WHATSAPP' ? 'sent on WhatsApp' : via === 'APP' ? 'shown in their app' : 'emailed to them'
+              }${t.status === 'RESOLVED' ? '; opens it again' : ''})`}
               rows={text.trim() ? 4 : 2}
               value={text}
               onChange={(e) => setText(e.target.value)}
               error={tooLong ? `At most ${REPLY_MAX} characters (now ${length}).` : undefined}
               placeholder="Hi, we've checked this and…"
             />
-            {d.requesterId !== null ? (
+            {via === 'WHATSAPP' && wa && (
+              <p className="text-xs text-muted">
+                {wa.windowOpenUntil
+                  ? `Goes on WhatsApp as a normal message (until ${dateTimeIst(wa.windowOpenUntil)}). Photos up to 5 MB and MP4 videos up to 16 MB go as WhatsApp photos and videos, other files (up to 10 MB) as documents; bigger ones as ${d.requesterId ? '"open it in the app"' : 'a link that works for an hour'}.`
+                  : wa.templateReady
+                    ? `They haven't written for 24 hours, so WhatsApp first sends "We replied to ${t.number}" with a Show reply button; your reply and files follow when they tap it or write.`
+                    : "They haven't written for 24 hours and no WhatsApp template is set up, so your reply waits until they write again."}
+              </p>
+            )}
+            {d.requesterId !== null || via === 'WHATSAPP' ? (
               <AttachmentPicker a={files} id="reply-files" disabled={busy !== null} />
             ) : (
               <p className="text-xs text-muted">They wrote by email and have no Clozest app, so files can't reach them: describe it in words.</p>
@@ -221,7 +284,28 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
         </Banner>
       )}
       {d.emailsWaiting > 0 && <Banner tone="info">An email to them is on its way.</Banner>}
-      {!canReply && <Banner tone="warn">They deleted their account, so there's no address to reply to. Close the ticket when you're done.</Banner>}
+      {wa && health.data?.disconnectedAt && (
+        <Banner tone="bad">WhatsApp disconnected: open the WhatsApp Business app on the support phone and reconnect. Replies wait until then.</Banner>
+      )}
+      {waFailed.length > 0 && (
+        <Banner tone="bad">
+          {waFailed.length === 1 ? "One WhatsApp message to them wasn't delivered" : `${waFailed.length} WhatsApp messages to them weren't delivered`}. Use
+          Try again below {waFailed.length === 1 ? 'it' : 'each'}{wa?.phone ? `, or call ${wa.phone}` : ''}.
+        </Banner>
+      )}
+      {wa?.other
+        .filter((x) => x.status === 'FAILED')
+        .map((x) => (
+          <Delivery key={x.id} x={x} label='"Got it" message' templateReady={wa?.templateReady ?? true} busy={retrying === x.id} onRetry={() => void retry(x)} />
+        ))}
+      {!canReply &&
+        (guestNumber && wa?.optedOut ? (
+          <Banner tone="warn">They asked not to get WhatsApp messages from us and have no Clozest app: call them on {wa.phone}.</Banner>
+        ) : guestNumber ? (
+          <Banner tone="warn">They wrote on WhatsApp, which is switched off on the server, so a reply can't reach them. Call them on {wa?.phone}.</Banner>
+        ) : (
+          <Banner tone="warn">They deleted their account, so there's no address to reply to. Close the ticket when you're done.</Banner>
+        ))}
 
       <Card className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -231,6 +315,12 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
           </span>
         </div>
         <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{t.subject}</h2>
+        {(t.dueBy || t.notAcknowledged) && (
+          <p className="flex flex-wrap items-center gap-2 text-sm">
+            {t.dueBy && <Due dueBy={t.dueBy} now={Date.now()} />}
+            {t.notAcknowledged && <Pill tone="warn">Not acknowledged: our "we've got it" didn't reach them</Pill>}
+          </p>
+        )}
         <p className="text-sm text-muted">
           With: <span className="text-ink">{t.assigneeName ?? 'Unassigned'}</span>
           {t.assigneeId === me.userId && ' (you)'}
@@ -254,13 +344,38 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
       </Card>
 
       <Card className="flex flex-col gap-2">
-        <h2 className="font-semibold">Who asked</h2>
+        <h2 className="flex flex-wrap items-center gap-2 font-semibold">
+          Who asked
+          {d.matchedByWhatsApp && <Pill tone="warn">Matched by WhatsApp number only</Pill>}
+        </h2>
         <p className="[overflow-wrap:anywhere]">
           <strong>{t.requester}</strong>
           {d.requesterEmail && <span className="text-muted"> · {d.requesterEmail}</span>}
         </p>
+        {wa?.phone && (
+          <p className="text-sm">
+            WhatsApp:{' '}
+            <a className="text-link underline" href={`tel:+${wa.phone.replace(/\D/g, '')}`}>
+              {wa.phone}
+            </a>
+            {d.requesterId === null && <span className="text-muted"> · no Clozest account uses this number (the name is the one they set in WhatsApp)</span>}
+            {wa.optedOut && <span className="text-bad"> · asked not to get WhatsApp messages</span>}
+          </p>
+        )}
+        {wa?.phone && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" className="flex-1 text-sm" busy={optBusy} onClick={() => void setOptOut(!wa.optedOut)}>
+              {wa.optedOut ? 'Allow WhatsApp again' : "Don't WhatsApp them"}
+            </Button>
+            {d.requesterId === null && (
+              <Button variant="secondary" className="flex-1 text-sm" onClick={() => setForgetting(true)}>
+                Forget this number
+              </Button>
+            )}
+          </div>
+        )}
         {readsText(d.requesterLanguage) && <p className="text-sm">{readsText(d.requesterLanguage)}</p>}
-        {d.requesterId === null && d.requesterEmail && (
+        {d.requesterId === null && d.requesterEmail && !wa?.phone && (
           <p className="text-sm text-muted">
             {d.senderVerified ? "No Clozest account uses this email, so there's no profile to show." : 'Not matched to an account: the sender is unproven.'}
           </p>
@@ -300,8 +415,9 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             className={`flex flex-col gap-1 rounded-2xl border p-3 ${m.direction === 'OUT' ? 'ml-6 border-brand/40 bg-brand/10' : 'mr-6 border-line bg-surface'}`}
           >
             <p className="text-xs text-muted">
-              {m.direction === 'OUT' ? `${m.author} (support)` : m.author} · {dateTimeIst(m.at)}
+              {m.direction === 'OUT' && !m.whatsapp ? `${m.author} (support)` : m.author} · {dateTimeIst(m.at)}
               {m.direction === 'IN' && m.senderVerified === false && ' · sender not proven'}
+              {m.whatsapp && m.direction === 'IN' && ' · on WhatsApp'}
             </p>
             {m.body && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</p>}
             <MessageFiles files={m.files ?? []} removedNote="removed (6 months after the ticket was resolved or last written on, or their account was deleted)" />
@@ -310,6 +426,16 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
                 📎 {m.attachments} {(m.files ?? []).length > 0 ? 'more ' : ''}{m.attachments === 1 ? 'file' : 'files'} only in the email: open it in the support Gmail inbox.
               </p>
             )}
+            {(m.whatsappDeliveries ?? []).map((x) => (
+              <Delivery
+                key={x.id}
+                x={x}
+                label={x.kind === 'FILE' ? `WhatsApp file ${fileName(m.files ?? [], x.fileId)}` : 'WhatsApp'}
+                templateReady={wa?.templateReady ?? true}
+                busy={retrying === x.id}
+                onRetry={() => void retry(x)}
+              />
+            ))}
           </div>
         ))}
       </section>
@@ -346,6 +472,17 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
           }}
         />
       )}
+      {forgetting && (
+        <ForgetSheet
+          d={d}
+          onClose={() => setForgetting(false)}
+          onDone={(next) => {
+            took(next)
+            setForgetting(false)
+            setNotice('Their number, words and files are removed. The ticket number and dates stay.')
+          }}
+        />
+      )}
       {moving && (
         <MoveSheet
           d={d}
@@ -359,6 +496,69 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
         />
       )}
     </Page>
+  )
+}
+
+/** The name of the file a WhatsApp message carried (its position when it has none). */
+function fileName(files: { id: string; name: string | null }[], id: string | null): string {
+  const i = files.findIndex((f) => f.id === id)
+  return i < 0 ? '' : files[i].name ?? `${i + 1}`
+}
+
+/**
+ * One of our WhatsApp messages: how far it got, why in plain words when it wasn't delivered (the code small after),
+ * and Try again when it failed or expired.
+ */
+function Delivery({ x, label, templateReady, busy, onRetry }: { x: WhatsAppDelivery; label: string; templateReady: boolean; busy: boolean; onRetry: () => void }) {
+  const failed = x.status === 'FAILED' || x.status === 'EXPIRED'
+  const words = x.status === 'HELD' && !templateReady ? 'waiting until they write again' : DELIVERY_LABELS[x.status] ?? x.status
+  return (
+    <p className={`flex flex-wrap items-center gap-2 text-xs ${failed ? 'text-bad' : 'text-muted'}`}>
+      <span className="[overflow-wrap:anywhere]">
+        {label}: {words}
+        {x.status === 'FAILED' && `: ${deliveryProblem(x.error)}`}
+        {failed && x.error && <span className="ml-1 text-[0.65rem] opacity-70">{x.error}</span>}
+      </span>
+      {failed && (
+        <Button variant="secondary" className="min-h-9 px-3 text-xs" busy={busy} onClick={onRetry}>
+          Try again
+        </Button>
+      )}
+    </p>
+  )
+}
+
+function ForgetSheet({ d, onClose, onDone }: { d: Detail; onClose: () => void; onDone: (next: Detail) => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  async function forget() {
+    setBusy(true)
+    setError(null)
+    try {
+      onDone(await adminApi.forgetWhatsApp(d.ticket.id))
+    } catch (e) {
+      setBusy(false)
+      setError(e)
+    }
+  }
+  return (
+    <Sheet open title={`Forget ${d.whatsapp?.phone ?? 'this number'}?`} onClose={busy ? () => {} : onClose}>
+      <div className="flex flex-col gap-4">
+        <p className="text-muted">
+          Only when they asked us to delete their data. On every ticket from this number, the number, their WhatsApp name, the subject, every
+          message (ours too) and the files are removed for good; the ticket numbers and dates stay. A locked copy is kept for a year, as the law asks.
+        </p>
+        {error !== null && <Banner tone="bad">{isNetwork(error) ? "You're offline: nothing was removed." : explain(error)}</Banner>}
+        <div className="flex gap-2">
+          <Button variant="secondary" className="flex-1" onClick={onClose} disabled={busy}>
+            Keep it
+          </Button>
+          <Button className="flex-1" busy={busy} onClick={() => void forget()}>
+            Forget it
+          </Button>
+        </div>
+      </div>
+    </Sheet>
   )
 }
 
