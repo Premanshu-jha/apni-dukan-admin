@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { adminApi, keys, useTicket, useTicketStats, useAway, useWhatsAppHealth } from '../../api/admin'
 import { ApiError, explain, isNetwork } from '../../api/errors'
 import type { TicketDetail as Detail, WhatsAppDelivery } from '../../api/types'
@@ -97,6 +97,16 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
   // Close without reply: what they had read when the sheet opened (a message arriving meanwhile must stop it)
   const [closing, setClosing] = useState<number | null>(null)
   const [moving, setMoving] = useState(false)
+  // "Move to a new ticket": the message (its seq) the sheet asks about
+  const [splitting, setSplitting] = useState<number | null>(null)
+  const navigate = useNavigate()
+  // The first message of theirs: the ticket began with it, so it stays (the backend's FIRST_MESSAGE)
+  const firstIn = d.messages.find((m) => m.direction === 'IN')?.seq
+  // Opening it marks it read on the backend: the lists read it again when shown, so "New message" goes there too
+  const newestSeq = d.messages.length > 0 ? d.messages[d.messages.length - 1].seq : 0
+  useEffect(() => {
+    void qc.invalidateQueries({ queryKey: keys.tickets, refetchType: 'none' })
+  }, [qc, t.id, newestSeq])
   // The last message of theirs this person has seen: one arriving (the 30 s re-read) while they type is read first
   const [seen, setSeen] = useState(d.lastIncomingSeq)
   const unread = d.lastIncomingSeq > seen
@@ -526,12 +536,25 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
               {m.direction === 'IN' && m.senderVerified === false && ' · sender not proven'}
               {m.whatsapp && m.direction === 'IN' && ' · on WhatsApp'}
             </p>
+            {m.about && <p className="text-xs text-muted">Opened from: {m.about}</p>}
             {m.body && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</p>}
             <MessageFiles files={m.files ?? []} removedNote="removed (6 months after the ticket was resolved or last written on, or their account was deleted)" />
             {m.attachments > 0 && (
               <p className="text-xs text-muted">
                 📎 {m.attachments} {(m.files ?? []).length > 0 ? 'more ' : ''}{m.attachments === 1 ? 'file' : 'files'} only in the email: open it in the support Gmail inbox.
               </p>
+            )}
+            {m.direction === 'IN' && m.seq !== firstIn && (
+              <button
+                type="button"
+                className="min-h-9 self-start text-sm text-link underline"
+                onClick={() => {
+                  setError(null)
+                  setSplitting(m.seq)
+                }}
+              >
+                Move to a new ticket
+              </button>
             )}
             {(m.whatsappDeliveries ?? []).map((x) => (
               <Delivery
@@ -576,6 +599,26 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             took(next)
             setClosing(null)
             setNotice('Closed. Nobody was emailed.')
+          }}
+        />
+      )}
+      {splitting !== null && (
+        <SplitSheet
+          d={d}
+          seq={splitting}
+          onClose={() => setSplitting(null)}
+          onStale={(e) => {
+            setSplitting(null)
+            setNotice(null)
+            setError(e)
+            refetch()
+          }}
+          onDone={(made) => {
+            setSplitting(null)
+            void qc.invalidateQueries({ queryKey: keys.tickets })
+            navigate(`/tickets/${made.ticket.id}`, {
+              state: { back: backTo, added: `Moved to the new ticket ${made.ticket.number}. They are told its number.` },
+            })
           }}
         />
       )}
@@ -663,6 +706,57 @@ function ForgetSheet({ d, onClose, onDone }: { d: Detail; onClose: () => void; o
           </Button>
           <Button className="flex-1" busy={busy} onClick={() => void forget()}>
             Forget it
+          </Button>
+        </div>
+      </div>
+    </Sheet>
+  )
+}
+
+/** Where "We moved your message to CLZ-…" reaches them, in the words the reply box uses. */
+const TOLD_VIA: Record<string, string> = {
+  WHATSAPP: 'on WhatsApp',
+  EMAIL: 'by email and in their app',
+  APP: 'in their app',
+  BY_HAND: 'by nobody from here: tell them yourself (email or a call)',
+}
+
+/** "Move to a new ticket": what happens, then the new ticket opens. */
+function SplitSheet({ d, seq, onClose, onStale, onDone }: { d: Detail; seq: number; onClose: () => void; onStale: (e: unknown) => void; onDone: (made: Detail) => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const m = d.messages.find((x) => x.seq === seq)
+  async function move() {
+    setBusy(true)
+    setError(null)
+    try {
+      onDone(await adminApi.moveMessage(d.ticket.id, seq, d.version))
+    } catch (e) {
+      setBusy(false)
+      if (e instanceof ApiError && STALE_CODES.includes(e.code)) onStale(e)
+      else setError(e)
+    }
+  }
+  return (
+    <Sheet open title="Move this message to a new ticket?" onClose={busy ? () => {} : onClose}>
+      <div className="flex flex-col gap-4">
+        {m && (
+          <blockquote className="line-clamp-4 whitespace-pre-wrap rounded-xl border border-line bg-raised p-3 text-sm [overflow-wrap:anywhere]">
+            {m.body || '(a file)'}
+          </blockquote>
+        )}
+        <p className="text-muted">
+          A new ticket for {d.ticket.requester}, with this message{(m?.files ?? []).length > 0 ? ' and its files' : ''}, dated when they sent it. It stays with{' '}
+          {d.ticket.assigneeName ?? 'nobody (Unassigned)'}, and {d.ticket.number} keeps the rest. We tell them the new number{' '}
+          {TOLD_VIA[d.replyVia ?? ''] ?? 'in their app, if they have one'}.
+        </p>
+        {error !== null && <Banner tone="bad">{explain(error)}</Banner>}
+        <div className="flex gap-2">
+          <Button variant="secondary" className="flex-1" onClick={onClose} disabled={busy}>
+            Keep it here
+          </Button>
+          <Button className="flex-1" busy={busy} onClick={() => void move()}>
+            Move it
           </Button>
         </div>
       </div>
