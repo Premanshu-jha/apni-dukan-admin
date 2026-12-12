@@ -729,3 +729,18 @@ Checked against backend main `b8fb178` and the round's branch (PR #93, `3b91936`
 | P14 | Leads | Telling "they asked to be forgotten" from "not interested" | — | The confirmation says "Only if they asked us to delete their details. Just not interested? Choose…"; the link sits apart from Save; "Keep it" has the focus | — | e2e:leads "a business that asks…" | INCONVENIENCE fixed |
 | P15 | Leads | A forgotten business's card | — | "Don't contact"; no Call and no Directions | — | e2e:leads | GAP fixed (OK-tested) |
 
+## The new Clozest look — 2026-12-11
+
+Checked on this branch, stacked on `af42837` (#48). Look only: no API change.
+
+| # | Scenario | App behaviour | App test | Verdict |
+|---|---|---|---|---|
+| B1 | Any screen: how many orange buttons | At most one (the main action); others secondary, danger or ghost | e2e:brand "only Approve is orange", "…fit without scrolling sideways" (at most one on the busiest screens); every other screen checked by hand on screenshots at 1440 and 390 px | OK-tested (busiest screens); the rest a manual check |
+| B2 | A tab screen vs an inner screen | Top bar with the logo on Businesses, Tickets, Strikes, Team, Leads, More; Back bar on the rest | e2e:brand "the top bar is on every tab screen…" | OK-tested |
+| B3 | Tapping the logo or the initial: super admin, field agent, support person | The logo opens that person's first tab (Businesses; a support person's Tickets); the initial opens More | e2e:brand "the top bar is on every tab screen…" (logo and initial), "a field agent: …", "a support person: …" | OK-tested |
+| B4 | 360 and 390 px phones, with the ticket count badge | Nothing scrolls sideways; the bar's five tabs fit | e2e:brand; e2e:layout | OK-tested |
+| B5 | Text, borders and buttons on navy | AA text; 3:1 input borders, focus ring and switch track; navy on orange and on red counts | unit:theme | OK-tested |
+| B6 | The main button while disabled | Grey at full strength (raised, muted text: 6.6:1), not a faded orange | e2e:brand "sign-in: …" (Send code before a number: raised, muted, opacity 1); unit:theme "the main button disabled is grey at full strength" | OK-tested |
+| B7 | An installed app offline after updating | The new offline store (`offline-v3`) keeps the page, CSS, icon and logo; older stores dropped | unit:sw | OK-tested |
+| B8 | A pinned footer before scrolling, at 360x640, 390x640, 390x844 and 1440x900: New ticket by hand (Cancel, Create ticket), a ticket (Send reply, Send & resolve), a business (Approve, Add note) | Each button wholly above the bottom tab bar and the topmost element at its centre (fixed on #48, row 415: Shell's `--tabbar-h`, here 56 px plus the safe area as this bar has no top border; the tab screens' Page footer lifted too) | e2e:footer | OK-tested |
+

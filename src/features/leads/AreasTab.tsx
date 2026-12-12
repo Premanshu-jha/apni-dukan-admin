@@ -257,7 +257,7 @@ function DistrictPicker() {
           if (e.key === 'Enter' && open && q === typed.trim() && options[0]) pick(options[0])
           if (e.key === 'Escape') setTyped('')
         }}
-        className="min-h-12 rounded-xl border border-line bg-surface px-4 text-base text-ink placeholder:text-muted/60 focus:border-brand focus:outline-none"
+        className="min-h-12 rounded-xl border border-edge bg-surface px-4 text-base text-ink placeholder:text-muted/75 focus:border-brand focus:outline-none"
       />
       {open && (
         <ul id={listId} role="listbox" aria-label="Matching places" className="flex max-h-72 flex-col gap-1 overflow-y-auto">
@@ -379,7 +379,7 @@ function AreaPanel({ areas }: { areas: AreaWithDistrict[] }) {
           if (e.key === 'Enter' && suggestions[0]) add(suggestions[0].pincode)
           if (e.key === 'Backspace' && !typed && areaFilter.length) setAreaFilter(areaFilter.slice(0, -1))
         }}
-        className="min-h-12 rounded-xl border border-line bg-surface px-4 text-base text-ink placeholder:text-muted/60 focus:border-brand focus:outline-none"
+        className="min-h-12 rounded-xl border border-edge bg-surface px-4 text-base text-ink placeholder:text-muted/75 focus:border-brand focus:outline-none"
       />
       {typed.trim() && (
         <ul id={listId} role="listbox" aria-label="Matching areas" className="flex max-h-64 flex-col gap-1 overflow-y-auto">
@@ -560,7 +560,8 @@ function AreaPanel({ areas }: { areas: AreaWithDistrict[] }) {
               </span>
             </Banner>
           )}
-          <Button id="lead-search" disabled={!selected.length || hydrating} onClick={press}>
+          {/* While "Yes, search N" above asks, that is the one main button */}
+          <Button id="lead-search" variant={confirmBig ? 'secondary' : 'primary'} disabled={!selected.length || hydrating} onClick={press}>
             {hydrating ? 'Loading saved areas…' : searchLabel}
           </Button>
           {shownNote && (

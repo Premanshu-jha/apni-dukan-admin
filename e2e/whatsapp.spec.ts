@@ -114,6 +114,18 @@ test('a message not delivered says why in plain words and goes again with Try ag
   await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0)
 })
 
+test('a send that kept stopping before WhatsApp answered (NO_OUTCOME) says so, not "refused", with Try again', async ({ page, context, api }) => {
+  await asSupport(context, api)
+  const t = api.addWhatsAppTicket()
+  t.messages.push({ seq: 2, direction: 'OUT', author: 'Neha Support', body: 'We are checking.', attachments: 0, senderVerified: true, at: now(), files: [] })
+  t.whatsapp!.deliveries.push({ id: 'dn', kind: 'REPLY', fileId: null, status: 'FAILED', error: 'NO_OUTCOME', sentAt: null, messageSeq: 2 })
+  await page.goto(`/tickets/${t.id}`)
+  await expect(page.getByText('WhatsApp: not delivered: Sending kept stopping before WhatsApp answered: tap Try again')).toBeVisible()
+  await expect(page.getByText('NO_OUTCOME', { exact: true })).toBeVisible()
+  await expect(page.getByText('WhatsApp refused it', { exact: false })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(1)
+})
+
 test('two not delivered: the banner counts them; a template not approved and an expired reply say so', async ({ page, context, api }) => {
   await asSupport(context, api)
   const t = api.addWhatsAppTicket()

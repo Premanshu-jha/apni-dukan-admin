@@ -19,7 +19,7 @@ export function Tabs<T extends string>({
           role="tab"
           aria-selected={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`min-h-11 rounded-xl text-sm font-semibold transition ${o.value === value ? 'bg-brand text-brand-ink' : 'text-muted hover:bg-raised'}`}
+          className={`min-h-11 rounded-xl text-sm font-semibold transition ${o.value === value ? 'border border-brand bg-brand-deep text-brand-deep-ink' : 'text-muted hover:bg-raised'}`}
         >
           {o.label}
         </button>

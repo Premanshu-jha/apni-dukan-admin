@@ -34,7 +34,7 @@ function liveLeadOf(rows: Row[], mapboxId: string) {
   for (const r of rows) if (r.type === 'shop' && r.shop.mapboxId === mapboxId) return r.shop.lead
   return null
 }
-const selectClass = 'min-h-12 w-full rounded-xl border border-line bg-surface px-3 text-base text-ink'
+const selectClass = 'min-h-12 w-full rounded-xl border border-edge bg-surface px-3 text-base text-ink'
 
 /** The searched areas' businesses: numbers, the areas compared, a map and the list to work through. */
 export function Results({ areas }: { areas: AreaWithDistrict[] }) {
@@ -133,7 +133,7 @@ export function Results({ areas }: { areas: AreaWithDistrict[] }) {
             placeholder="Search name, address or phone"
             value={filters.text}
             onChange={(e) => change({ text: e.target.value })}
-            className="min-h-12 rounded-xl border border-line bg-surface px-4 text-base text-ink placeholder:text-muted/60"
+            className="min-h-12 rounded-xl border border-edge bg-surface px-4 text-base text-ink placeholder:text-muted/75"
           />
           <select aria-label="Clozest" value={filters.clozest} onChange={(e) => change({ clozest: e.target.value as Filters['clozest'], clozestStatus: '' })} className={selectClass}>
             <option value="ALL">All businesses</option>

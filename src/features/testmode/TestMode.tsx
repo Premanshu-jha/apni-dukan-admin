@@ -104,7 +104,7 @@ export function TestMode() {
             id="hours"
             value={hours}
             onChange={(e) => setHours(Number(e.target.value))}
-            className="min-h-12 rounded-xl border border-line bg-surface px-4 text-base text-ink"
+            className="min-h-12 rounded-xl border border-edge bg-surface px-4 text-base text-ink"
           >
             {HOURS.map((h) => (
               <option key={h} value={h}>

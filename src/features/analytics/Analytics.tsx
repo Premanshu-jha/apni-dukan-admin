@@ -78,7 +78,7 @@ export function Analytics() {
                   inputMode="numeric"
                   maxLength={6}
                   placeholder="All areas"
-                  className="min-h-11 w-36 rounded-xl border border-line bg-bg px-3 text-ink placeholder:text-muted/60"
+                  className="min-h-11 w-36 rounded-xl border border-edge bg-bg px-3 text-ink placeholder:text-muted/75"
                   value={typed}
                   onChange={(e) => {
                     const v = e.target.value.replace(/\D/g, '').slice(0, 6)

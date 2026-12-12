@@ -90,7 +90,7 @@ export function PincodeInput({
             e.preventDefault()   // never submits the whole form
             if (canAdd) add(draft)
           }}
-          className={`min-h-12 min-w-0 flex-1 rounded-xl border bg-surface px-4 text-base text-ink placeholder:text-muted/60 focus:border-brand focus:outline-none ${shown ? 'border-bad' : 'border-line'}`}
+          className={`min-h-12 min-w-0 flex-1 rounded-xl border bg-surface px-4 text-base text-ink placeholder:text-muted/75 focus:border-brand focus:outline-none ${shown ? 'border-bad' : 'border-edge'}`}
         />
         <Button variant="secondary" disabled={!canAdd} onClick={() => add(draft)} aria-label="Add pincode">
           Add
