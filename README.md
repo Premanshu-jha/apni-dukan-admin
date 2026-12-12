@@ -289,6 +289,12 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 
 ## Changelog
 
+### Unreleased — WhatsApp "kept stopping" in words
+
+- A WhatsApp message the backend marks FAILED with `NO_OUTCOME` (backend #97: every try was cut off before WhatsApp
+  answered) now says "Sending kept stopping before WhatsApp answered: tap Try again" instead of "WhatsApp refused it"
+  (`src/features/tickets/labels.ts`; tests `src/features/tickets/labels.test.ts`, `e2e/whatsapp.spec.ts`).
+
 ### Unreleased — the new Clozest look
 
 Look only: no wording change except the tagline and the ADMIN label; no behaviour or API change. The same brand as the customer app (#47) and the partner app (#73),

@@ -73,6 +73,8 @@ export function deliveryProblem(code: string | null): string {
   if (c.startsWith('TEMPLATE_')) return 'The template could not be sent'
   if (c === 'META_131026') return "This number can't get WhatsApp messages: call them"
   if (c === 'META_131047') return "WhatsApp's 24-hour window had closed"
+  // Every try was cut off before WhatsApp said yes or no (the backend gave up): nothing was refused
+  if (c === 'NO_OUTCOME') return 'Sending kept stopping before WhatsApp answered: tap Try again'
   if (c === 'NO_ANSWER' || /^HTTP_5\d\d$/.test(c) || ['HTTP_429', 'META_130429', 'META_131016', 'META_131056', 'META_80007'].includes(c)) return 'WhatsApp was down or busy'
   if (c === 'HELD_TOO_LONG') return "They didn't write for 7 days"
   if (c === 'RECIPIENT_CHANGED' || c === 'PHONE_CHANGED') return 'That number is no longer theirs'
