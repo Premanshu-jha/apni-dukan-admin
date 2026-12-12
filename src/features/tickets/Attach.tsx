@@ -196,16 +196,32 @@ export function useAttachments() {
 export type Attachments = ReturnType<typeof useAttachments>
 
 /** What a picked file's status line says (screen readers hear it only when it changes kind, not each percent). */
-function statusText(i: Picked): string {
+function statusText(i: Picked, action: string): string {
   if (i.status === 'failed') return i.error ?? "It didn't go up."
   if (i.status === 'sending') return i.kind === 'video' && i.progress > 0 && i.progress < 1 ? `Uploading… ${Math.round(i.progress * 100)}% of ${sizeText(i.size)}` : `Uploading… ${sizeText(i.size)}`
   return i.asFile || i.file?.contentType === DOWNLOAD_ONLY
-    ? `Attached as a file (it can't be shown here, only downloaded) · ${sizeText(i.file?.sizeBytes ?? i.size)} · goes when you tap Send`
-    : `Attached · ${sizeText(i.file?.sizeBytes ?? i.size)} · goes when you tap Send`
+    ? `Attached as a file (it can't be shown here, only downloaded) · ${sizeText(i.file?.sizeBytes ?? i.size)} · goes when you tap ${action}`
+    : `Attached · ${sizeText(i.file?.sizeBytes ?? i.size)} · goes when you tap ${action}`
 }
 
-/** "Add photo, video or file" and the files picked, each with how it is going and a way to take it out. */
-export function AttachmentPicker({ a, id, disabled }: { a: Attachments; id: string; disabled?: boolean }) {
+/**
+ * "Add photo, video or file" and the files picked, each with how it is going and a way to take it out. `action` is the
+ * button that sends them ("Send" for a reply). `iconWhenShort`: on a short screen (`short:`) its button is hidden, for
+ * an AttachIconButton (same id) next to the send buttons.
+ */
+export function AttachmentPicker({
+  a,
+  id,
+  disabled,
+  action = 'Send',
+  iconWhenShort = false,
+}: {
+  a: Attachments
+  id: string
+  disabled?: boolean
+  action?: string
+  iconWhenShort?: boolean
+}) {
   const input = useRef<HTMLInputElement | null>(null)
   const button = useRef<HTMLButtonElement | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -227,7 +243,7 @@ export function AttachmentPicker({ a, id, disabled }: { a: Attachments; id: stri
       <button
         ref={button}
         type="button"
-        className="self-start rounded-xl border border-line bg-raised px-4 py-2 text-sm font-semibold text-ink hover:bg-line disabled:opacity-50"
+        className={`self-start rounded-xl border border-line bg-raised px-4 py-2 text-sm font-semibold text-ink hover:bg-line disabled:opacity-50 ${iconWhenShort ? 'short:hidden' : ''}`}
         disabled={disabled || a.full}
         onClick={() => input.current?.click()}
       >
@@ -252,7 +268,7 @@ export function AttachmentPicker({ a, id, disabled }: { a: Attachments; id: stri
               )}
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="text-sm font-medium [overflow-wrap:anywhere]">{i.name}</span>
-                <span className={`text-xs ${i.status === 'failed' ? 'text-bad' : 'text-muted'}`}>{statusText(i)}</span>
+                <span className={`text-xs ${i.status === 'failed' ? 'text-bad' : 'text-muted'}`}>{statusText(i, action)}</span>
                 <span className="sr-only" aria-live="polite">
                   {i.status === 'sending' ? `${i.name}: uploading` : i.status === 'failed' ? `${i.name}: ${i.error ?? 'failed'}` : `${i.name}: attached`}
                 </span>
@@ -289,7 +305,9 @@ export function AttachmentPicker({ a, id, disabled }: { a: Attachments; id: stri
                 onClick={() => {
                   a.remove(i.key)
                   setProblem(null)
-                  button.current?.focus()   // the row (and this button) goes
+                  // The row (and this button) goes: back to the add button that is showing (the icon one on a short screen)
+                  if (button.current?.offsetParent) button.current.focus()
+                  else document.getElementById(`${id}-add`)?.focus()
                 }}
               >
                 ×
@@ -362,6 +380,28 @@ function Video({ url }: { url: string }) {
 const REMOVED = 'removed (files are kept for 6 months after a request is resolved or last written on)'
 
 /** The photos (tap for full size), videos (played here), PDFs and other files (downloaded) a message carries. */
+/**
+ * The same "Add photo, video or file" as a paperclip, for a short screen (shown only there, `short:`): it opens the
+ * picker's own file input (`id`), so what is picked shows in the picker as always.
+ */
+export function AttachIconButton({ a, id, disabled }: { a: Attachments; id: string; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      id={`${id}-add`}
+      aria-label="Add photo, video or file"
+      title="Add photo, video or file"
+      className="hidden h-12 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-raised text-ink hover:bg-line disabled:opacity-50 short:flex"
+      disabled={disabled || a.full}
+      onClick={() => document.getElementById(id)?.click()}
+    >
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+        <path d="m20.5 11.5-8.2 8.2a5.25 5.25 0 0 1-7.4-7.4l8.5-8.5a3.5 3.5 0 0 1 5 5l-8.5 8.5a1.75 1.75 0 0 1-2.5-2.5l7.8-7.8" />
+      </svg>
+    </button>
+  )
+}
+
 export function MessageFiles({ files, removedNote = REMOVED }: { files: ShownFile[]; removedNote?: string }) {
   if (files.length === 0) return null
   return (

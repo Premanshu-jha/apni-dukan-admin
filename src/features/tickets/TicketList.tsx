@@ -20,7 +20,8 @@ const VIEWS: TicketView[] = ['OPEN', 'WAITING', 'RESOLVED', 'DUE_SOON', 'OVERDUE
  * admin sees everyone's, can show Unassigned or one person's (?who=), and the counts per person on top.
  * The view, the person and the search are in the address, so Back from a ticket comes back to the same list. A
  * search box finds a ticket by its number, a mobile number or an email (?q=); ?requester= lists one person's tickets
- * ("N other tickets from them"; a support person sees only their own).
+ * ("N other tickets from them"; a support person sees only their own). "New ticket by hand" makes one for a complaint
+ * that didn't come in as a ticket (by phone, letter, in person, or an email that didn't become one by itself).
  */
 export function TicketList() {
   const me = useAdmin()
@@ -82,6 +83,12 @@ export function TicketList() {
     <Page title={superAdmin ? 'Support tickets' : 'My tickets'}>
       {isSupport(me.adminRole, me.designation) && <SelfAway />}
       <WhatsAppStatus superAdmin={superAdmin} />
+      <Link
+        to="/tickets/new-from-email"
+        className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line bg-raised px-5 text-base text-ink hover:bg-line"
+      >
+        ✍️ New ticket by hand
+      </Link>
       <form role="search" onSubmit={(e) => e.preventDefault()}>
         <Field
           id="ticket-search"

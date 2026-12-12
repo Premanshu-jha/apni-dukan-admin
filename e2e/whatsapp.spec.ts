@@ -164,7 +164,7 @@ test('a guest asks to be forgotten: a confirmation, then their number and words 
 
 test('the grievance promise: overdue and due-soon filters with counts, due by and not acknowledged', async ({ page, context, api }) => {
   await asSupport(context, api)
-  api.addWhatsAppTicket({ subject: 'Old complaint', createdAt: new Date(Date.now() - 16 * 86_400_000).toISOString(), notAcknowledged: true })
+  const old = api.addWhatsAppTicket({ subject: 'Old complaint', createdAt: new Date(Date.now() - 16 * 86_400_000).toISOString(), notAcknowledged: true })
   api.addTicket({ subject: 'Thirteen days old', createdAt: new Date(Date.now() - 13 * 86_400_000).toISOString() })
   api.addTicket({ subject: 'New one' })
   await page.goto('/tickets')
@@ -177,6 +177,10 @@ test('the grievance promise: overdue and due-soon filters with counts, due by an
   await expect(page.getByText('New one')).toHaveCount(0)
   await page.getByRole('button', { name: 'Due soon (1)' }).click()
   await expect(page.getByText('Thirteen days old')).toBeVisible()
+  // Not acknowledged on WhatsApp: the backend's "Got it" clears it, so there's no "I've sent the acknowledgement"
+  await page.goto(`/tickets/${old.id}`)
+  await expect(page.getByRole('heading', { name: old.number })).toBeVisible()
+  await expect(page.getByRole('button', { name: "I've sent the acknowledgement" })).toHaveCount(0)
 })
 
 test('WhatsApp disconnected shows a banner; a super admin sees events given up on and queues them again', async ({ page, context, api }) => {
