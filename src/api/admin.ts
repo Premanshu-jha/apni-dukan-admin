@@ -170,13 +170,14 @@ export const adminApi = {
   moveTickets: (fromUserId: string, toUserId: string | null) =>
     /** `stayed`: open ones nobody else could take (their own question, or nobody else in support). */
     write<{ moved: number; stayed: number }>('POST', `${A}/tickets/move`, { fromUserId, toUserId }),
-  /** A resolved ticket opens again; nobody is emailed. */
   /**
-   * "Move to a new ticket" on one of their messages: answers the new ticket. 400 NOT_THEIRS / FIRST_MESSAGE; 404;
-   * 409 NOT_YOURS / TICKET_CHANGED.
+   * "Move to a new ticket" on one of their own messages (`andLater`: and their later ones, together): answers the new
+   * ticket. 400 NOT_THEIRS (not theirs, or an email we couldn't prove) / FIRST_MESSAGE; 404 when the ticket isn't this
+   * support person's, or there is no such message; 409 TICKET_CHANGED when `version` is old (it changed meanwhile).
    */
-  moveMessage: (id: string, seq: number, version: number) =>
-    write<TicketDetail>('POST', `${A}/tickets/${encodeURIComponent(id)}/messages/${seq}/move`, { version }),
+  moveMessage: (id: string, seq: number, version: number, andLater = false) =>
+    write<TicketDetail>('POST', `${A}/tickets/${encodeURIComponent(id)}/messages/${seq}/move`, { version, andLater }),
+  /** A resolved ticket opens again; nobody is emailed, and its Due by keeps counting from the person's own (409 TICKET_CHANGED). */
   reopenTicket: (id: string, version: number) =>
     write<TicketDetail>('POST', `${A}/tickets/${encodeURIComponent(id)}/reopen`, { version }),
   ticketCounts: () => api<TicketCounts>('GET', `${A}/tickets/counts`),
