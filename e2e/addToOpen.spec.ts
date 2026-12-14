@@ -10,9 +10,9 @@ async function asSupport(context: BrowserContext, api: MockApi) {
 }
 
 /** A message they added from the app to a ticket already open (TicketService.addToMine), from a screen. */
-function addFromApp(t: ReturnType<MockApi['addTicket']>, body: string, about: string | null) {
+function addFromApp(t: ReturnType<MockApi['addTicket']>, body: string, about: string | null, extra: Record<string, unknown> = {}) {
   const at = new Date().toISOString()
-  t.messages.push({ seq: t.messages.length + 1, direction: 'IN', author: t.requester, body, attachments: 0, senderVerified: true, at, about })
+  t.messages.push({ seq: t.messages.length + 1, direction: 'IN', author: t.requester, body, attachments: 0, senderVerified: true, at, about, ...extra })
   t.lastMessageAt = at
   t.version += 1
 }
@@ -31,7 +31,7 @@ test('a message added to an open ticket: the list shows it with "New message" un
   await expect(row).toContainText('New message')
   await expect(row).toContainText('They wrote: Also my payout for last week has not arrived')
   await row.click()
-  await expect(page.getByText('Opened from: subscription')).toBeVisible()
+  await expect(page.getByText('Opened from: Customer app → Subscription')).toBeVisible()
   await page.getByRole('button', { name: 'Back' }).click()
   await expect(page.getByRole('link', { name: /CLZ-1001/ })).not.toContainText('New message')
 })
@@ -55,7 +55,7 @@ test('"Move to a new ticket": asks first, then opens the new ticket; the first m
   await page.getByRole('dialog', { name: 'Move this message to a new ticket?' }).getByRole('button', { name: 'Move it' }).click()
   await expect(page.getByRole('heading', { name: 'CLZ-1002' })).toBeVisible()
   await expect(page.getByText('Moved to the new ticket CLZ-1002. They are told its number.')).toBeVisible()
-  await expect(page.getByText('Opened from: subscription')).toBeVisible()
+  await expect(page.getByText('Opened from: Customer app → Subscription')).toBeVisible()
   expect(api.movedMessages).toEqual([{ from: 'CLZ-1001', to: 'CLZ-1002' }])
   expect(t.messages).toHaveLength(1)
 })
@@ -84,4 +84,57 @@ test('an older backend (no previews, no unread, no screen): the list and the tic
   await page.getByText('My booking shows cancelled').click()
   await expect(page.getByText('Also my payout')).toBeVisible()
   await expect(page.getByText(/Opened from/)).toBeHidden()
+})
+
+test('round 3: only their own messages can move; "this and their later messages" moves them together; 44 px button', async ({ page, context, api }) => {
+  await asSupport(context, api)
+  const t = api.addTicket({ subject: 'My booking shows cancelled' })
+  addFromApp(t, 'Someone pretending to be them', null, { unproven: true, senderVerified: false })
+  addFromApp(t, 'Different problem: my payout did not come', 'bookings/sb12')
+  addFromApp(t, 'It was due on Monday', null)
+  await page.goto(`/tickets/${t.id}`)
+  const conversation = page.getByRole('region', { name: 'Conversation' })
+  await expect(conversation.getByRole('button', { name: 'Move to a new ticket' })).toHaveCount(2)   // not the first, not the unproven
+  await expect(page.getByText('Opened from: Customer app → Booking SB12')).toBeVisible()
+  const move = conversation.getByRole('button', { name: 'Move to a new ticket' }).first()
+  expect((await move.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await move.click()
+  const sheet = page.getByRole('dialog', { name: 'Move this message to a new ticket?' })
+  await sheet.getByLabel('This and their 1 later message').check()
+  await expect(sheet).toContainText('We tell them the new number by email and in their app')
+  await sheet.getByRole('button', { name: 'Move it' }).click()
+  await expect(page.getByRole('heading', { name: 'CLZ-1002' })).toBeVisible()
+  await expect(page.getByText('It was due on Monday')).toBeVisible()
+  expect(t.messages.map((m) => m.body)).toEqual(['The salon says it is fine but the app shows cancelled.', 'Someone pretending to be them'])
+})
+
+test("round 3: a colleague's reply shows by name in the list, yours as You; a reopened ticket says when it first came in", async ({ page, context, api }) => {
+  await asSupport(context, api)
+  const at = new Date().toISOString()
+  const mine = api.addTicket({ subject: 'Mine replied', reopenedAt: at })
+  mine.messages.push({ seq: 2, direction: 'OUT', author: 'Neha Support', authorId: api.user.id, body: 'We are on it.', attachments: 0, senderVerified: true, at })
+  const theirs = api.addTicket({ subject: 'Ravi replied' })
+  theirs.messages.push({ seq: 2, direction: 'OUT', author: 'Ravi', authorId: 'u9', body: 'Checked with the salon.', attachments: 0, senderVerified: true, at })
+  await page.goto('/tickets')
+  await expect(page.getByText('You: We are on it.')).toBeVisible()
+  await expect(page.getByText('Ravi: Checked with the salon.')).toBeVisible()
+  await expect(page.getByRole('link', { name: /CLZ-1001/ })).toContainText(/Opened again .* · first came in /)
+})
+
+test('round 3: "Tell them yourself" lists what support must still send by hand, with its count', async ({ page, context, api }) => {
+  await asSupport(context, api)
+  api.addTicket({ subject: 'Moved message, no way to reach them', notAcknowledged: true })
+  api.addTicket({ subject: 'All fine here' })
+  await page.goto('/tickets')
+  await page.getByRole('button', { name: 'Tell them yourself (1)' }).click()
+  await expect(page.getByText('Moved message, no way to reach them')).toBeVisible()
+  await expect(page.getByText('All fine here')).toBeHidden()
+})
+
+test('round 3: a super admin looking at a support person\'s ticket leaves "New message" for its holder', async ({ page, context, api }) => {
+  await signedIn(context, api, 'SUPER_ADMIN')
+  const t = api.addTicket({ subject: 'Held by Neha', assigneeId: 'u9' })
+  await page.goto(`/tickets/${t.id}`)
+  await expect(page.getByRole('heading', { name: 'CLZ-1001' })).toBeVisible()
+  expect(t.supportSeenSeq).toBeUndefined()
 })
