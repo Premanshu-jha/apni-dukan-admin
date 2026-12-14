@@ -12,7 +12,8 @@ import { storage } from '../../lib/storage'
 import { dateTimeIst } from '../../lib/time'
 import { AttachIconButton, AttachmentPicker, MessageFiles, useAttachments } from './Attach'
 import { DELIVERY_LABELS, deliveryProblem, draftKey, EVENT_LABELS, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES } from './labels'
-import { Due } from './TicketList'
+import { Due, ReopenedLine } from './TicketList'
+import { screenName } from './screens'
 
 /** The manual acknowledgement's languages, on its Copy buttons. */
 const ACK_LANGUAGE_NAMES: Record<string, string> = { en: 'English', hi: 'Hindi', te: 'Telugu', kn: 'Kannada', mr: 'Marathi', ta: 'Tamil' }
@@ -388,6 +389,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
           </span>
         </div>
         <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{t.subject}</h2>
+        {t.reopenedAt && <ReopenedLine reopenedAt={t.reopenedAt} createdAt={t.createdAt} />}
         {(t.dueBy || t.notAcknowledged) && (
           <p className="flex flex-wrap items-center gap-2 text-sm">
             {t.dueBy && <Due dueBy={t.dueBy} now={Date.now()} />}
@@ -536,7 +538,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
               {m.direction === 'IN' && m.senderVerified === false && ' · sender not proven'}
               {m.whatsapp && m.direction === 'IN' && ' · on WhatsApp'}
             </p>
-            {m.about && <p className="text-xs text-muted">Opened from: {m.about}</p>}
+            {m.about && <p className="text-sm text-muted [overflow-wrap:anywhere]">Opened from: {screenName(t.source, m.about)}</p>}
             {m.body && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</p>}
             <MessageFiles files={m.files ?? []} removedNote="removed (6 months after the ticket was resolved or last written on, or their account was deleted)" />
             {m.attachments > 0 && (
@@ -544,10 +546,11 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
                 📎 {m.attachments} {(m.files ?? []).length > 0 ? 'more ' : ''}{m.attachments === 1 ? 'file' : 'files'} only in the email: open it in the support Gmail inbox.
               </p>
             )}
-            {m.direction === 'IN' && m.seq !== firstIn && (
+            {/* Only their own messages (an account's, or proven), never the first; an older backend: theirs, not the first */}
+            {(m.movable ?? (m.direction === 'IN' && m.seq !== firstIn)) && (
               <button
                 type="button"
-                className="min-h-9 self-start text-sm text-link underline"
+                className="min-h-11 self-start text-sm text-link underline"
                 onClick={() => {
                   setError(null)
                   setSplitting(m.seq)
@@ -713,12 +716,12 @@ function ForgetSheet({ d, onClose, onDone }: { d: Detail; onClose: () => void; o
   )
 }
 
-/** Where "We moved your message to CLZ-…" reaches them, in the words the reply box uses. */
+/** Where "We moved your message to CLZ-…" reaches them (the new ticket's channel, from the backend's moveVia). */
 const TOLD_VIA: Record<string, string> = {
   WHATSAPP: 'on WhatsApp',
   EMAIL: 'by email and in their app',
   APP: 'in their app',
-  BY_HAND: 'by nobody from here: tell them yourself (email or a call)',
+  BY_HAND: 'by nobody from here: it goes to "Tell them yourself" (email or call them)',
 }
 
 /** "Move to a new ticket": what happens, then the new ticket opens. */
@@ -726,11 +729,14 @@ function SplitSheet({ d, seq, onClose, onStale, onDone }: { d: Detail; seq: numb
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const m = d.messages.find((x) => x.seq === seq)
+  // Their own later messages: "this and their later messages" takes them together to the one new ticket
+  const later = d.messages.filter((x) => x.seq > seq && (x.movable ?? x.direction === 'IN')).length
+  const [andLater, setAndLater] = useState(false)
   async function move() {
     setBusy(true)
     setError(null)
     try {
-      onDone(await adminApi.moveMessage(d.ticket.id, seq, d.version))
+      onDone(await adminApi.moveMessage(d.ticket.id, seq, d.version, andLater))
     } catch (e) {
       setBusy(false)
       if (e instanceof ApiError && STALE_CODES.includes(e.code)) onStale(e)
@@ -745,10 +751,23 @@ function SplitSheet({ d, seq, onClose, onStale, onDone }: { d: Detail; seq: numb
             {m.body || '(a file)'}
           </blockquote>
         )}
+        {later > 0 && (
+          <fieldset className="flex flex-col gap-1">
+            <legend className="sr-only">Which messages</legend>
+            <label className="flex min-h-11 items-center gap-2">
+              <input type="radio" name="move-which" checked={!andLater} onChange={() => setAndLater(false)} />
+              Only this message
+            </label>
+            <label className="flex min-h-11 items-center gap-2">
+              <input type="radio" name="move-which" checked={andLater} onChange={() => setAndLater(true)} />
+              This and their {later} later {later === 1 ? 'message' : 'messages'}
+            </label>
+          </fieldset>
+        )}
         <p className="text-muted">
-          A new ticket for {d.ticket.requester}, with this message{(m?.files ?? []).length > 0 ? ' and its files' : ''}, dated when they sent it. It stays with{' '}
-          {d.ticket.assigneeName ?? 'nobody (Unassigned)'}, and {d.ticket.number} keeps the rest. We tell them the new number{' '}
-          {TOLD_VIA[d.replyVia ?? ''] ?? 'in their app, if they have one'}.
+          A new ticket for {d.ticket.requester}, with {andLater ? 'these messages' : 'this message'} (and {andLater ? 'their' : 'its'} files), dated when they sent{' '}
+          {andLater ? 'the first' : 'it'}. It stays with {d.ticket.assigneeName ?? 'nobody (Unassigned)'}, and {d.ticket.number} keeps the rest. We tell them the new number{' '}
+          {TOLD_VIA[m?.moveVia ?? d.replyVia ?? ''] ?? 'in their app, if they have one'}.
         </p>
         {error !== null && <Banner tone="bad">{explain(error)}</Banner>}
         <div className="flex gap-2">
