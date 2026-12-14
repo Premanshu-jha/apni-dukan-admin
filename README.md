@@ -336,7 +336,7 @@ merge those first. Nothing to do in Railway or Cloudflare.
   `#eef3ff`, muted `#a9b9da`, link `#6fb2ff`. Two blues: `brand` `#3d9bff` (focus rings, switches, progress, the avatar,
   checkboxes) and `brand-deep` `#1c63c4` only to fill the selected tab or chip (white text, a brand edge). Two oranges:
   `action` `#f58a07` with navy text for **the one main button on a screen** (pressed `action-deep` `#e36a00`; no
-  gradient or glow) and `accent` `#ff9a1a` (not used in the admin today). Input borders `edge` `#5a7bb5` (3:1 on every
+  gradient or glow) and `accent` `#ffbe7b` (peach: the ticket list's "New message"). Input borders `edge` `#5a7bb5` (3:1 on every
   surface), placeholders at 75% muted, `bad` `#ff8a8a`. Native controls drawn dark (`color-scheme: dark`).
 - **Logo:** the approved artwork as a file (`public/brand/logo-on-dark.svg`, the same file as the apps), with ADMIN in
   muted (was orange) and the tagline "Near You. For You." as live text on the sign-in screens. New favicon and
@@ -356,9 +356,11 @@ merge those first. Nothing to do in Railway or Cloudflare.
   surface (no see-through blur).
 - Tests: `src/theme.test.ts` (every pair's contrast, deep blue only as a selected fill, no faint placeholders),
   `e2e/brand.spec.ts` (top bar only on tab screens, tagline, one orange button, nothing wider than 360/390 px).
-- **Two oranges that look different, as in the apps:** `accent` is now the light orange (peach) **#ffc091** (was
-  #ff9a1a, too close to the main button's #f58a07). No admin screen uses it today, so nothing changes on screen; the
-  token matches the apps. `src/theme.test.ts` checks the two oranges stay apart and that nothing is tinted from `accent`.
+- **Two oranges that look different, as in the apps, and where each goes:** `accent` is now the light orange (peach)
+  **#ffbe7b** (was #ff9a1a, too close to the main button's #f58a07). The ticket list's "New message" (words and dot) is
+  now peach. `src/theme.test.ts` enforces the apps' rules (no orange tints in any form or in CSS, action only as a
+  main-button fill, peach never a button, a large fill or behind light text); `e2e/helpers.ts` checks the screen every
+  e2e test ends on (one main-orange fill at most).
 
 ### Unreleased — New ticket by hand
 
