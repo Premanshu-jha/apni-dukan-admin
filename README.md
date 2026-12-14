@@ -289,6 +289,17 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 
 ## Changelog
 
+### Unreleased — round 3 of adding to open requests (backend V115, #103)
+
+- **Move** only shows on messages the person is proven to have written (`movable`), with "Only this message" or "This and their N later messages", and names where the new ticket's replies go. The button is 44 px.
+- **"Opened from"** reads "Customer app → Booking SB12" (the raw key if unknown), at text-sm.
+- **List previews** say "You:" only for your own replies, otherwise the colleague's name or "Support:".
+- **"Opened again {date} · first came in {date}"** on the row and the ticket; support's own Reopen no longer restarts Due by.
+- **"Tell them yourself"** view (with count) lists tickets where the person still has to be told by hand.
+- **"New message"** clears only when the holder opens the ticket (or a super admin opens an unassigned one).
+- History labels: "Copy sent to them", "Came back late".
+- `admin.ts` doc comments fixed (move: 404 not yours vs 409 changed).
+
 ### Unreleased — adding to open requests, and moving a message (backend V114, #103)
 
 - **The list shows what is new on a ticket:** each row has the newest message under the subject ("They wrote: …",
