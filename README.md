@@ -359,8 +359,9 @@ merge those first. Nothing to do in Railway or Cloudflare.
 - **Two oranges that look different, as in the apps, and where each goes:** `accent` is now the light orange (peach)
   **#ffbe7b** (was #ff9a1a, too close to the main button's #f58a07). The ticket list's "New message" (words and dot) is
   now peach. `src/theme.test.ts` enforces the apps' rules (no orange tints in any form or in CSS, action only as a
-  main-button fill, peach never a button, a large fill or behind light text); `e2e/helpers.ts` checks the screen every
-  e2e test ends on (one main-orange fill at most).
+  main-button fill, peach never a button, a large fill or behind light text, no raw orange hex in a utility);
+  `e2e/helpers.ts` checks the screen every e2e test ends on, and `e2e/orange-placement.spec.ts` checks the main list
+  views (Businesses, Tickets, Strikes, Team, More): one main-orange fill at most.
 
 ### Unreleased — New ticket by hand
 
