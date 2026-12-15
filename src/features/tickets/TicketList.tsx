@@ -9,7 +9,7 @@ import { Banner, Button, Card, Chip, EmptyState, ErrorState, Field, Loading, Pag
 import { useDebounced } from '../../lib/useDebounced'
 import { isSuperAdmin, isSupport } from '../../lib/roles'
 import { MarkAway } from '../team/MarkAway'
-import { dateIst, dateTimeIst, howLong } from '../../lib/time'
+import { dateIst, dateTimeIst, howLong, timeIst } from '../../lib/time'
 import { useNow } from '../../lib/useNow'
 import { isTicketView, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES, VIEW_LABELS } from './labels'
 
@@ -361,9 +361,12 @@ function SelfAway() {
 
 /** "Opened again 3 Dec · first came in 20 Nov": a reopened ticket's Due by counts from the reopen (theirs, not ours). */
 export function ReopenedLine({ reopenedAt, createdAt }: { reopenedAt: string; createdAt: string }) {
+  // Both on the same day: the times say which came first
+  const sameDay = dateIst(reopenedAt) === dateIst(createdAt)
+  const when = (at: string) => (sameDay ? `${dateIst(at)}, ${timeIst(at)}` : dateIst(at))
   return (
     <span className="text-sm text-muted">
-      Opened again {dateIst(reopenedAt)} · first came in {dateIst(createdAt)}
+      Opened again {when(reopenedAt)} · first came in {when(createdAt)}
     </span>
   )
 }

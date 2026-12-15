@@ -725,13 +725,33 @@ const TOLD_VIA: Record<string, string> = {
 }
 
 /** "Move to a new ticket": what happens, then the new ticket opens. */
+/** A choice in the Move sheet, as the apps' Help cards: the whole card is the tap, a 24 px ring, 2 px edge when chosen. */
+function MoveChoice({ checked, onChange, children }: { checked: boolean; onChange: () => void; children: React.ReactNode }) {
+  return (
+    <label
+      className={`relative flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border-2 p-3 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand ${
+        checked ? 'border-brand bg-brand/10' : 'border-line bg-surface hover:bg-raised'
+      }`}
+    >
+      <input type="radio" name="move-which" checked={checked} onChange={onChange} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+      <span aria-hidden className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${checked ? 'border-brand' : 'border-muted'}`}>
+        {checked && <span className="h-3 w-3 rounded-full bg-brand" />}
+      </span>
+      <span className="min-w-0 flex-1">{children}</span>
+    </label>
+  )
+}
+
 function SplitSheet({ d, seq, onClose, onStale, onDone }: { d: Detail; seq: number; onClose: () => void; onStale: (e: unknown) => void; onDone: (made: Detail) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const m = d.messages.find((x) => x.seq === seq)
   // Their own later messages: "this and their later messages" takes them together to the one new ticket
-  const later = d.messages.filter((x) => x.seq > seq && (x.movable ?? x.direction === 'IN')).length
+  const laterOnes = d.messages.filter((x) => x.seq > seq && (x.movable ?? x.direction === 'IN'))
+  const later = laterOnes.length
   const [andLater, setAndLater] = useState(false)
+  /** "(and its files)" only when what moves has files. */
+  const withFiles = (m?.attachments ?? 0) > 0 || (andLater && laterOnes.some((x) => x.attachments > 0))
   async function move() {
     setBusy(true)
     setError(null)
@@ -752,20 +772,19 @@ function SplitSheet({ d, seq, onClose, onStale, onDone }: { d: Detail; seq: numb
           </blockquote>
         )}
         {later > 0 && (
-          <fieldset className="flex flex-col gap-1">
+          <fieldset className="flex flex-col gap-2">
             <legend className="sr-only">Which messages</legend>
-            <label className="flex min-h-11 items-center gap-2">
-              <input type="radio" name="move-which" checked={!andLater} onChange={() => setAndLater(false)} />
+            <MoveChoice checked={!andLater} onChange={() => setAndLater(false)}>
               Only this message
-            </label>
-            <label className="flex min-h-11 items-center gap-2">
-              <input type="radio" name="move-which" checked={andLater} onChange={() => setAndLater(true)} />
+            </MoveChoice>
+            <MoveChoice checked={andLater} onChange={() => setAndLater(true)}>
               This and their {later} later {later === 1 ? 'message' : 'messages'}
-            </label>
+            </MoveChoice>
           </fieldset>
         )}
         <p className="text-muted">
-          A new ticket for {d.ticket.requester}, with {andLater ? 'these messages' : 'this message'} (and {andLater ? 'their' : 'its'} files), dated when they sent{' '}
+          A new ticket for {d.ticket.requester}, with {andLater ? 'these messages' : 'this message'}
+          {withFiles ? ` (and ${andLater ? 'their' : 'its'} files)` : ''}, dated when they sent{' '}
           {andLater ? 'the first' : 'it'}. It stays with {d.ticket.assigneeName ?? 'nobody (Unassigned)'}, and {d.ticket.number} keeps the rest. We tell them the new number{' '}
           {TOLD_VIA[m?.moveVia ?? d.replyVia ?? ''] ?? 'in their app, if they have one'}.
         </p>
