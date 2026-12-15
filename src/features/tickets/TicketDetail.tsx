@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { adminApi, keys, useTicket, useTicketStats, useAway, useWhatsAppHealth } from '../../api/admin'
 import { ApiError, explain, isNetwork } from '../../api/errors'
 import type { TicketDetail as Detail, WhatsAppDelivery } from '../../api/types'
@@ -12,7 +12,8 @@ import { storage } from '../../lib/storage'
 import { dateTimeIst } from '../../lib/time'
 import { AttachIconButton, AttachmentPicker, MessageFiles, useAttachments } from './Attach'
 import { DELIVERY_LABELS, deliveryProblem, draftKey, EVENT_LABELS, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES } from './labels'
-import { Due } from './TicketList'
+import { Due, ReopenedLine } from './TicketList'
+import { screenName } from './screens'
 
 /** The manual acknowledgement's languages, on its Copy buttons. */
 const ACK_LANGUAGE_NAMES: Record<string, string> = { en: 'English', hi: 'Hindi', te: 'Telugu', kn: 'Kannada', mr: 'Marathi', ta: 'Tamil' }
@@ -97,6 +98,16 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
   // Close without reply: what they had read when the sheet opened (a message arriving meanwhile must stop it)
   const [closing, setClosing] = useState<number | null>(null)
   const [moving, setMoving] = useState(false)
+  // "Move to a new ticket": the message (its seq) the sheet asks about
+  const [splitting, setSplitting] = useState<number | null>(null)
+  const navigate = useNavigate()
+  // The first message of theirs: the ticket began with it, so it stays (the backend's FIRST_MESSAGE)
+  const firstIn = d.messages.find((m) => m.direction === 'IN')?.seq
+  // Opening it marks it read on the backend: the lists read it again when shown, so "New message" goes there too
+  const newestSeq = d.messages.length > 0 ? d.messages[d.messages.length - 1].seq : 0
+  useEffect(() => {
+    void qc.invalidateQueries({ queryKey: keys.tickets, refetchType: 'none' })
+  }, [qc, t.id, newestSeq])
   // The last message of theirs this person has seen: one arriving (the 30 s re-read) while they type is read first
   const [seen, setSeen] = useState(d.lastIncomingSeq)
   const unread = d.lastIncomingSeq > seen
@@ -378,6 +389,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
           </span>
         </div>
         <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{t.subject}</h2>
+        {t.reopenedAt && <ReopenedLine reopenedAt={t.reopenedAt} createdAt={t.createdAt} />}
         {(t.dueBy || t.notAcknowledged) && (
           <p className="flex flex-wrap items-center gap-2 text-sm">
             {t.dueBy && <Due dueBy={t.dueBy} now={Date.now()} />}
@@ -526,12 +538,26 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
               {m.direction === 'IN' && m.senderVerified === false && ' · sender not proven'}
               {m.whatsapp && m.direction === 'IN' && ' · on WhatsApp'}
             </p>
+            {m.about && <p className="text-sm text-muted [overflow-wrap:anywhere]">Opened from: {screenName(m.aboutApp ?? t.source, m.about)}</p>}
             {m.body && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</p>}
             <MessageFiles files={m.files ?? []} removedNote="removed (6 months after the ticket was resolved or last written on, or their account was deleted)" />
             {m.attachments > 0 && (
               <p className="text-xs text-muted">
                 📎 {m.attachments} {(m.files ?? []).length > 0 ? 'more ' : ''}{m.attachments === 1 ? 'file' : 'files'} only in the email: open it in the support Gmail inbox.
               </p>
+            )}
+            {/* Only their own messages (an account's, or proven), never the first; an older backend: theirs, not the first */}
+            {(m.movable ?? (m.direction === 'IN' && m.seq !== firstIn)) && (
+              <button
+                type="button"
+                className="min-h-11 self-start text-sm text-link underline"
+                onClick={() => {
+                  setError(null)
+                  setSplitting(m.seq)
+                }}
+              >
+                Move to a new ticket
+              </button>
             )}
             {(m.whatsappDeliveries ?? []).map((x) => (
               <Delivery
@@ -576,6 +602,26 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             took(next)
             setClosing(null)
             setNotice('Closed. Nobody was emailed.')
+          }}
+        />
+      )}
+      {splitting !== null && (
+        <SplitSheet
+          d={d}
+          seq={splitting}
+          onClose={() => setSplitting(null)}
+          onStale={(e) => {
+            setSplitting(null)
+            setNotice(null)
+            setError(e)
+            refetch()
+          }}
+          onDone={(made) => {
+            setSplitting(null)
+            void qc.invalidateQueries({ queryKey: keys.tickets })
+            navigate(`/tickets/${made.ticket.id}`, {
+              state: { back: backTo, added: `Moved to the new ticket ${made.ticket.number}. They are told its number.` },
+            })
           }}
         />
       )}
@@ -663,6 +709,93 @@ function ForgetSheet({ d, onClose, onDone }: { d: Detail; onClose: () => void; o
           </Button>
           <Button className="flex-1" busy={busy} onClick={() => void forget()}>
             Forget it
+          </Button>
+        </div>
+      </div>
+    </Sheet>
+  )
+}
+
+/** Where "We moved your message to CLZ-…" reaches them (the new ticket's channel, from the backend's moveVia). */
+const TOLD_VIA: Record<string, string> = {
+  WHATSAPP: 'on WhatsApp',
+  EMAIL: 'by email and in their app',
+  APP: 'in their app',
+  BY_HAND: 'by nobody from here: it goes to "Tell them yourself" (email or call them)',
+}
+
+/** "Move to a new ticket": what happens, then the new ticket opens. */
+/** A choice in the Move sheet, as the apps' Help cards: the whole card is the tap, a 24 px ring, 2 px edge when chosen. */
+function MoveChoice({ checked, onChange, children }: { checked: boolean; onChange: () => void; children: React.ReactNode }) {
+  return (
+    <label
+      className={`relative flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border-2 p-3 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand ${
+        checked ? 'border-brand bg-brand/10' : 'border-line bg-surface hover:bg-raised'
+      }`}
+    >
+      <input type="radio" name="move-which" checked={checked} onChange={onChange} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+      <span aria-hidden className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${checked ? 'border-brand' : 'border-muted'}`}>
+        {checked && <span className="h-3 w-3 rounded-full bg-brand" />}
+      </span>
+      <span className="min-w-0 flex-1">{children}</span>
+    </label>
+  )
+}
+
+function SplitSheet({ d, seq, onClose, onStale, onDone }: { d: Detail; seq: number; onClose: () => void; onStale: (e: unknown) => void; onDone: (made: Detail) => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const m = d.messages.find((x) => x.seq === seq)
+  // Their own later messages: "this and their later messages" takes them together to the one new ticket
+  const laterOnes = d.messages.filter((x) => x.seq > seq && (x.movable ?? x.direction === 'IN'))
+  const later = laterOnes.length
+  const [andLater, setAndLater] = useState(false)
+  /** "(and its files)" only when what moves has files: emailed ones (attachments) or ones sent from the app (files). */
+  const hasFiles = (x: Detail['messages'][number] | undefined) => (x?.files?.length ?? 0) > 0 || (x?.attachments ?? 0) > 0
+  const withFiles = hasFiles(m) || (andLater && laterOnes.some(hasFiles))
+  async function move() {
+    setBusy(true)
+    setError(null)
+    try {
+      onDone(await adminApi.moveMessage(d.ticket.id, seq, d.version, andLater))
+    } catch (e) {
+      setBusy(false)
+      if (e instanceof ApiError && STALE_CODES.includes(e.code)) onStale(e)
+      else setError(e)
+    }
+  }
+  return (
+    <Sheet open title="Move this message to a new ticket?" onClose={busy ? () => {} : onClose}>
+      <div className="flex flex-col gap-4">
+        {m && (
+          <blockquote className="line-clamp-4 whitespace-pre-wrap rounded-xl border border-line bg-raised p-3 text-sm [overflow-wrap:anywhere]">
+            {m.body || '(a file)'}
+          </blockquote>
+        )}
+        {later > 0 && (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="sr-only">Which messages</legend>
+            <MoveChoice checked={!andLater} onChange={() => setAndLater(false)}>
+              Only this message
+            </MoveChoice>
+            <MoveChoice checked={andLater} onChange={() => setAndLater(true)}>
+              This and their {later} later {later === 1 ? 'message' : 'messages'}
+            </MoveChoice>
+          </fieldset>
+        )}
+        <p className="text-muted">
+          A new ticket for {d.ticket.requester}, with {andLater ? 'these messages' : 'this message'}
+          {withFiles ? ` (and ${andLater ? 'their' : 'its'} files)` : ''}, dated when they sent{' '}
+          {andLater ? 'the first' : 'it'}. It stays with {d.ticket.assigneeName ?? 'nobody (Unassigned)'}, and {d.ticket.number} keeps the rest. We tell them the new number{' '}
+          {TOLD_VIA[m?.moveVia ?? d.replyVia ?? ''] ?? 'in their app, if they have one'}.
+        </p>
+        {error !== null && <Banner tone="bad">{explain(error)}</Banner>}
+        <div className="flex gap-2">
+          <Button variant="secondary" className="flex-1" onClick={onClose} disabled={busy}>
+            Keep it here
+          </Button>
+          <Button className="flex-1" busy={busy} onClick={() => void move()}>
+            Move it
           </Button>
         </div>
       </div>

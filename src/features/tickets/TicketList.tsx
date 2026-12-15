@@ -9,11 +9,11 @@ import { Banner, Button, Card, Chip, EmptyState, ErrorState, Field, Loading, Pag
 import { useDebounced } from '../../lib/useDebounced'
 import { isSuperAdmin, isSupport } from '../../lib/roles'
 import { MarkAway } from '../team/MarkAway'
-import { dateTimeIst, howLong } from '../../lib/time'
+import { dateIst, dateTimeIst, howLong, timeIst } from '../../lib/time'
 import { useNow } from '../../lib/useNow'
 import { isTicketView, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES, VIEW_LABELS } from './labels'
 
-const VIEWS: TicketView[] = ['OPEN', 'WAITING', 'RESOLVED', 'DUE_SOON', 'OVERDUE']
+const VIEWS: TicketView[] = ['OPEN', 'WAITING', 'RESOLVED', 'DUE_SOON', 'OVERDUE', 'TO_TELL']
 
 /**
  * /tickets: a support person's own tickets (waiting on us first, then waiting on them, then resolved). A super
@@ -195,6 +195,12 @@ export function TicketList() {
             {VIEW_LABELS[v]}
             {v === 'DUE_SOON' && (counts.data?.dueSoon ?? 0) > 0 && ` (${counts.data?.dueSoon})`}
             {v === 'OVERDUE' && (counts.data?.overdue ?? 0) > 0 && ` (${counts.data?.overdue})`}
+            {v === 'TO_TELL' && (counts.data?.toTell ?? 0) > 0 && (
+              // Past their 24 hours: red, with how many
+              <span className={(counts.data?.toTellLate ?? 0) > 0 ? 'font-semibold text-bad' : undefined}>
+                {` (${counts.data?.toTell}${(counts.data?.toTellLate ?? 0) > 0 ? ` · ${counts.data?.toTellLate} late` : ''})`}
+              </span>
+            )}
           </Chip>
         ))}
       </div>
@@ -220,8 +226,10 @@ export function TicketList() {
             view === 'OPEN'
               ? 'New questions from customers and salons show up here.'
               : view === 'DUE_SOON' || view === 'OVERDUE'
-                ? 'Every ticket is due 15 days after it came in (the promise on the Contact page). Due soon: 12 days or more.'
-                : undefined
+                ? 'Every ticket is due 15 days after it came in, or after they last wrote on it again (the promise on the Contact page). Due soon: 12 days or more.'
+                : view === 'TO_TELL'
+                  ? "Tickets whose acknowledgement, or a \"we moved your message\", couldn't reach them from here. Tell them by email or a call, then tap \"I've sent the acknowledgement\" on the ticket."
+                  : undefined
           }
         />
       ) : (
@@ -259,6 +267,7 @@ export function isFindable(text: string): boolean {
 
 function Row({ t, now, showAssignee }: { t: TicketSummary; now: number; showAssignee: boolean }) {
   const location = useLocation()
+  const me = useAdmin()
   return (
     <Link to={`/tickets/${t.id}`} state={{ back: location.pathname + location.search }} className="flex flex-col gap-1 rounded-2xl border border-line bg-surface p-4 hover:bg-raised">
       <span className="flex flex-wrap items-center gap-2 text-sm">
@@ -267,13 +276,32 @@ function Row({ t, now, showAssignee }: { t: TicketSummary; now: number; showAssi
         <span className="text-muted">{SOURCE_LABELS[t.source]}</span>
         {t.dueBy && <Due dueBy={t.dueBy} now={now} />}
         {t.notAcknowledged && <Pill tone="warn">Not acknowledged</Pill>}
+        {t.notAcknowledged && t.tellBy && <TellBy tellBy={t.tellBy} now={now} />}
+        {t.unread && (
+          <span className="inline-flex items-center gap-1 font-semibold text-accent">
+            <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-accent" />
+            New message
+          </span>
+        )}
       </span>
-      <span className="font-semibold [overflow-wrap:anywhere]">{t.subject}</span>
+      <span className={`[overflow-wrap:anywhere] ${t.unread ? 'font-bold' : 'font-semibold'}`}>{t.subject}</span>
+      {/* The newest message (theirs, or ours): a message added to an open ticket shows here, not only its old subject */}
+      {t.preview && (
+        <span className="line-clamp-2 text-sm [overflow-wrap:anywhere]">
+          <span className="text-muted">
+            {t.previewFrom === 'OUT'
+              ? t.previewById && t.previewById === me.userId ? 'You: ' : `${t.previewBy ?? 'Support'}: `
+              : t.previewFrom === 'NOTE' ? 'Note: ' : 'They wrote: '}
+          </span>
+          {t.preview}
+        </span>
+      )}
       <span className="text-sm text-muted [overflow-wrap:anywhere]">
         {t.requester}
         {t.requesterPhone && t.requesterPhone !== t.requester && ` · ${t.requesterPhone}`} · {howLong(t.lastMessageAt, now) === 'just now' ? 'just now' : `${howLong(t.lastMessageAt, now)} ago`}
         {showAssignee && ` · ${t.assigneeName ?? 'Unassigned'}`}
       </span>
+      {t.reopenedAt && <ReopenedLine reopenedAt={t.reopenedAt} createdAt={t.createdAt} />}
     </Link>
   )
 }
@@ -335,6 +363,26 @@ function SelfAway() {
       )}
     </>
   )
+}
+
+/** "Opened again 3 Dec · first came in 20 Nov": a reopened ticket's Due by counts from the reopen (theirs, not ours). */
+export function ReopenedLine({ reopenedAt, createdAt }: { reopenedAt: string; createdAt: string }) {
+  // Both on the same day: the times say which came first
+  const sameDay = dateIst(reopenedAt) === dateIst(createdAt)
+  const when = (at: string) => (sameDay ? `${dateIst(at)}, ${timeIst(at)}` : dateIst(at))
+  return (
+    <span className="text-sm text-muted">
+      Opened again {when(reopenedAt)} · first came in {when(createdAt)}
+    </span>
+  )
+}
+
+/** "Tell them yourself": by when the acknowledgement must go (24 hours); red once that has passed. */
+export function TellBy({ tellBy, now }: { tellBy: string; now: number }) {
+  const late = new Date(tellBy).getTime() < now
+  const today = dateIst(tellBy) === dateIst(new Date(now).toISOString())
+  const when = today ? timeIst(tellBy) : dateTimeIst(tellBy)
+  return <Pill tone={late ? 'bad' : 'warn'}>{late ? `Should have been told by ${when}` : `Tell them by ${when}`}</Pill>
 }
 
 /** Due by (the grievance promise: 15 days after it came in): overdue in red, due soon (3 days or less left) in amber. */
