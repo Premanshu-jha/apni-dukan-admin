@@ -30,8 +30,10 @@
   --color-action-deep: #e36a00;
   /* Links, the active tab and its underline */
   --color-link: #6fb2ff;
-  /* The logo's orange made light enough to read as text, for small highlights */
-  --color-accent: #ff9a1a;
+  /* The light orange, the logo's top orange (#ff9a1a) made lighter, so it reads as a second shade next to the main
+     button, as brand and brand-deep do: small highlights only. No orange alpha fills on navy (they mix to a muddy grey):
+     a ring or border in accent, or a solid accent strip, on the card's own background. Never a button, a big fill or behind white or light text (navy text on the badge). */
+  --color-accent: #ffbe7b;
   --color-good: #3ddc97;
   --color-warn: #fbbf24;
   --color-bad: #ff8a8a;
