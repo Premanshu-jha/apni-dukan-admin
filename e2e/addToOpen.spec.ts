@@ -26,12 +26,12 @@ test('a message added to an open ticket: the list shows it with "New message" un
   await expect(row).not.toContainText('New message')
   await expect(row).toContainText('They wrote: The salon says it is fine')
 
-  addFromApp(t, 'Also my payout for last week has not arrived', 'subscription')
+  addFromApp(t, 'Also my payout for last week has not arrived', 'bookings')
   await page.reload()
   await expect(row).toContainText('New message')
   await expect(row).toContainText('They wrote: Also my payout for last week has not arrived')
   await row.click()
-  await expect(page.getByText('Opened from: Customer app → Subscription')).toBeVisible()
+  await expect(page.getByText('Opened from: Customer app → My bookings')).toBeVisible()
   await page.getByRole('button', { name: 'Back' }).click()
   await expect(page.getByRole('link', { name: /CLZ-1001/ })).not.toContainText('New message')
 })
@@ -39,7 +39,7 @@ test('a message added to an open ticket: the list shows it with "New message" un
 test('"Move to a new ticket": asks first, then opens the new ticket; the first message has no such button', async ({ page, context, api }) => {
   await asSupport(context, api)
   const t = api.addTicket({ subject: 'My booking shows cancelled' })
-  addFromApp(t, 'Different problem: my payout did not come', 'subscription')
+  addFromApp(t, 'Different problem: my payout did not come', 'bookings')
   await page.goto(`/tickets/${t.id}`)
   const conversation = page.getByRole('region', { name: 'Conversation' })
   await expect(conversation.getByRole('button', { name: 'Move to a new ticket' })).toHaveCount(1)   // not on the first
@@ -55,7 +55,7 @@ test('"Move to a new ticket": asks first, then opens the new ticket; the first m
   await page.getByRole('dialog', { name: 'Move this message to a new ticket?' }).getByRole('button', { name: 'Move it' }).click()
   await expect(page.getByRole('heading', { name: 'CLZ-1002' })).toBeVisible()
   await expect(page.getByText('Moved to the new ticket CLZ-1002. They are told its number.')).toBeVisible()
-  await expect(page.getByText('Opened from: Customer app → Subscription')).toBeVisible()
+  await expect(page.getByText('Opened from: Customer app → My bookings')).toBeVisible()
   expect(api.movedMessages).toEqual([{ from: 'CLZ-1001', to: 'CLZ-1002' }])
   expect(t.messages).toHaveLength(1)
 })
@@ -77,7 +77,7 @@ test('an older backend (no previews, no unread, no screen): the list and the tic
   await asSupport(context, api)
   api.olderBackend = true
   const t = api.addTicket({ subject: 'My booking shows cancelled' })
-  addFromApp(t, 'Also my payout', 'subscription')
+  addFromApp(t, 'Also my payout', 'bookings')
   await page.goto('/tickets')
   await expect(page.getByText('My booking shows cancelled')).toBeVisible()
   await expect(page.getByText('New message')).toBeHidden()
