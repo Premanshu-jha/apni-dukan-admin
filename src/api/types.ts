@@ -715,6 +715,8 @@ export interface TicketCounts {
   overdue?: number
   /** "Tell them yourself": not resolved, with an acknowledgement or "we moved your message" to send by hand. Missing before V115. */
   toTell?: number
+  /** Of those, past their 24 hours: the count turns red ("3 late"). Missing before this round. */
+  toTellLate?: number
 }
 
 /** GET /admin/tickets/stats (super admins) */

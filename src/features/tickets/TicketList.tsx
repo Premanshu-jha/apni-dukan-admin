@@ -195,7 +195,12 @@ export function TicketList() {
             {VIEW_LABELS[v]}
             {v === 'DUE_SOON' && (counts.data?.dueSoon ?? 0) > 0 && ` (${counts.data?.dueSoon})`}
             {v === 'OVERDUE' && (counts.data?.overdue ?? 0) > 0 && ` (${counts.data?.overdue})`}
-            {v === 'TO_TELL' && (counts.data?.toTell ?? 0) > 0 && ` (${counts.data?.toTell})`}
+            {v === 'TO_TELL' && (counts.data?.toTell ?? 0) > 0 && (
+              // Past their 24 hours: red, with how many
+              <span className={(counts.data?.toTellLate ?? 0) > 0 ? 'font-semibold text-bad' : undefined}>
+                {` (${counts.data?.toTell}${(counts.data?.toTellLate ?? 0) > 0 ? ` · ${counts.data?.toTellLate} late` : ''})`}
+              </span>
+            )}
           </Chip>
         ))}
       </div>

@@ -154,6 +154,9 @@ test('Tell them yourself: resolved ones stay, the most urgent first, each with b
   soon.createdAt = new Date(Date.now() - 3_600_000).toISOString()
   soon.notAcknowledged = true
   await page.goto('/tickets?view=TO_TELL')
+  // The count says how many are late, in red
+  await expect(page.getByRole('button', { name: /Tell them yourself \(2 · 1 late\)/ })).toBeVisible()
+  await expect(page.getByText('(2 · 1 late)')).toHaveClass(/text-bad/)
   const rows = page.getByRole('link', { name: /Came in/ })
   await expect(rows).toHaveCount(2)
   // The one already past its 24 hours first, though resolved

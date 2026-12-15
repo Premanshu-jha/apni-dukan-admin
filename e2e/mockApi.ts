@@ -1136,6 +1136,8 @@ export class MockApi {
           mineOpen, unassigned, dueSoon: theirs.filter((t) => age(t) > 12 && age(t) <= 15).length, overdue: theirs.filter((t) => age(t) > 15).length,
           // Resolved ones too, until "I've sent the acknowledgement" (V117)
           toTell: this.tickets.filter((t) => t.notAcknowledged === true && (isSuper || t.assigneeId === this.user.id)).length,
+          toTellLate: this.tickets.filter((t) => t.notAcknowledged === true && (isSuper || t.assigneeId === this.user.id)
+            && Date.now() - new Date(t.reopenedAt ?? t.createdAt).getTime() > 86_400_000).length,
         })
       }
       if (p === '/admin/tickets/stats') {
