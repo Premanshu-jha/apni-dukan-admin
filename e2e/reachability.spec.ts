@@ -17,7 +17,8 @@ test("a super admin opens one field agent's businesses from the Team page, and b
   await ravi.getByRole('link', { name: salons }).click()
   await expect(page).toHaveURL(/who=u5/)
   await expect(page.getByText("Showing Ravi Field's businesses.")).toBeVisible()
-  expect(api.calls.some((c) => c.path.includes('assignedTo=u5'))).toBe(true)
+  // The banner comes from the address, so it can show before the list's request goes: wait for the request
+  await expect.poll(() => api.calls.some((c) => c.path.includes('assignedTo=u5'))).toBe(true)
   await page.getByRole('button', { name: "Show everyone's" }).click()
   await expect(page).not.toHaveURL(/who=/)
 })
