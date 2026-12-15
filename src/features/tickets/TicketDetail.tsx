@@ -538,7 +538,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
               {m.direction === 'IN' && m.senderVerified === false && ' · sender not proven'}
               {m.whatsapp && m.direction === 'IN' && ' · on WhatsApp'}
             </p>
-            {m.about && <p className="text-sm text-muted [overflow-wrap:anywhere]">Opened from: {screenName(t.source, m.about)}</p>}
+            {m.about && <p className="text-sm text-muted [overflow-wrap:anywhere]">Opened from: {screenName(m.aboutApp ?? t.source, m.about)}</p>}
             {m.body && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</p>}
             <MessageFiles files={m.files ?? []} removedNote="removed (6 months after the ticket was resolved or last written on, or their account was deleted)" />
             {m.attachments > 0 && (

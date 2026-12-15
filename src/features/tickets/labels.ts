@@ -66,6 +66,7 @@ export const EVENT_LABELS: Record<string, string> = {
   TELL_BY_HAND: 'Tell them yourself',
   COPY_SENT: 'Copy sent to them',
   LATE_RETURN: 'Came back late',
+  ACK_COVERED: 'Covered by the earlier acknowledgement',
 }
 
 /**

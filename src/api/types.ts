@@ -512,6 +512,8 @@ export interface TicketSummary {
   previewBy?: string | null
   /** That support person's id: "You:" for one's own. */
   previewById?: string | null
+  /** While not acknowledged: by when to tell them (24 hours from when it came in, or was opened again by them). Since V117. */
+  tellBy?: string | null
 }
 
 /** One WhatsApp message we sent or will send (TicketService.Delivery). */
@@ -562,6 +564,8 @@ export interface TicketMessage {
   whatsappDeliveries?: WhatsAppDelivery[]
   /** The app screen it was written from (a key such as "bookings/sb12"): shown as "Opened from: Customer app → Booking SB12". Missing before V114. */
   about?: string | null
+  /** The app that screen is in (CUSTOMER or PARTNER); null or missing for older messages (named from the ticket's source). Since V116. */
+  aboutApp?: 'CUSTOMER' | 'PARTNER' | null
   /** "Move to a new ticket" may be offered: their own message (an account's, or proven), not the first. Missing before V115 (then: theirs and not the first). */
   movable?: boolean
   /** How they'd be told it moved: WHATSAPP, EMAIL (and their app), APP or BY_HAND. */

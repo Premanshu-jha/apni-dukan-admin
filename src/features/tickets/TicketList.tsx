@@ -271,6 +271,7 @@ function Row({ t, now, showAssignee }: { t: TicketSummary; now: number; showAssi
         <span className="text-muted">{SOURCE_LABELS[t.source]}</span>
         {t.dueBy && <Due dueBy={t.dueBy} now={now} />}
         {t.notAcknowledged && <Pill tone="warn">Not acknowledged</Pill>}
+        {t.notAcknowledged && t.tellBy && <TellBy tellBy={t.tellBy} now={now} />}
         {t.unread && (
           <span className="inline-flex items-center gap-1 font-semibold text-accent">
             <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-accent" />
@@ -369,6 +370,14 @@ export function ReopenedLine({ reopenedAt, createdAt }: { reopenedAt: string; cr
       Opened again {when(reopenedAt)} · first came in {when(createdAt)}
     </span>
   )
+}
+
+/** "Tell them yourself": by when the acknowledgement must go (24 hours); red once that has passed. */
+export function TellBy({ tellBy, now }: { tellBy: string; now: number }) {
+  const late = new Date(tellBy).getTime() < now
+  const today = dateIst(tellBy) === dateIst(new Date(now).toISOString())
+  const when = today ? timeIst(tellBy) : dateTimeIst(tellBy)
+  return <Pill tone={late ? 'bad' : 'warn'}>{late ? `Should have been told by ${when}` : `Tell them by ${when}`}</Pill>
 }
 
 /** Due by (the grievance promise: 15 days after it came in): overdue in red, due soon (3 days or less left) in amber. */
