@@ -477,7 +477,7 @@ export type TicketSource = 'EMAIL' | 'CUSTOMER' | 'PARTNER' | 'WHATSAPP' | 'EMAI
  * The lists: ACTIVE = open or waiting; UNASSIGNED is for super admins; DUE_SOON and OVERDUE: not resolved 12 to 15 days,
  * and over 15 days, after they came in (the grievance promise).
  */
-export type TicketView = 'ACTIVE' | 'OPEN' | 'WAITING' | 'RESOLVED' | 'UNASSIGNED' | 'DUE_SOON' | 'OVERDUE'
+export type TicketView = 'ACTIVE' | 'OPEN' | 'WAITING' | 'RESOLVED' | 'UNASSIGNED' | 'DUE_SOON' | 'OVERDUE' | 'TO_TELL'
 
 /** GET /admin/tickets: one row. */
 export interface TicketSummary {
@@ -500,6 +500,20 @@ export interface TicketSummary {
   dueBy?: string | null
   /** The "we've got it" (email or WhatsApp) was skipped, cancelled or not delivered. */
   notAcknowledged?: boolean
+  /** When it was last opened again after a resolve (dueBy counts from here); null: never. Missing before backend V114. */
+  reopenedAt?: string | null
+  /** Lists and search: the newest message's first 140 characters; null on a ticket's own page. Missing before V114. */
+  preview?: string | null
+  /** Who wrote that message: IN (them), OUT (support) or NOTE. */
+  previewFrom?: 'IN' | 'OUT' | 'NOTE' | null
+  /** They wrote after the person holding it last opened it (or nobody has yet). Missing before V114. */
+  unread?: boolean
+  /** Who wrote support's newest message (their name); null when the newest is theirs. Missing before V115. */
+  previewBy?: string | null
+  /** That support person's id: "You:" for one's own. */
+  previewById?: string | null
+  /** While not acknowledged: by when to tell them (24 hours from when it came in, or was opened again by them). Since V117. */
+  tellBy?: string | null
 }
 
 /** One WhatsApp message we sent or will send (TicketService.Delivery). */
@@ -548,6 +562,14 @@ export interface TicketMessage {
   whatsapp?: boolean
   /** Our reply's WhatsApp messages (its words and files), with how far each got. */
   whatsappDeliveries?: WhatsAppDelivery[]
+  /** The app screen it was written from (a key such as "bookings/sb12"): shown as "Opened from: Customer app → Booking SB12". Missing before V114. */
+  about?: string | null
+  /** The app that screen is in (CUSTOMER or PARTNER); null or missing for older messages (named from the ticket's source). Since V116. */
+  aboutApp?: 'CUSTOMER' | 'PARTNER' | null
+  /** "Move to a new ticket" may be offered: their own message (an account's, or proven), not the first. Missing before V115 (then: theirs and not the first). */
+  movable?: boolean
+  /** How they'd be told it moved: WHATSAPP, EMAIL (and their app), APP or BY_HAND. */
+  moveVia?: 'WHATSAPP' | 'EMAIL' | 'APP' | 'BY_HAND' | null
 }
 
 /** A file on a ticket message (a photo, video or PDF shown; any other kind only downloaded). */
@@ -691,6 +713,10 @@ export interface TicketCounts {
   dueSoon?: number
   /** Not resolved, over 15 days after they came in. */
   overdue?: number
+  /** "Tell them yourself": not resolved, with an acknowledgement or "we moved your message" to send by hand. Missing before V115. */
+  toTell?: number
+  /** Of those, past their 24 hours: the count turns red ("3 late"). Missing before this round. */
+  toTellLate?: number
 }
 
 /** GET /admin/tickets/stats (super admins) */

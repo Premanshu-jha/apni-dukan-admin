@@ -289,6 +289,37 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 
 ## Changelog
 
+### Unreleased — round 3 of adding to open requests (backend V115, #103)
+
+- **Move** only shows on messages the person is proven to have written (`movable`), with "Only this message" or "This and their N later messages", and names where the new ticket's replies go. The button is 44 px.
+- **"Opened from"** reads "Customer app → Booking SB12" (the raw key if unknown), at text-sm.
+- **List previews** say "You:" only for your own replies, otherwise the colleague's name or "Support:".
+- **"Opened again {date} · first came in {date}"** on the row and the ticket; support's own Reopen no longer restarts Due by.
+- **"Tell them yourself"** view (with count) lists tickets where the person still has to be told by hand.
+- **"New message"** clears only when the holder opens the ticket (or a super admin opens an unassigned one).
+- History labels: "Copy sent to them", "Came back late".
+- `admin.ts` doc comments fixed (move: 404 not yours vs 409 changed).
+- Support ops and compliance recheck (backend V116, V117): "Tell them yourself" keeps resolved tickets until "I've sent the acknowledgement", most urgent first, each row with "Tell them by …" (red once late); its count turns red with how many are late ("· 3 late"); "Opened from" names the message's own app (`aboutApp`); History labels "Covered by the earlier acknowledgement". The Move sheet counts photos sent from the app for "(and its files)".
+- UX re-check: "Opened from" names now come from both apps' real routes (unit test fails when a route has no name, or a name no route), with an item's code shown ("Kirana: a bill (B12X)"); the Move sheet's choice uses the apps' Help card radios; "(and its files)" only when there are files; "Opened again … · first came in …" adds times when both are on one day.
+
+### Unreleased — adding to open requests, and moving a message (backend V114, #103)
+
+- **The list shows what is new on a ticket:** each row has the newest message under the subject ("They wrote: …",
+  "You: …", "Note: …", two lines at most) and a **New message** dot while the person wrote after support last opened it
+  (`preview`, `previewFrom`, `unread` on the backend's summaries; `src/features/tickets/TicketList.tsx`). A message added
+  to an open ticket from the apps now stands out instead of hiding under the old subject. Opening a ticket marks the
+  lists to be read again, so the dot goes when you come back.
+- **"Opened from: bookings":** a small grey line on a message written from an app screen (`about`, a screen key, in
+  English) (`TicketDetail.tsx`).
+- **Move to a new ticket:** on each of their messages but the first, "Move to a new ticket" asks first (the message, who
+  keeps it, how they are told) and then opens the new ticket, dated when they sent it; both tickets' History says so
+  (`MOVED_OUT`, "Moved from CLZ-…"). A ticket that changed meanwhile says so and is read again
+  (`adminApi.moveMessage`, `SplitSheet`).
+- An older backend without these fields still works (no preview, no dot, no line). `e2e/mockApi.ts` follows the
+  backend (previews, unread until opened, due from the last reopen, the move's answers and order); tests
+  `e2e/addToOpen.spec.ts`. `playwright.config.ts`: another port with `E2E_PORT`, a running server reused only with
+  `E2E_REUSE=1`.
+
 ### Unreleased — WhatsApp "kept stopping" in words
 
 - A WhatsApp message the backend marks FAILED with `NO_OUTCOME` (backend #97: every try was cut off before WhatsApp
