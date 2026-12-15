@@ -143,3 +143,25 @@ test('round 3: a super admin looking at a support person\'s ticket leaves "New m
   await expect(page.getByRole('heading', { name: 'CLZ-1001' })).toBeVisible()
   expect(t.supportSeenSeq).toBeUndefined()
 })
+
+test('Tell them yourself: resolved ones stay, the most urgent first, each with by when (red once late); Opened from names the sending app', async ({ page, context, api }) => {
+  await asSupport(context, api)
+  const late = api.addTicket({ subject: 'Came in two days ago' })
+  late.createdAt = new Date(Date.now() - 2 * 86_400_000).toISOString()
+  late.notAcknowledged = true
+  late.status = 'RESOLVED'
+  const soon = api.addTicket({ subject: 'Came in an hour ago' })
+  soon.createdAt = new Date(Date.now() - 3_600_000).toISOString()
+  soon.notAcknowledged = true
+  await page.goto('/tickets?view=TO_TELL')
+  const rows = page.getByRole('link', { name: /Came in/ })
+  await expect(rows).toHaveCount(2)
+  // The one already past its 24 hours first, though resolved
+  await expect(rows.first()).toContainText('Came in two days ago')
+  await expect(rows.first()).toContainText('Should have been told by')
+  await expect(rows.nth(1)).toContainText(/Tell them by \w{3} \d{1,2} \w{3}, \d{1,2}:\d{2} [AP]M/)   // tomorrow: with the day
+  // A partner-app screen on a customer ticket: named from the message's own app
+  addFromApp(soon, 'Also on my salon day', 'salon/time-off', { aboutApp: 'PARTNER' })
+  await page.goto(`/tickets/${soon.id}`)
+  await expect(page.getByText('Opened from: Partner app → Time off')).toBeVisible()
+})

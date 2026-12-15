@@ -919,6 +919,7 @@ export class MockApi {
         dueBy: t.status === 'RESOLVED' ? null : new Date(new Date(t.reopenedAt ?? t.createdAt).getTime() + 15 * 86_400_000).toISOString(),
         notAcknowledged: t.notAcknowledged ?? false,
         reopenedAt: t.reopenedAt ?? null,
+        tellBy: t.notAcknowledged ? new Date(new Date(t.reopenedAt ?? t.createdAt).getTime() + 86_400_000).toISOString() : null,
         preview: null as string | null, previewFrom: null as string | null, unread: false,
       })
       // Lists and search (TicketStore.previews): the newest message's first 140 characters, and whether they wrote after
@@ -940,13 +941,14 @@ export class MockApi {
       const older = (x: Json): Json => {
         if (!this.olderBackend) return x
         const out = { ...x }
-        for (const k of ['requesterPhone', 'dueBy', 'notAcknowledged', 'replyVia', 'whatsapp', 'matchedByWhatsApp', 'reopenedAt', 'preview', 'previewFrom', 'unread', 'previewBy', 'previewById', 'toTell']) delete out[k]
+        for (const k of ['requesterPhone', 'dueBy', 'notAcknowledged', 'replyVia', 'whatsapp', 'matchedByWhatsApp', 'reopenedAt', 'preview', 'previewFrom', 'unread', 'previewBy', 'previewById', 'toTell', 'tellBy']) delete out[k]
         if (out.ticket) out.ticket = older(out.ticket as Json)
         if (Array.isArray(out.messages)) out.messages = (out.messages as Json[]).map((m) => {
           const n = { ...m }
           delete n.whatsapp
           delete n.whatsappDeliveries
           delete n.about
+          delete n.aboutApp
           delete n.movable
           delete n.moveVia
           return n
@@ -1014,19 +1016,26 @@ export class MockApi {
       if (p === '/admin/tickets' && method === 'GET') {
         const view = url.searchParams.get('view') ?? 'ACTIVE'
         if (view === 'UNASSIGNED' && !isSuper) return superOnly()
-        const statuses = view === 'OPEN' ? ['OPEN'] : view === 'WAITING' ? ['WAITING'] : view === 'RESOLVED' ? ['RESOLVED'] : ['OPEN', 'WAITING']
+        // TO_TELL keeps resolved ones too (until "I've sent the acknowledgement"), as V117
+        const statuses = view === 'OPEN' ? ['OPEN'] : view === 'WAITING' ? ['WAITING'] : view === 'RESOLVED' ? ['RESOLVED'] : view === 'TO_TELL' ? ['OPEN', 'WAITING', 'RESOLVED'] : ['OPEN', 'WAITING']
         const assignee = support ? this.user.id : url.searchParams.get('assignee')
         // DUE_SOON: 12 to 15 days since it came in; OVERDUE: over 15 (TicketService.list)
         const age = (t: MockTicket) => (Date.now() - new Date(t.reopenedAt ?? t.createdAt).getTime()) / 86_400_000
         const rows = this.tickets
           .filter((t) => statuses.includes(t.status))
           .filter((t) => (view === 'OVERDUE' ? age(t) > 15 : view === 'DUE_SOON' ? age(t) > 12 && age(t) <= 15 : true))
-          // TO_TELL ("Tell them yourself"): not acknowledged, not resolved
+          // TO_TELL ("Tell them yourself"): not acknowledged (resolved ones too)
           .filter((t) => view !== 'TO_TELL' || t.notAcknowledged === true)
           .filter((t) => (view === 'UNASSIGNED' ? t.assigneeId === null : assignee ? t.assigneeId === assignee : true))
           .sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt) || a.id.localeCompare(b.id))
         const before = url.searchParams.get('before')
         const beforeId = url.searchParams.get('beforeId')
+        if (view === 'TO_TELL') {
+          // One page, the most urgent first (TicketStore.list: by when the 24 hours run out)
+          if (before) return ok(200, [])
+          const from = (t: MockTicket) => t.reopenedAt ?? t.createdAt
+          return ok(200, [...rows].sort((a, b) => from(a).localeCompare(from(b)) || a.id.localeCompare(b.id)).slice(0, 50).map(listed).map(older))
+        }
         // As TicketStore.list: after the cursor by time, then by id among equal times (a row that moved doesn't matter)
         const after = before ? rows.filter((t) => t.lastMessageAt < before || (t.lastMessageAt === before && t.id > String(beforeId))) : rows
         return ok(200, after.slice(0, 50).map(listed).map(older))
@@ -1125,7 +1134,8 @@ export class MockApi {
         const age = (t: MockTicket) => (Date.now() - new Date(t.reopenedAt ?? t.createdAt).getTime()) / 86_400_000
         return ok(200, this.olderBackend ? { mineOpen, unassigned } : {
           mineOpen, unassigned, dueSoon: theirs.filter((t) => age(t) > 12 && age(t) <= 15).length, overdue: theirs.filter((t) => age(t) > 15).length,
-          toTell: theirs.filter((t) => t.notAcknowledged === true).length,
+          // Resolved ones too, until "I've sent the acknowledgement" (V117)
+          toTell: this.tickets.filter((t) => t.notAcknowledged === true && (isSuper || t.assigneeId === this.user.id)).length,
         })
       }
       if (p === '/admin/tickets/stats') {

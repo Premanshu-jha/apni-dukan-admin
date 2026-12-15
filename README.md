@@ -299,6 +299,7 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 - **"New message"** clears only when the holder opens the ticket (or a super admin opens an unassigned one).
 - History labels: "Copy sent to them", "Came back late".
 - `admin.ts` doc comments fixed (move: 404 not yours vs 409 changed).
+- Support ops and compliance recheck (backend V116, V117): "Tell them yourself" keeps resolved tickets until "I've sent the acknowledgement", most urgent first, each row with "Tell them by …" (red once late); "Opened from" names the message's own app (`aboutApp`); History labels "Covered by the earlier acknowledgement". The Move sheet counts photos sent from the app for "(and its files)".
 - UX re-check: "Opened from" names now come from both apps' real routes (unit test fails when a route has no name, or a name no route), with an item's code shown ("Kirana: a bill (B12X)"); the Move sheet's choice uses the apps' Help card radios; "(and its files)" only when there are files; "Opened again … · first came in …" adds times when both are on one day.
 
 ### Unreleased — adding to open requests, and moving a message (backend V114, #103)
