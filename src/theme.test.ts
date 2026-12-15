@@ -61,13 +61,24 @@ function classStrings() {
 /** The orange token in any Tailwind form: bg-accent, bg-(--color-accent), bg-[var(--color-accent)], and action/action-deep. */
 const ORANGE = String.raw`(?:accent|action(?:-deep)?|\(--color-(?:accent|action)[\w-]*\)|\[var\(--color-(?:accent|action)[\w-]*\)\])`
 
-test('no raw orange hex in a utility (bg-[#ffbe7b], text-[#f58a07], border-[#e36a00]…): the tokens only, so the rules here cannot be bypassed', () => {
+test('no raw orange hex in a utility (bg-[#ffbe7b], bg-[#ffbe7b80], text-[#f58a07], border-[#e36a00]…): the tokens only, so the rules here cannot be bypassed', () => {
   const offenders: string[] = []
-  const raw = /\b[a-z][\w-]*-\[(?:[^\]]*?)#(ffbe7b|f58a07|e36a00|ff9a1a)\b[^\]]*\]/i
+  const raw = /\b[a-z][\w-]*-\[(?:[^\]]*?)#(ffbe7b|f58a07|e36a00|ff9a1a)(?:[0-9a-f]{2})?\b[^\]]*\]/i
   for (const file of readdirSync(`${process.cwd()}/src`, { recursive: true, encoding: 'utf8' }))
     if (/\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file)) {
       const source = readFileSync(`${process.cwd()}/src/${file}`, 'utf8')
       for (const m of source.matchAll(new RegExp(raw.source, 'gi'))) offenders.push(`${file}: ${m[0]}`)
+    }
+  expect(offenders).toEqual([])
+})
+
+test('no orange in an inline style={{…}} (a hex, with or without alpha, or its rgb()/rgba()): the tokens only, so the rules here cannot be bypassed', () => {
+  const offenders: string[] = []
+  const orange = /#(ffbe7b|f58a07|e36a00|ff9a1a)(?:[0-9a-f]{2})?\b|rgba?\(\s*(255[\s,]+190[\s,]+123|245[\s,]+138[\s,]+7|227[\s,]+106[\s,]+0|255[\s,]+154[\s,]+26)\b/i
+  for (const file of readdirSync(`${process.cwd()}/src`, { recursive: true, encoding: 'utf8' }))
+    if (/\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file)) {
+      const source = readFileSync(`${process.cwd()}/src/${file}`, 'utf8')
+      for (const m of source.matchAll(/style=\{\{[\s\S]*?\}\}/g)) if (orange.test(m[0])) offenders.push(`${file}: ${m[0].replace(/\s+/g, ' ').slice(0, 80)}`)
     }
   expect(offenders).toEqual([])
 })
