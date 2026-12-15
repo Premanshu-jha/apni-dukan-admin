@@ -750,8 +750,9 @@ function SplitSheet({ d, seq, onClose, onStale, onDone }: { d: Detail; seq: numb
   const laterOnes = d.messages.filter((x) => x.seq > seq && (x.movable ?? x.direction === 'IN'))
   const later = laterOnes.length
   const [andLater, setAndLater] = useState(false)
-  /** "(and its files)" only when what moves has files. */
-  const withFiles = (m?.attachments ?? 0) > 0 || (andLater && laterOnes.some((x) => x.attachments > 0))
+  /** "(and its files)" only when what moves has files: emailed ones (attachments) or ones sent from the app (files). */
+  const hasFiles = (x: Detail['messages'][number] | undefined) => (x?.files?.length ?? 0) > 0 || (x?.attachments ?? 0) > 0
+  const withFiles = hasFiles(m) || (andLater && laterOnes.some(hasFiles))
   async function move() {
     setBusy(true)
     setError(null)

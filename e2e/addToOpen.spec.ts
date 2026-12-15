@@ -91,7 +91,10 @@ test('round 3: only their own messages can move; "this and their later messages"
   const t = api.addTicket({ subject: 'My booking shows cancelled' })
   addFromApp(t, 'Someone pretending to be them', null, { unproven: true, senderVerified: false })
   addFromApp(t, 'Different problem: my payout did not come', 'bookings/sb12')
-  addFromApp(t, 'It was due on Monday', null)
+  // A photo sent from the app (files, no emailed attachments)
+  addFromApp(t, 'It was due on Monday', null, {
+    files: [{ id: 'f-app', contentType: 'image/jpeg', sizeBytes: 1200, name: 'payout.jpg', url: null, removed: false }],
+  })
   await page.goto(`/tickets/${t.id}`)
   const conversation = page.getByRole('region', { name: 'Conversation' })
   await expect(conversation.getByRole('button', { name: 'Move to a new ticket' })).toHaveCount(2)   // not the first, not the unproven
@@ -100,7 +103,9 @@ test('round 3: only their own messages can move; "this and their later messages"
   expect((await move.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await move.click()
   const sheet = page.getByRole('dialog', { name: 'Move this message to a new ticket?' })
+  await expect(sheet).not.toContainText('files')   // this one has none
   await sheet.getByLabel('This and their 1 later message').check()
+  await expect(sheet).toContainText('with these messages (and their files)')   // the later one's photo from the app
   await expect(sheet).toContainText('We tell them the new number by email and in their app')
   await sheet.getByRole('button', { name: 'Move it' }).click()
   await expect(page.getByRole('heading', { name: 'CLZ-1002' })).toBeVisible()
