@@ -28,10 +28,11 @@ export const VIEW_LABELS: Record<TicketView, string> = {
   UNASSIGNED: 'Unassigned',
   DUE_SOON: 'Due soon',
   OVERDUE: 'Overdue',
+  TO_TELL: 'Tell them yourself',
 }
 
 export function isTicketView(v: string | null): v is TicketView {
-  return v === 'OPEN' || v === 'WAITING' || v === 'RESOLVED' || v === 'ACTIVE' || v === 'UNASSIGNED' || v === 'DUE_SOON' || v === 'OVERDUE'
+  return v === 'OPEN' || v === 'WAITING' || v === 'RESOLVED' || v === 'ACTIVE' || v === 'UNASSIGNED' || v === 'DUE_SOON' || v === 'OVERDUE' || v === 'TO_TELL'
 }
 
 /** What a history entry says, in words. */
@@ -61,6 +62,11 @@ export const EVENT_LABELS: Record<string, string> = {
   ACK_SENT_BY_HAND: 'Acknowledgement sent',
   EMAIL_ADDED: 'Their email added',
   NOTE_ADDED: 'Internal note',
+  MOVED_OUT: 'Message moved to a new ticket',
+  TELL_BY_HAND: 'Tell them yourself',
+  COPY_SENT: 'Copy sent to them',
+  LATE_RETURN: 'Came back late',
+  ACK_COVERED: 'Covered by the earlier acknowledgement',
 }
 
 /**
