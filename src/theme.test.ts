@@ -35,9 +35,91 @@ test('the theme defines every role colour', () => {
 test.each(['ink', 'muted', 'link', 'accent', 'good', 'warn', 'bad'])('%s text is AA (4.5:1) on every surface and on its own 15% pill', (text) => {
   for (const s of SURFACES) {
     expect(contrast(vars[text], vars[s]), `${text} on ${s}`).toBeGreaterThanOrEqual(4.5)
-    const pill = tint(text === 'link' ? vars.brand : vars[text], vars[s], 0.15)
+    // The link's pill is tinted from brand; the light orange's (offers) is no tint at all, the card with a ring
+    const pill = text === 'accent' ? vars[s] : tint(text === 'link' ? vars.brand : vars[text], vars[s], 0.15)
     expect(contrast(vars[text], pill), `${text} on its pill over ${s}`).toBeGreaterThanOrEqual(4.5)
   }
+})
+
+test('two oranges that look different, as the two blues do: the light orange (accent) is clearly lighter than the main button (action), and pressed (action-deep) darker', () => {
+  // accent #ffbe7b vs action #f58a07 is 1.51:1; the old #ff9a1a was 1.16:1 and looked the same
+  expect(contrast(vars.accent, vars.action)).toBeGreaterThanOrEqual(1.4)
+  expect(luminance(vars['action-deep'])).toBeLessThan(luminance(vars.action))
+})
+
+/** Every class string in the app's own source (tests left out), with the file it is in. */
+function classStrings() {
+  const out: { file: string; cls: string }[] = []
+  for (const file of readdirSync(`${process.cwd()}/src`, { recursive: true, encoding: 'utf8' }))
+    if (/\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file)) {
+      const source = readFileSync(`${process.cwd()}/src/${file}`, 'utf8')
+      for (const m of source.matchAll(/(['"`])((?:(?!\1)[^\n])*(?:\b(?:accent|action)\b|--color-(?:accent|action))(?:(?!\1)[^\n])*)\1/g)) out.push({ file, cls: m[2] })
+    }
+  return out
+}
+
+/** The orange token in any Tailwind form: bg-accent, bg-(--color-accent), bg-[var(--color-accent)], and action/action-deep. */
+const ORANGE = String.raw`(?:accent|action(?:-deep)?|\(--color-(?:accent|action)[\w-]*\)|\[var\(--color-(?:accent|action)[\w-]*\)\])`
+
+test('no raw orange hex in a utility (bg-[#ffbe7b], bg-[#ffbe7b80], text-[#f58a07], border-[#e36a00]…): the tokens only, so the rules here cannot be bypassed', () => {
+  const offenders: string[] = []
+  const raw = /\b[a-z][\w-]*-\[(?:[^\]]*?)#(ffbe7b|f58a07|e36a00|ff9a1a)(?:[0-9a-f]{2})?\b[^\]]*\]/i
+  for (const file of readdirSync(`${process.cwd()}/src`, { recursive: true, encoding: 'utf8' }))
+    if (/\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file)) {
+      const source = readFileSync(`${process.cwd()}/src/${file}`, 'utf8')
+      for (const m of source.matchAll(new RegExp(raw.source, 'gi'))) offenders.push(`${file}: ${m[0]}`)
+    }
+  expect(offenders).toEqual([])
+})
+
+test('no orange in an inline style={{…}} (a hex, with or without alpha, or its rgb()/rgba()): the tokens only, so the rules here cannot be bypassed', () => {
+  const offenders: string[] = []
+  const orange = /#(ffbe7b|f58a07|e36a00|ff9a1a)(?:[0-9a-f]{2})?\b|rgba?\(\s*(255[\s,]+190[\s,]+123|245[\s,]+138[\s,]+7|227[\s,]+106[\s,]+0|255[\s,]+154[\s,]+26)\b/i
+  for (const file of readdirSync(`${process.cwd()}/src`, { recursive: true, encoding: 'utf8' }))
+    if (/\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file)) {
+      const source = readFileSync(`${process.cwd()}/src/${file}`, 'utf8')
+      for (const m of source.matchAll(/style=\{\{[\s\S]*?\}\}/g)) if (orange.test(m[0])) offenders.push(`${file}: ${m[0].replace(/\s+/g, ' ').slice(0, 80)}`)
+    }
+  expect(offenders).toEqual([])
+})
+
+test('no orange alpha tints on navy (they mix to a muddy grey): no orange at an opacity in any utility, and none mixed in the CSS', () => {
+  const tinted = new RegExp(String.raw`\b(bg|from|via|to|shadow|fill|stroke|text|decoration|outline|caret)-${ORANGE}\/(\d+|\[)`)
+  const offenders = classStrings().filter(({ cls }) => tinted.test(cls)).map(({ file, cls }) => `${file}: ${cls}`)
+  // The style sheets: no color-mix() or rgba() of an orange
+  for (const file of readdirSync(`${process.cwd()}/src`, { recursive: true, encoding: 'utf8' }))
+    if (/\.css$/.test(file)) {
+      const source = readFileSync(`${process.cwd()}/src/${file}`, 'utf8')
+      if (/color-mix\([^)]*var\(--color-(accent|action)|rgba?\(\s*(255[\s,]+190[\s,]+123|245[\s,]+138[\s,]+7|227[\s,]+106[\s,]+0)\s*[,/]/i.test(source)) offenders.push(file)
+    }
+  expect(offenders).toEqual([])
+})
+
+/** Drawn guides: pictures, never tapped (see design-spec "Where each orange goes"). */
+const ILLUSTRATIONS = ['features/kirana/Guides.tsx']
+
+test('where each orange goes: action fills only a main button (navy text, pressed action-deep), never text, a line, an icon or decoration', () => {
+  const offenders = classStrings().filter(({ file, cls }) => {
+    // Exception: drawn guides (illustrations, never interactive) may use the main orange as a drawing colour
+    if (ILLUSTRATIONS.includes(file) && /^fill-action$/.test(cls.trim())) return false
+    if (/\b(text|border|ring|outline|fill|stroke|decoration|divide|from|via|to|shadow|caret)-action(-deep)?\b(?!-ink)/.test(cls)) return true
+    if (/(^|\s)bg-action-deep\b/.test(cls)) return true   // only as active:bg-action-deep (pressed)
+    return /(^|\s)bg-action\b(?!-)/.test(cls) && !/\btext-action-ink\b/.test(cls)
+  })
+  expect(offenders).toEqual([])
+})
+
+test('where each orange goes: the light orange is never a button or a large fill (only an unread dot or a badge of 18 px or less), never behind white or light text, and never decoration', () => {
+  const offenders = classStrings().filter(({ cls }) => {
+    if (/\b(fill|stroke|from|via|to|shadow|decoration)-accent\b/.test(cls)) return true
+    if (/(^|[\s:])bg-accent\b(?!\/)/.test(cls)) {
+      // Never behind white or light text: any text on it is navy (text-bg, text-brand-ink or text-action-ink)
+      if (/\btext-(white|ink|muted|link|good|warn|bad|brand-deep-ink|brand|accent|action|\[#)/.test(cls.replace(/\btext-(brand|action)-ink\b/g, ''))) return true
+      return !(/\brounded-full\b/.test(cls) && /\bh-(2|2\.5|3|\[1[0-8]px\])(\s|$)/.test(cls))
+    }
+    return false
+  })
+  expect(offenders).toEqual([])
 })
 
 test('buttons: the main button (navy on orange) is AA, pressed too; navy on the brand blue (the avatar\'s initial) is AA; the brand blue (focus ring, selected edges) shows 3:1 on every surface', () => {
