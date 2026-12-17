@@ -454,6 +454,11 @@ export class MockApi {
   /** Emails verified by real accounts or admins: 409 REAL_ACCOUNT_EMAIL as a test email. */
   realEmails = new Set<string>(['owner@gmail.com'])
   customers = new Map<string, { customerId: string; blockedUntil: string | null; strikes: Json[] }>()
+  /**
+   * Walk-in numbers a salon holds (M11), by `${shopId}:${phone}`: how many of its walk-in visits have the number and
+   * whether a birthday is saved for it. The delete takes them (SalonSupportService.deleteWalkInNumber).
+   */
+  walkInNumbers = new Map<string, { walkIns: number; birthday: boolean }>()
   /** Every request fails as with no network. */
   offline = false
   /** Answer requests whose path ends with this after a wait (ms), to see loading states. */
@@ -1720,6 +1725,28 @@ export class MockApi {
     }
 
     // ---------- support ----------
+    // M11 (SalonSupportController.deleteWalkInNumber): bean validation first (VALIDATION_FAILED), then
+    // SalonSupportService: support people and super admins (403 SUPPORT_ONLY, field agents too), the number as
+    // SalonDayService.walkInPhone takes it (400 INVALID_PHONE), the shop (404 SHOP_NOT_FOUND). 200 {walkIns, birthday};
+    // nothing there: 0 and false (so a second delete answers that too)
+    if (p === '/admin/salon/walk-in-numbers/delete' && method === 'POST') {
+      const errors: Json = {}
+      // (the backend takes a UUID; this fake's shop ids are "shop1", so only its presence is checked)
+      if (typeof body.shopId !== 'string' || !body.shopId) errors.shopId = 'must not be null'
+      if (typeof body.phone !== 'string' || !body.phone.trim()) errors.phone = 'must not be blank'
+      else if (body.phone.length > 20) errors.phone = 'size must be between 0 and 20'
+      if (Object.keys(errors).length) return invalid(errors)
+      if (!isSuper && !support) return fail(403, 'SUPPORT_ONLY', 'Only support can do this.')
+      let digits = String(body.phone).replace(/\D/g, '')
+      if (digits.length === 12 && digits.startsWith('91')) digits = digits.slice(2)
+      else if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1)
+      if (!PHONE.test(digits)) return fail(400, 'INVALID_PHONE', 'Enter a 10-digit Indian mobile number')
+      if (!this.shops.some((s) => s.id === body.shopId)) return fail(404, 'SHOP_NOT_FOUND', 'No salon has this id.')
+      const key = `${body.shopId}:${digits}`
+      const had = this.walkInNumbers.get(key) ?? { walkIns: 0, birthday: false }
+      this.walkInNumbers.delete(key)
+      return ok(200, had)
+    }
     if (p.startsWith('/admin/salon/strikes') && !isSuper) return superOnly()
     if (p === '/admin/salon/strikes/lookup' && method === 'POST') {
       if (!PHONE.test(body.phone ?? '')) return fail(400, 'INVALID_PHONE', 'That is not a valid mobile number.')
