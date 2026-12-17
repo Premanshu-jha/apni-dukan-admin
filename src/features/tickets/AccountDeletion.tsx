@@ -6,7 +6,7 @@ import { CodeInput } from '../../components/CodeInput'
 import { Banner, Button, Sheet } from '../../components/ui'
 import { timeIst } from '../../lib/time'
 import { useNow } from '../../lib/useNow'
-import { codeErrorText, codeSentText, deletedSummary, deletionErrorText, kindText, needsCheckAgain, needsCode, shopLine, verifiedLeft, whatHappens, whoName } from './accountDeletion'
+import { codeErrorText, codeSentText, DELETE_CODE_SCRIPT, deletedSummary, deletionErrorText, kindText, needsCheckAgain, needsCode, shopLine, verifiedLeft, whatHappens, whoName } from './accountDeletion'
 
 type Step =
   | { at: 'code' }
@@ -187,6 +187,14 @@ export function AccountDeletionSheet({
               it out to you. Nothing is deleted yet.
             </p>
             {error && !codeError && errorBanner}
+            {/* The SMS is the generic sign-in code: they hear what it is for from us, before they read it out */}
+            <div className="flex flex-col gap-1 rounded-xl border-2 border-warn/60 bg-warn/10 p-3" role="note" aria-label="Say this before asking for the code">
+              <p className="font-semibold text-warn">Say this before asking for the code:</p>
+              <p className="text-base font-semibold" data-testid="delete-code-script">
+                &ldquo;{DELETE_CODE_SCRIPT}&rdquo;
+              </p>
+              <p className="text-muted">The SMS itself doesn&apos;t say it is for deleting.</p>
+            </div>
             {sent && <Banner tone="info">{codeSentText(sent.sentTo)}</Banner>}
             {sent && (
               <form
