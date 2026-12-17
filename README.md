@@ -350,7 +350,10 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 - **Backend `feat/grow-pro` e42a052 (Divya):** **No answer** on a call-back (list and ticket; "Tried 2 times, last
   4:10 PM"), support's read-only **Their salon's plan** on a ticket (`GET …/shop-plan`), Google Play stop pending on
   the salon page and Stop AutoPay, Check payment again's new results in words, and `SHOP_CLOSED` refunds.
-- Scenario rows PR1–PR37 (renumbered from P1–P29 so every id is unique: the Privacy section keeps P1–P15), A1–A28, W27 (updated) and W28–W29.
+- **A ticket on a small phone with large text** (Ananya): the reply row wraps instead of widening the page past 360
+  px, and the pinned reply box is one line ("Tap to write a reply") until it is used; its notes and buttons show when it
+  is focused.
+- Scenario rows PR1–PR38 (renumbered from P1–P29 so every id is unique: the Privacy section keeps P1–P15), A1–A28, W27 (updated) and W28–W29.
 
 ### Unreleased — deleting one walk-in's number (M11, backend `feat/grow-pro`)
 
