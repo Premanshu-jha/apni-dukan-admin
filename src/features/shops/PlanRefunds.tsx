@@ -5,6 +5,7 @@ import { adminApi, keys, useSubscriptionRefundsFailing, useSubscriptionsWaiting 
 import { explain, fieldError, isApiError } from '../../api/errors'
 import type { SubscriptionRefundFailing } from '../../api/types'
 import { Banner, Button, Card, EmptyState, ErrorState, Loading, Page, Sheet, TextArea } from '../../components/ui'
+import { nextInList, useFocusAfter } from '../../lib/focusAfter'
 import { dateTimeIst } from '../../lib/time'
 import { cancelsStuckText, PLAN_REFUND_REASONS, PLAN_REFUNDS_MAX, rupeesOf, settledNoteProblem, settleErrorText } from './paymentTools'
 
@@ -19,6 +20,7 @@ export function PlanRefunds() {
   const cancelsStuck = useSubscriptionsWaiting(true).data?.cancelsStuck ?? 0
   const [settling, setSettling] = useState<SubscriptionRefundFailing | null>(null)
   const [notice, setNotice] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null)
+  const focusAfter = useFocusAfter()
   return (
     <Page title="Refunds failing (salon plans)" back="/more">
       <p className="text-sm text-muted">
@@ -31,7 +33,11 @@ export function PlanRefunds() {
           <span className="mt-1 block">The server keeps asking Razorpay to cancel. Each such salon&apos;s page says &quot;AutoPay stop pending&quot;.</span>
         </Banner>
       )}
-      {notice && <Banner tone={notice.tone}>{notice.text}</Banner>}
+      {notice && (
+        <div id="plan-refunds-notice" tabIndex={-1} className="outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-xl">
+          <Banner tone={notice.tone}>{notice.text}</Banner>
+        </div>
+      )}
       {list.isPending ? (
         <Loading />
       ) : list.isError ? (
@@ -41,7 +47,7 @@ export function PlanRefunds() {
       ) : (
         <>
           {rows.length >= PLAN_REFUNDS_MAX && <Banner tone="warn">Only the newest {PLAN_REFUNDS_MAX} are shown. Settle these and the older ones come up.</Banner>}
-          <ul aria-label="Refunds failing" className="flex flex-col gap-2">
+          <ul id="plan-refunds-list" aria-label="Refunds failing" className="flex flex-col gap-2">
             {rows.map((r) => (
               <li key={r.paymentId}>
                 <Card className="flex flex-col gap-1 text-sm">
@@ -57,7 +63,7 @@ export function PlanRefunds() {
                   <p className="text-muted [overflow-wrap:anywhere]">
                     Payment <span className="font-mono">{r.paymentId}</span> · owed since {dateTimeIst(r.createdAt)}
                   </p>
-                  <Button variant="secondary" className="mt-1 self-start text-sm" aria-label={`Paid back by hand: ${rupeesOf(r.amountPaise)} to ${r.shopName}`} onClick={() => setSettling(r)}>
+                  <Button variant="secondary" className="mt-1 self-start text-sm" data-settle aria-label={`Paid back by hand: ${rupeesOf(r.amountPaise)} to ${r.shopName}`} onClick={() => setSettling(r)}>
                     Paid back by hand
                   </Button>
                 </Card>
@@ -71,8 +77,11 @@ export function PlanRefunds() {
           refund={settling}
           onClose={() => setSettling(null)}
           onDone={(n) => {
+            // Paid back: on to the next refund (the row that took its place), else the banner; not paid: the banner
+            const index = rows.findIndex((x) => x.paymentId === settling.paymentId)
             setSettling(null)
             setNotice(n)
+            focusAfter(() => (n.tone === 'good' ? nextInList('plan-refunds-list', 'button[data-settle]', index, 'plan-refunds-notice') : document.getElementById('plan-refunds-notice')))
           }}
         />
       )}

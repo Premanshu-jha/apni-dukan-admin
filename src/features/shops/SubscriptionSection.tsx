@@ -4,6 +4,7 @@ import { adminApi, keys } from '../../api/admin'
 import { explain, fieldError, isApiError } from '../../api/errors'
 import type { SalonPlans, SalonSubscription } from '../../api/types'
 import { Banner, Button, Card, Sheet, TextArea } from '../../components/ui'
+import { useFocusAfter } from '../../lib/focusAfter'
 import { dateIst, dateTimeIst } from '../../lib/time'
 import { canCheckPayment, canStopAutoPay, checkText, paymentToolError, STOP_PENDING_LINE, stoppedText, stopReasonProblem } from './paymentTools'
 
@@ -89,6 +90,7 @@ export function SubscriptionSection({ shopId, superAdmin }: { shopId: string; su
   const [checking, setChecking] = useState(false)
   const [checked, setChecked] = useState<{ title: string; lines: string[] } | null>(null)
   const checkSent = useRef(false)
+  const focusAfter = useFocusAfter()
 
   /** Check payment again: once per tap (it calls Razorpay); what it found, and the subscription after. */
   async function checkPayment() {
@@ -173,7 +175,11 @@ export function SubscriptionSection({ shopId, superAdmin }: { shopId: string; su
               ))}
             </Banner>
           )}
-          {message && <Banner tone={message.tone}>{message.text}</Banner>}
+          {message && (
+            <div id={`subscription-message-${shopId}`} tabIndex={-1} className="outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-xl">
+              <Banner tone={message.tone}>{message.text}</Banner>
+            </div>
+          )}
           {superAdmin && (canCheckPayment(sub.data) || canStopAutoPay(sub.data)) && (
             <div className="mt-1 flex flex-wrap gap-2">
               {canCheckPayment(sub.data) && (
@@ -204,6 +210,8 @@ export function SubscriptionSection({ shopId, superAdmin }: { shopId: string; su
             setStopping(false)
             setChecked(null)
             setMessage({ tone, text })
+            // The Stop AutoPay button the sheet would hand focus back to is gone: the result instead
+            focusAfter(() => document.getElementById(`subscription-message-${shopId}`))
           }}
         />
       )}

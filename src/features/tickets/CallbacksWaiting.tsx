@@ -9,6 +9,7 @@ import { Banner, Button, Card, EmptyState, ErrorState, Loading, Page, Pill } fro
 import { telUrl } from '../../lib/links'
 import { isSuperAdmin } from '../../lib/roles'
 import { dateTimeIst } from '../../lib/time'
+import { nextInList, useFocusAfter } from '../../lib/focusAfter'
 import { useNow } from '../../lib/useNow'
 import { STATUS_LABELS, STATUS_TONES } from './labels'
 
@@ -31,6 +32,7 @@ export function CallbacksWaiting() {
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ tone: 'good' | 'bad' | 'warn'; text: string } | null>(null)
   const sending = useRef(false)
+  const focusAfter = useFocusAfter()
   const rows = list.data?.pages.flat() ?? []
 
   async function called(c: CallbackWaiting) {
@@ -44,7 +46,11 @@ export function CallbacksWaiting() {
         old ? { ...old, pages: old.pages.map((page) => page.filter((x) => x.ticketId !== c.ticketId)) } : old,
       )
       setNotice({ tone: 'good', text: `Marked ${c.number} as called back.` })
+      // On to the next one: the row that took its place, else the one before, else the banner
+      const index = rows.findIndex((x) => x.ticketId === c.ticketId)
+      focusAfter(() => nextInList('callbacks-list', 'button[data-called]', index, 'callbacks-notice'))
     } catch (e) {
+      focusAfter(() => document.getElementById('callbacks-notice'))
       if (isApiError(e, 'WRONG_STATUS')) setNotice({ tone: 'warn', text: `Someone already marked ${c.number} as called back. The list now shows what is left.` })
       else if (isApiError(e, 'NOT_FOUND')) setNotice({ tone: 'warn', text: `${c.number} isn't yours any more (it was given to someone else). The list now shows yours.` })
       else if (isNetwork(e)) setNotice({ tone: 'bad', text: `Not sure ${c.number} was marked: you're offline or the server can't be reached. Tap Called them again: it is safe.` })
@@ -62,7 +68,11 @@ export function CallbacksWaiting() {
         Pro salon owners who asked us to call them back. Call each on their sign-in number, then tap Called them. Each is due by 10 am the morning after
         they asked; the one due first is at the top.
       </p>
-      {notice && <Banner tone={notice.tone}>{notice.text}</Banner>}
+      {notice && (
+        <div id="callbacks-notice" tabIndex={-1} className="outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-xl">
+          <Banner tone={notice.tone}>{notice.text}</Banner>
+        </div>
+      )}
       {list.isPending ? (
         <Loading />
       ) : list.isError && !list.data ? (
@@ -71,12 +81,12 @@ export function CallbacksWaiting() {
         <EmptyState title="No call-backs waiting" body="When a Pro salon owner taps Call me back in the app, it shows here and on their ticket." />
       ) : (
         <>
-          <ul aria-label="Call-backs waiting" className="flex flex-col gap-2">
+          <ul id="callbacks-list" aria-label="Call-backs waiting" className="flex flex-col gap-2">
             {rows.map((c) => (
               <li key={c.ticketId}>
                 <Card className="flex flex-col gap-1 text-sm">
                   <p className="flex flex-wrap items-center gap-2">
-                    <Link to={`/tickets/${encodeURIComponent(c.ticketId)}`} className="font-semibold text-link underline tabular-nums">
+                    <Link to={`/tickets/${encodeURIComponent(c.ticketId)}`} className="inline-flex min-h-12 min-w-12 items-center font-semibold text-link underline tabular-nums">
                       {c.number}
                     </Link>
                     <Pill tone={STATUS_TONES[c.status]}>{STATUS_LABELS[c.status]}</Pill>
@@ -104,6 +114,7 @@ export function CallbacksWaiting() {
                     busy={busy === c.ticketId}
                     disabled={busy !== null && busy !== c.ticketId}
                     aria-label={`Called them: ${c.number}`}
+                    data-called
                     onClick={() => void called(c)}
                   >
                     Called them
