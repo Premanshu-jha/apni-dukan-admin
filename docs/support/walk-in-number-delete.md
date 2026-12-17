@@ -1,6 +1,7 @@
-# Deleting a walk-in's number (for support)
+# Deleting a walk-in's number, or someone's account (for support)
 
-For Deepak (support operations) to review. Policy must-do M11.
+For Deepak (support operations) to review. Policy must-dos M11 (a walk-in's number) and M13 (a whole account, at the
+end).
 
 ## When
 
@@ -18,7 +19,11 @@ can't.
 1. Open the ticket. Under **Who asked**, tap **Delete a walk-in's number**.
 2. The number they wrote from on WhatsApp is already filled in. If they asked about another number, change it (any
    form is fine: `+91 98480 12345`, `098480 12345`, `9848012345`). Tap **Find salons**.
-3. You see every salon that has the number, with what it keeps ("2 walk-in visits · birthday saved").
+3. You see every salon that has the number, with what it keeps ("2 walk-in visits · birthday saved", or
+   "… · loyalty" when the salon also counts their visits toward a reward).
+   - **Loyalty only**: no visit or birthday has the number there any more, but the salon still keeps it for loyalty
+     (visits counted toward a reward, rewards not used yet). The sheet says so under it. Delete it there like any
+     other: that takes the loyalty, and its line then says "Deleted: their loyalty here".
    - **No salon has it**: nothing to delete. Check the number with them.
    - **One salon**: it is already chosen.
    - **Several**: choose the ones they asked about, or **Choose all**. If they didn't say, ask them; "all" is fine
@@ -42,11 +47,9 @@ about: each lookup shows where that number has been.
 Businesses → search the salon → open it → **Walk-in's number** → **Delete a walk-in's number** → type the number →
 **Next** → **Yes, delete +91 …**. Use this when you already know the salon.
 
-**Loyalty only (rare):** **Find salons** lists a salon only while it has a walk-in visit or a birthday with the
-number. If the person says a salon still counts their visits or holds a reward for them but the salon isn't listed,
-give the ticket to a super admin with the salon's name: the delete from that salon's page removes the loyalty too.
-It then says "… wasn't found at …" (no visit or birthday had the number) and that any loyalty kept there is deleted
-now: that is done.
+**Loyalty only:** a salon that keeps the number only for loyalty is listed by **Find salons** too ("Loyalty only"),
+so you can delete it from the ticket. (Before backend #120 it wasn't listed and needed a super admin's delete from
+the salon page; that still works.)
 
 ## What goes (at each salon chosen)
 
@@ -63,7 +66,8 @@ now: that is done.
 - The records of salons you didn't choose.
 - If they replied **STOP** on WhatsApp, that stays: it stops messages from every salon. (A STOP had already deleted
   their birthdays at every salon.)
-- If they have a Clozest customer account, it isn't touched. Deleting an account is done by them in the customer app.
+- If they have a Clozest account, it isn't touched. If they want their whole account deleted, see "Deleting someone's
+  account" below.
 
 ## What to tell them (simple words)
 
@@ -87,3 +91,59 @@ number, the salon will have it again, and loyalty starts from zero."
   birthday deleted). It never keeps the number or which salons. (Separately, the security log notes every change
   made on the admin website: who, when, the kind of request and whether it worked; the number travels in the
   request's body, which isn't logged.)
+
+## Deleting someone's account (M13)
+
+For someone who asks us to delete their **whole Clozest account** without the app (they can't open it, lost the
+phone, or just ask us). Google Play requires that people can ask for this outside the app. A customer, a helper, a
+barber or a shop owner. It is the same deletion as **Delete account** in the app.
+
+**Who:** support people (on tickets given to them) and super admins, from the ticket. Field agents can't.
+
+**Only for a request we can trust:** it came from the app, from WhatsApp, from an email we could prove was theirs,
+or from a ticket you made by hand whose phone they confirmed. If not, the sheet tells you to ask them to **write
+from the account's email, or on WhatsApp from the account's mobile number**, and delete it from that ticket.
+
+### Steps
+
+1. Open the ticket. Under **Who asked**, tap **Delete their account**. Nothing is deleted yet.
+2. Tap **Check who it is**. You see the name, and either "A customer's account" or "Owner of #1042 {salon}" with
+   the salon's status. Under **If you delete it** it says exactly what happens.
+3. **Confirm with them that this is their account.** Want to tell them anything? Reply on the ticket now: after the
+   delete a reply may not reach them.
+4. Tap **Next**. Read the list once more, tick **"They asked on this ticket to delete their account, and I've told
+   them what happens"**, then tap **Yes, delete {name}'s account**. It can't be undone.
+5. The green box says what was done. Tell them it's done (if a reply can't reach them any more, the ticket says so),
+   then close the ticket.
+
+### What happens
+
+- **A customer** (also a helper or barber): the account is deleted like **Delete account** in the app: signed out on
+  every phone and their details wiped. A helper or barber is taken off their salon.
+- **A shop owner**: the shop is **closed first**: it leaves the app, bookings ahead are cancelled, and everyone
+  working there is taken off it. Its **AutoPay is stopped at Razorpay** (nothing more is charged) and a **Google Play
+  subscription stops renewing**. **Days already paid for are not refunded.** Then the account is deleted.
+- The ticket's History says "Account deleted on their request". The team's change log keeps who did it, when, the
+  ticket, the account and the shop, never a phone or an email.
+
+### When it refuses (it says so in the sheet)
+
+| What the sheet says | What to do |
+|---|---|
+| "We can't be sure this request came from the account's owner" | Ask them to write from the account's email, or on WhatsApp from the account's number (or from the app). Delete from that ticket. |
+| "This ticket doesn't lead to a Clozest account" | No account has its number or email (or it is deleted already). Ask which number they sign in with, and to write from it. |
+| "This account is on our team" | A super admin takes them off the team (Team page) first. |
+| "Not deleted: the app refuses for now. It says: …" | The app's own reason, as the app would tell them (e.g. a booking starting within the hour). Tell them, and delete once it is sorted. |
+| "This ticket now leads to a different account" | Tap **Check again**, and confirm the new name with them before deleting. |
+| "This ticket isn't yours any more" | It was given to someone else. Nothing was deleted. |
+| "30 accounts in the last hour" | The most per person in an hour (checks count too). Try again when it says. |
+| "A short problem" / "Not sure it went" | Tap again: it is safe. An account is never deleted twice; a second try says "already deleted". |
+
+### Questions support may get
+
+- *"Will my money come back?"* No: days already paid for are not refunded. Nothing more is charged.
+- *"Can I come back?"* Yes, by signing up again with their number. It is a new account: nothing from the old one.
+- *"My salon's customers had bookings."* Bookings ahead are cancelled when the salon closes, the same as when an
+  owner closes it in the partner app (it runs in the background, so it can take a few minutes).
+- *"I only want my salon closed, not my account."* Don't delete the account: the owner closes the salon in the
+  partner app, or ask a super admin.

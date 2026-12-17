@@ -80,6 +80,10 @@ reviews walk the list against the code.
 | Shop page: what changed, photos, details (with "Reads: <language>" when the owner saved one), Navigate, Call owner, timeline, decisions; "Visit by" with Assign / Reassign | `/shops/:id` | Admins (Assign: super admin) |
 | A salon's page: "Walk-in's number", delete one walk-in's number at this salon when they ask (M11) | `/shops/:id` | Super admin |
 | A ticket: "Delete a walk-in's number": find the salons holding it, choose one or all, delete (M11) | `/tickets/:id` | Support people, super admin |
+| A ticket: "Delete their account" for someone who asks without the app: check who it is, then a tick and the delete (M13) | `/tickets/:id` | Support people (their own), super admin |
+| Call-backs waiting: Pro owners to call back, the one due first at the top, Called them | `/tickets/callbacks` | Support people (their own), super admin |
+| A salon's page: Check payment again, Stop AutoPay | `/shops/:id` | Super admin |
+| Refunds failing (salon plans): Paid back by hand | `/payments/refunds` | Super admin |
 | Tickets: mine (Waiting on us / on them / Resolved); super admins: everyone's, Unassigned, by person | `/tickets?view=OPEN&who=` | Support people, super admin |
 | A ticket: who asked (account, business, latest bookings, "Reads: <language>"), the conversation, reply / Send & resolve, Close without reply, Give to someone else | `/tickets/:id` | Support people (their own), super admin |
 | Strikes: a customer's strikes | `/support` | Super admin |
@@ -91,7 +95,7 @@ reviews walk the list against the code.
 | Leads: Areas (district search, area search chips, search on the map, results and lead list), Follow-ups, Funnel | `/leads?view=areas\|due\|funnel` | Field agents (a tab), super admin (from More; Funnel) |
 | Kirana (only with `VITE_KIRANA_ENABLED=true`): open orders, UPI IDs to check | `/kirana`, `/kirana/orders`, `/kirana/upi` | Field agents, super admin |
 | Kirana: FSSAI certificates, catalogue reviews, catalogue, product master import, GS1 lookups, scan numbers, failed refunds, payouts | `/kirana/fssai`, `/kirana/reviews`, `/kirana/catalogue`, `/kirana/import`, `/kirana/gs1?status=`, `/kirana/scans?days=`, `/kirana/refunds`, `/kirana/payouts?status=` | Super admin |
-| More: profile, Kirana (when switched on), Leads, Analytics, Test mode and App releases (super admin), Sign out | `/more` | Admins |
+| More: profile, Kirana (when switched on), Leads, Payments: refunds failing (with a count), Analytics, Test mode and App releases (super admin), Sign out | `/more` | Admins |
 
 ## Flows
 
@@ -291,17 +295,40 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 
 ## Changelog
 
-### Unreleased — Pro priority support and the salon's plan (backend `feat/grow-pro` 7a3cd1c)
+### Unreleased — Pro priority support, the salon's plan, payment tools and account deletion (backend `feat/grow-pro` 9b2b795, #120, #122)
 
-- **Tickets:** a **Pro** pill on tickets from Pro salons (list and ticket), Pro tickets first among the rows shown,
-  and a **Pro only** chip (`?pro=true`, kept in the address). A Pro owner's "Call me back" shows on the row
+- **Tickets:** a **Pro** pill on tickets from Pro salons (list and ticket), Pro tickets first on every page (the
+  backend orders them, backend #117: the next page sends `beforePro`; the screen no longer re-sorts), and a **Pro
+  only** chip (`?pro=true`, kept in the address). A Pro owner's "Call me back" shows on the row
   ("Call-back asked …") and on the ticket with their sign-in number and **Called them**
   (`POST /admin/tickets/{id}/called`; 409 `WRONG_STATUS` when someone marked it already). History: "Called them back".
 - **A salon's page names its plan:** Start, Grow or Pro (the trial's), a move down at the next payment, AutoPay on
   another plan, a plan change waiting, and AutoPay through Google Play. Unpaid salons are hidden whenever payments are
   set up, so "Not paid (hiding not switched on yet)" now reads "Not paid: not hidden while payments aren't set up".
-- Not yet: the Call-backs waiting view, refund failures, Stop AutoPay and Check payment again (their backend shapes
-  are coming). Scenario rows P1–P10.
+- **Call-backs waiting** (`/tickets/callbacks`, linked from the ticket list; `GET /admin/tickets/callbacks`):
+  every Pro owner's call-back not done yet, the one due first at the top (due 10 am India time after they asked),
+  **Overdue** or **Call by …**, their sign-in number (a tel link), the salon they own, and **Called them** (the same
+  `POST …/called`; 409 `WRONG_STATUS` says someone marked it). A super admin sees everyone's, with who holds each.
+  Read again every 30 seconds while in front; at most 200.
+- **Super admins' payment tools** (api.md §6a): on a salon's page, **Check payment again** (reads its paid invoices
+  back from Razorpay and applies one whose webhook was lost; says what it found) and **Stop AutoPay** (why, 3 to 300
+  characters, on the salon's timeline; what happens; a second tap). **More → Payments: refunds failing** lists salon
+  plans' refunds Razorpay keeps failing, with a count on the menu, and **Paid back by hand** (how, 3 to 200
+  characters; 409 `NOT_FAILING` in words). `src/features/shops/paymentTools.ts`, `PlanRefunds.tsx`.
+- **Delete their account (M13, backend #122, api.md §7b)** on a ticket's "Who asked" (support people and super
+  admins; `src/features/tickets/AccountDeletion.tsx`): **Check who it is** (`POST …/account-deletion/check`, no
+  body) names the account (a customer, or a shop's owner with the shop), and what deleting does (an owner: the shop
+  closed first, AutoPay stopped, Google Play renewal stopped, paid days not refunded). Then its own screen: a tick
+  that they asked and were told, and **Yes, delete {name}'s account** (`POST …/account-deletion {userId}`; focus on
+  Back, never the delete; the sheet can't close mid-call). Every refusal in words: 403 `SUPPORT_ONLY`, 404,
+  409 `REQUEST_NOT_VERIFIED` (ask them to write from the account's email or number), 404 `ACCOUNT_NOT_FOUND`,
+  409 `TEAM_MEMBER`, 409 `ACCOUNT_CHANGED` (**Check again**), the app's own 409s quoted as the backend sends them,
+  400, 429 and 503; a lost answer: tapping again is safe (`alreadyDeleted`). The result says what was closed and
+  stopped; the ticket is read again (History: "Account deleted on their request"). Support note: the M13 section of
+  `docs/support/walk-in-number-delete.md`.
+- **Walk-in lookup lists loyalty-only salons** (backend #120): "Loyalty only" (or "… · loyalty"), why deleting there
+  is right, and "Deleted: their loyalty here" after.
+- Scenario rows P1–P23, A1–A18, W27 (updated) and W28–W29.
 
 ### Unreleased — deleting one walk-in's number (M11, backend `feat/grow-pro`)
 
