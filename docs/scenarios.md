@@ -466,7 +466,7 @@ WhatsAppIntegrationTest; the backend's own rows are its `docs/scenarios.md` sect
 
 | # | Scenario | What the API answers | What the screen shows | Backend test | App test | Verdict |
 |---|---|---|---|---|---|---|
-| 221 | A salon's page | GET /admin/shops/{id}/subscription → 200 (state, dates, Razorpay status) | "Subscription" section: state and ₹500 a month, trial end, paid until, when it would be hidden ("not enforced yet" before live payments), Razorpay status | SubscriptionIntegrationTest (admin view) | e2e:subscription "a salon's page shows…" | OK-tested |
+| 221 | A salon's page | GET /admin/shops/{id}/subscription → 200 (state, dates, Razorpay status) | "Subscription" section: state and ₹500 a month, trial end, paid until, when it is hidden (hidden whenever payments are set up: `enforced` = `paymentsReady`; before that "not hidden while payments aren't set up"), the plan, Razorpay status | SubscriptionIntegrationTest (admin view) | e2e:subscription "a salon's page shows…" | OK-tested |
 | 222 | A kirana's page | — | No subscription section | — | e2e:subscription "a shop that isn't a salon…" | OK-tested |
 | 223 | An ordinary admin | End trial → 403 SUPER_ADMIN_ONLY | No "End trial now" button | SubscriptionIntegrationTest (roles) | e2e:subscription (no button) | OK-tested |
 | 224 | Super admin ends a test salon's trial (Razorpay's reviewer) | POST …/subscription/end-trial → 200; a NOTE on the salon's timeline | Asks first; "Trial ended: the test number now sees the payment screen."; state "Ended: 3 days to pay"; button gone | SubscriptionIntegrationTest (admin end-trial) | e2e:subscription "a super admin ends…" | OK-tested |
@@ -815,3 +815,18 @@ refused 403 `SUPPORT_ONLY`), and every ticket's "Who asked" (support people and 
 | W25 | 50 salons (the lookup's most) | 50 rows | "Only the first 50 salons are shown… ask a super admin before deleting" | — | — | OK-untested (by reading) |
 | W26 | Many at once | One lookup per tap; deletes in turn, never in parallel; no polling | — | — | — | OK-untested (by design) |
 | W27 | Loyalty only: the number has counted visits or unused rewards at a salon but no walk-in rows or birthday any more | Lookup: that salon isn't listed (it lists walk-in rows or a birthday); delete from the salon page: `{0, false}`, the loyalty goes | Salon page: the "wasn't found" warning says any loyalty kept there is deleted now | WWIT / LoyaltyIntegrationTest (cecafee) | unit:walkInNumber "nothing found…" | OK-tested (screen); the lookup not listing it: see the support note |
+
+## Pro priority support and the salon's plan (backend `feat/grow-pro` 7a3cd1c) — 2026-12-17
+
+| # | Scenario | What the API answers | What the screen shows | Backend test | App test | Verdict |
+| --- | --- | --- | --- | --- | --- | --- |
+| P1 | A ticket from someone of a Pro salon | `pro: true` on list items and the ticket | A "Pro" pill on its row and on the ticket | HelpdeskIT / stream C (#113) | e2e:proSupport "Pro tickets…" | OK-tested |
+| P2 | Pro tickets first | The backend lists by newest activity (no Pro order) | The rows on screen: Pro first, each group newest first (`proFirst`); the next page still follows the backend's last row | — | unit:labels "Pro tickets first…"; e2e:proSupport | OK-tested (screen); a Pro ticket on a later page moves up only when that page loads: see the PR |
+| P3 | "Pro only" | `GET /admin/tickets?view=…&pro=true` | A "Pro only" chip (in the address: Back from a ticket keeps it); "No Pro tickets here" when empty | #113 | e2e:proSupport "Pro tickets…" | OK-tested |
+| P4 | A Pro owner's "Call me back" | `callbackAt`, `callbackDoneAt` | Row: "Call-back asked {time}"; ticket: when, their sign-in number (tel link, from the Account section) and "Called them" | #113 | e2e:proSupport "a Pro owner's call-back…" | OK-tested |
+| P5 | Called them | `POST /admin/tickets/{id}/called` → the ticket; history CALLED_BACK | "Marked as called back."; "Asked … · called back …"; History "Called them back"; a double tap sends once | #113 | e2e:proSupport "a Pro owner's call-back…" | OK-tested |
+| P6 | Someone marked it meanwhile | 409 `WRONG_STATUS` | "Someone already marked this call-back as done. The ticket now shows it." and the ticket is read again | #113 | e2e:proSupport "…409 WRONG_STATUS…" | OK-tested |
+| P7 | Call-backs waiting view | (backend adding it) | — | — | — | GAP (waiting for the backend's view) |
+| P8 | The salon's plan | `plans.plan`, `autoPayPlan`, `scheduledPlan`/`scheduledFrom`, `change`, `googlePlay` | "Plan: Pro" (trial: "Plan: Grow (the free trial has its features)"); "Moves to Start from …"; "AutoPay is set up for Pro"; "Changing to Pro: …"; "AutoPay through Google Play…" | SubscriptionIntegrationTest / PlanChange (grow-pro) | unit:plans; e2e:proSupport "the salon page names the plan…" | OK-tested |
+| P9 | Unpaid while payments aren't set up | `enforced` false (= `paymentsReady` false) | "Not paid: not hidden while payments aren't set up" (GRACE and HIDDEN) | — | e2e:subscription "a super admin ends a test salon's trial…", e2e:proSupport | OK-tested |
+| P10 | An older backend | No `plans`, `pro`, `callbackAt` | As before: no plan lines, no pills | — | unit:plans "nothing from an older backend" | OK-tested |

@@ -291,6 +291,18 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 
 ## Changelog
 
+### Unreleased — Pro priority support and the salon's plan (backend `feat/grow-pro` 7a3cd1c)
+
+- **Tickets:** a **Pro** pill on tickets from Pro salons (list and ticket), Pro tickets first among the rows shown,
+  and a **Pro only** chip (`?pro=true`, kept in the address). A Pro owner's "Call me back" shows on the row
+  ("Call-back asked …") and on the ticket with their sign-in number and **Called them**
+  (`POST /admin/tickets/{id}/called`; 409 `WRONG_STATUS` when someone marked it already). History: "Called them back".
+- **A salon's page names its plan:** Start, Grow or Pro (the trial's), a move down at the next payment, AutoPay on
+  another plan, a plan change waiting, and AutoPay through Google Play. Unpaid salons are hidden whenever payments are
+  set up, so "Not paid (hiding not switched on yet)" now reads "Not paid: not hidden while payments aren't set up".
+- Not yet: the Call-backs waiting view, refund failures, Stop AutoPay and Check payment again (their backend shapes
+  are coming). Scenario rows P1–P10.
+
 ### Unreleased — deleting one walk-in's number (M11, backend `feat/grow-pro`)
 
 - **A salon's page has "Walk-in's number"** (super admins; `src/features/shops/WalkInNumberSection.tsx`). When a
