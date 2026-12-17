@@ -334,9 +334,14 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
   and the rest as above. The delete's `autoPayStopPending` reads **AutoPay stop pending** (retried automatically),
   never "stopped"; Stop AutoPay handles the same field when Divya's change sends it. The API client now reads a 202's
   answer (it dropped send-code's body).
+- **Backend #124** (`fix/recheck-divya` `8357ad0`): Call-backs waiting pages 200 at a time (**Show more call-backs**,
+  `afterDue`/`afterId`); More and Refunds failing show `cancelsStuck` ("N AutoPay cancels Razorpay hasn't confirmed:
+  they may still charge."); a salon's page says "AutoPay stop pending" from its subscription's `autoPayStopPending`;
+  Paid back by hand says 409 `REFUND_IN_PROGRESS` (check again in 10 minutes) and `REFUND_AT_RAZORPAY` (its refund id
+  and status: don't pay by hand) in words.
 - **Walk-in lookup lists loyalty-only salons** (backend #120): "Loyalty only" (or "… · loyalty"), why deleting there
   is right, and "Deleted: their loyalty here" after.
-- Scenario rows P1–P25, A1–A25, W27 (updated) and W28–W29.
+- Scenario rows P1–P29, A1–A26, W27 (updated) and W28–W29.
 
 ### Unreleased — deleting one walk-in's number (M11, backend `feat/grow-pro`)
 
