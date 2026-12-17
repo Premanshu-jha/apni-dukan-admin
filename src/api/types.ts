@@ -537,6 +537,12 @@ export interface TicketSummary {
   previewById?: string | null
   /** While not acknowledged: by when to tell them (24 hours from when it came in, or was opened again by them). Since V117. */
   tellBy?: string | null
+  /** From someone of a salon on Pro (priority support: we reply to them first). Missing before Grow/Pro. */
+  pro?: boolean
+  /** A Pro owner's "Call me back": when they asked (call their sign-in number); null for other tickets. */
+  callbackAt?: string | null
+  /** When support marked that call-back done ("Called them"); null while it waits. */
+  callbackDoneAt?: string | null
 }
 
 /** One WhatsApp message we sent or will send (TicketService.Delivery). */
@@ -769,6 +775,37 @@ export interface SalonSubscription {
   autoPayFailed?: boolean
   /** Its owner is an OTP test account: a super admin may end its trial (Razorpay's review) */
   testSalon?: boolean
+  /** AutoPay runs through Google Play (bought in the Play Store app): changed or stopped in the Play Store */
+  googlePlay?: boolean
+  /** The plans (Grow/Pro backend); missing from an older backend */
+  plans?: SalonPlans | null
+}
+
+/** A salon's plan (SubscriptionService.PlansView: the fields the admin shows). */
+export interface SalonPlans {
+  /** The plan in effect now: START, GROW or PRO (the free trial is GROW) */
+  plan: string
+  trialPlan?: string | null
+  /** The plan the next AutoPay charge is on; null without AutoPay */
+  autoPayPlan?: string | null
+  /** A lower plan the salon moves to at the next payment, from scheduledFrom; null when none */
+  scheduledPlan?: string | null
+  scheduledFrom?: string | null
+  /** A plan change waiting (being paid, approved or confirmed); null when none */
+  change?: PlanChangeWaiting | null
+}
+
+/** PlanChanges.Waiting: OPEN (started, the difference not paid), PAID (paid, the new AutoPay to approve), APPROVED. */
+export interface PlanChangeWaiting {
+  id: string
+  plan: string
+  status: string
+  amountRupees: number
+  from: string | null
+  approveBy: string | null
+  startedAt: string
+  /** A card's AutoPay changed in place (no new approval) */
+  card: boolean
 }
 
 

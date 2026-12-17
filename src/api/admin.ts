@@ -158,9 +158,11 @@ export const adminApi = {
     write<WalkInNumberDeleted>('POST', `${A}/salon/walk-in-numbers/delete`, { shopId, phone }),
 
   /** A page of tickets, newest activity first; `after` is the previous page's last row (null: the first page). */
-  tickets: (view: TicketView, assignee: string | null, after: TicketSummary | null, signal?: AbortSignal) => {
+  tickets: (view: TicketView, assignee: string | null, after: TicketSummary | null, signal?: AbortSignal, pro = false) => {
     const params = new URLSearchParams({ view })
     if (assignee) params.set('assignee', assignee)
+    // Only tickets from Pro salons (priority support)
+    if (pro) params.set('pro', 'true')
     if (after) {
       // Exactly as received: the backend reads the instant back to the microsecond
       params.set('before', after.lastMessageAt)
@@ -168,6 +170,11 @@ export const adminApi = {
     }
     return api<TicketSummary[]>('GET', `${A}/tickets?${params}`, { signal })
   },
+  /**
+   * A Pro owner's call-back is done (CallbackService.called): the ticket. 404 for a ticket the person can't open; 409
+   * WRONG_STATUS when it isn't a call-back waiting (someone marked it already).
+   */
+  calledBack: (id: string) => write<TicketDetail>('POST', `${A}/tickets/${encodeURIComponent(id)}/called`),
   /** Tickets by a number (CLZ-1042), mobile number or email (`q`), or one account's (`requester`). */
   searchTickets: (q: string | null, requester: string | null, signal?: AbortSignal, after: TicketSummary | null = null) => {
     const params = new URLSearchParams()
@@ -311,7 +318,7 @@ export const keys = {
   analyticsSalons: (sort: string, pincode: string | null) => ['admin', 'analytics', 'salons', sort, pincode] as const,
   analyticsVersions: ['admin', 'analytics', 'versions'] as const,
   tickets: ['admin', 'tickets'] as const,
-  ticketList: (view: TicketView, assignee: string | null) => ['admin', 'tickets', 'list', view, assignee] as const,
+  ticketList: (view: TicketView, assignee: string | null, pro = false) => ['admin', 'tickets', 'list', view, assignee, pro] as const,
   ticketCounts: ['admin', 'tickets', 'counts'] as const,
   whatsAppHealth: ['admin', 'tickets', 'whatsapp'] as const,
   away: ['admin', 'tickets', 'away'] as const,
@@ -467,11 +474,11 @@ export function useTestMode() {
 export const TICKETS_PAGE = 50
 
 /** A ticket list, newest activity first, a page at a time; refreshed every 30 seconds while in front. */
-export function useTicketList(view: TicketView, assignee: string | null) {
+export function useTicketList(view: TicketView, assignee: string | null, pro = false) {
   return useInfiniteQuery({
-    queryKey: keys.ticketList(view, assignee),
+    queryKey: keys.ticketList(view, assignee, pro),
     initialPageParam: null as TicketSummary | null,
-    queryFn: ({ pageParam, signal }) => adminApi.tickets(view, assignee, pageParam, signal),
+    queryFn: ({ pageParam, signal }) => adminApi.tickets(view, assignee, pageParam, signal, pro),
     getNextPageParam: (last: TicketSummary[]) => (last.length < TICKETS_PAGE ? undefined : last[last.length - 1]),
     placeholderData: keepPreviousData,
     staleTime: 10_000,
