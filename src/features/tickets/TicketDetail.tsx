@@ -15,6 +15,7 @@ import { DELIVERY_LABELS, deliveryProblem, draftKey, EVENT_LABELS, SOURCE_LABELS
 import { Due, ReopenedLine } from './TicketList'
 import { screenName } from './screens'
 import { WalkInNumberSheet } from './WalkInNumbers'
+import { AccountDeletionSheet } from './AccountDeletion'
 
 /** The manual acknowledgement's languages, on its Copy buttons. */
 const ACK_LANGUAGE_NAMES: Record<string, string> = { en: 'English', hi: 'Hindi', te: 'Telugu', kn: 'Kannada', mr: 'Marathi', ta: 'Tamil' }
@@ -123,6 +124,8 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
   const signInPhone = d.profile.flatMap((x) => x.lines).find((l) => l.startsWith('Phone: '))?.slice(7) ?? null
   // M11: "Delete a walk-in's number" is open
   const [walkIn, setWalkIn] = useState(false)
+  // M13: "Delete their account" is open
+  const [deletingAccount, setDeletingAccount] = useState(false)
   const [optBusy, setOptBusy] = useState(false)
   const health = useWhatsAppHealth()
 
@@ -561,6 +564,12 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             Delete a walk-in&apos;s number
           </Button>
         </div>
+        <div className="flex flex-col gap-2 border-t border-line pt-2">
+          <p className="text-sm text-muted">Asked us to delete their whole Clozest account, without the app?</p>
+          <Button variant="secondary" className="text-sm" onClick={() => setDeletingAccount(true)}>
+            Delete their account
+          </Button>
+        </div>
       </Card>
 
       <section aria-label="Conversation" className="flex flex-col gap-2">
@@ -678,6 +687,18 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
         />
       )}
       {walkIn && <WalkInNumberSheet prefill={wa?.phone ?? null} onClose={() => setWalkIn(false)} />}
+      {deletingAccount && (
+        <AccountDeletionSheet
+          ticketId={t.id}
+          ticketNumber={t.number}
+          onClose={() => setDeletingAccount(false)}
+          onDeleted={() => {
+            // The ticket's history (ACCOUNT_DELETED), who asked and how replies reach them changed; the lists too
+            refetch()
+            void qc.invalidateQueries({ queryKey: keys.tickets })
+          }}
+        />
+      )}
       {moving && (
         <MoveSheet
           d={d}
