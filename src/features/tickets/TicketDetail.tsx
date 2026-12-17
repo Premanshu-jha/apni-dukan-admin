@@ -14,6 +14,7 @@ import { AttachIconButton, AttachmentPicker, MessageFiles, useAttachments } from
 import { DELIVERY_LABELS, deliveryProblem, draftKey, EVENT_LABELS, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES } from './labels'
 import { Due, ReopenedLine } from './TicketList'
 import { screenName } from './screens'
+import { WalkInNumberSheet } from './WalkInNumbers'
 
 /** The manual acknowledgement's languages, on its Copy buttons. */
 const ACK_LANGUAGE_NAMES: Record<string, string> = { en: 'English', hi: 'Hindi', te: 'Telugu', kn: 'Kannada', mr: 'Marathi', ta: 'Tamil' }
@@ -117,6 +118,8 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
   // Try again while offline: its own words (not the reply box's "your reply is kept here")
   const [retryOffline, setRetryOffline] = useState(false)
   const [forgetting, setForgetting] = useState(false)
+  // M11: "Delete a walk-in's number" is open
+  const [walkIn, setWalkIn] = useState(false)
   const [optBusy, setOptBusy] = useState(false)
   const health = useWhatsAppHealth()
 
@@ -520,6 +523,12 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             </ul>
           </div>
         ))}
+        <div className="flex flex-col gap-2 border-t border-line pt-2">
+          <p className="text-sm text-muted">Visited a salon as a walk-in and want their number deleted there?</p>
+          <Button variant="secondary" className="text-sm" onClick={() => setWalkIn(true)}>
+            Delete a walk-in&apos;s number
+          </Button>
+        </div>
       </Card>
 
       <section aria-label="Conversation" className="flex flex-col gap-2">
@@ -636,6 +645,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
           }}
         />
       )}
+      {walkIn && <WalkInNumberSheet prefill={wa?.phone ?? null} onClose={() => setWalkIn(false)} />}
       {moving && (
         <MoveSheet
           d={d}

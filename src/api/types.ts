@@ -392,6 +392,29 @@ export interface StrikeLookup {
   strikes: Strike[]
 }
 
+/**
+ * POST /admin/salon/walk-in-numbers/delete {shopId, phone} (SalonSupportService.NumberDeleted, M11): what support's
+ * delete of one walk-in number at one salon took. `walkIns`: that salon's walk-in visits that had the number (the
+ * visits stay, without it); `birthday`: whether a birthday was saved for it there. 0 and false: nothing was there.
+ */
+export interface WalkInNumberDeleted {
+  walkIns: number
+  birthday: boolean
+}
+
+/**
+ * POST /admin/salon/walk-in-numbers/lookup {phone} (SalonSupportService.SalonWithNumber, M11): a salon holding one
+ * walk-in number. The answer is a list by salon name, at most 50, [] when none.
+ */
+export interface WalkInHolder {
+  shopId: string
+  shopCode: number
+  salonName: string
+  /** Its walk-in visits with the number; 0 when only a birthday is kept there. */
+  walkIns: number
+  birthday: boolean
+}
+
 // ---------- super admin ----------
 
 export interface TeamMember {
