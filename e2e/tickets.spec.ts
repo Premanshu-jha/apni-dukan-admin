@@ -299,6 +299,7 @@ test('someone who only wrote by email gets no file picker: files could not reach
   await asSupport(context, api)
   const t = api.addTicket({ assigneeId: api.user.id as string, requesterId: null, requesterEmail: 'vikram@gmail.com' })
   await page.goto(`/tickets/${t.id}`)
+  await page.locator('#ticket-reply').focus()
   await expect(page.getByText("They wrote by email and have no Clozest app, so files can't reach them: describe it in words.")).toBeVisible()
   await expect(page.getByRole('button', { name: '📎 Add photo, video or file' })).toHaveCount(0)
 })

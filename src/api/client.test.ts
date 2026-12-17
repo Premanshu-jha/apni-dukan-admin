@@ -63,6 +63,18 @@ describe('api client', () => {
     expect(localStorage.getItem('ada.session')).toBeNull()
   })
 
+  it('reads a 202 answer when there is one (M13 send-code), and nothing from an empty 202 or a 204', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const u = String(url)
+      if (u.endsWith('/with-body')) return json(202, { userId: 'u1', sentTo: 'ending 45' })
+      if (u.endsWith('/empty')) return new Response(null, { status: 202 })
+      return new Response(null, { status: 204 })
+    })
+    expect(await api('POST', '/with-body')).toEqual({ userId: 'u1', sentTo: 'ending 45' })
+    expect(await api('POST', '/empty')).toBeUndefined()
+    expect(await api('POST', '/none')).toBeUndefined()
+  })
+
   it('keeps the backend error code and message', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       json(409, { code: 'SLOT_TAKEN', message: 'That time was just booked', details: {} }),

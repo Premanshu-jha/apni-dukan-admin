@@ -155,7 +155,8 @@ async function send<T>(method: string, path: string, opts: Options, fresh = fals
   // its way): ask once more for the whole answer, for whoever is signed in now
   if (res.status === 304 && method === 'GET' && !fresh) return send<T>(method, path, opts, true)
   if (res.ok) {
-    if (res.status === 204 || res.status === 202) return undefined as T
+    // 202 may carry an answer (M13's send-code: {userId, sentTo}); an empty 202, like 204, is nothing
+    if (res.status === 204) return undefined as T
     const text = await res.text()
     const data = (text ? JSON.parse(text) : undefined) as T
     const etag = key ? res.headers.get('ETag') : null

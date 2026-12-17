@@ -7,10 +7,14 @@ import { DESIGNATION_LABELS, ROLE_LABELS } from '../../lib/labels'
 import { formatPhone } from '../../lib/phone'
 import { signOutHere } from '../auth/signOut'
 import { useKiranaWaiting } from '../../api/kirana'
+import { useSubscriptionsWaiting } from '../../api/admin'
+import { cancelsStuckText } from '../shops/paymentTools'
+import { WalkInWhatsAppStatus } from '../../components/WalkInWhatsAppStatus'
 import { badgeText, kiranaScreensFor, waitingTotal } from '../kirana/menu'
 
 /**
- * More: who is signed in, Kirana (while switched on, for the field team: see kiranaScreensFor), Leads, Analytics,
+ * More: who is signed in, Kirana (while switched on, for the field team: see kiranaScreensFor), Leads, Payments' failing
+ * refunds (super admins, with their count), Analytics,
  * Test mode and App releases (super admins), and Sign out.
  */
 export function More() {
@@ -18,6 +22,11 @@ export function More() {
   const qc = useQueryClient()
   const kirana = kiranaScreensFor(kiranaOn, me.adminRole, me.designation)
   const kiranaWaiting = waitingTotal(kirana, useKiranaWaiting(kirana.length > 0).data)
+  // Salon plans' refunds that aren't going through (super admins): the backend's log points here
+  const payments = useSubscriptionsWaiting(me.adminRole === 'SUPER_ADMIN').data
+  const failingRefunds = payments?.failingRefunds ?? 0
+  // AutoPay cancels Razorpay hasn't confirmed (backend #124): they may still charge
+  const cancelsStuck = payments?.cancelsStuck ?? 0
   return (
     <Page title="More">
       <Card className="flex flex-col gap-1">
@@ -29,6 +38,7 @@ export function More() {
           </Pill>
         </div>
       </Card>
+      <WalkInWhatsAppStatus />
       {kirana.length > 0 && (
         <Link
           to="/kirana"
@@ -50,6 +60,20 @@ export function More() {
           <span aria-hidden>›</span>
         </Link>
       )}
+      {me.adminRole === 'SUPER_ADMIN' && (
+        <Link
+          to="/payments/refunds"
+          className="flex min-h-12 items-center justify-between rounded-xl border border-line bg-surface px-4 font-semibold hover:bg-raised"
+        >
+          <span>₹ Payments: refunds failing</span>
+          <span className="flex items-center gap-2">
+            {failingRefunds > 0 && <Pill tone="bad">{badgeText(failingRefunds)} failing</Pill>}
+            {cancelsStuck > 0 && <Pill tone="bad">{badgeText(cancelsStuck)} not cancelled</Pill>}
+            <span aria-hidden>›</span>
+          </span>
+        </Link>
+      )}
+      {me.adminRole === 'SUPER_ADMIN' && cancelsStuck > 0 && <p className="-mt-2 px-1 text-sm text-bad">{cancelsStuckText(cancelsStuck)}</p>}
       {me.adminRole === 'SUPER_ADMIN' && (
         <Link
           to="/analytics"
