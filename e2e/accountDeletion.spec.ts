@@ -255,6 +255,11 @@ test('M13, a ticket made by hand (backend #126): a code to their phone first, wr
   api.slow.set('/send-code', 300)
   await sheet.getByRole('button', { name: 'Send code' }).dblclick()
   await expect(sheet.getByRole('status')).toHaveText("We've sent a code to the number ending 33. Ask them to read it to you.")
+  // The SMS is the generic sign-in code: the script says what it is for, before they read it out
+  const script = sheet.getByRole('note', { name: 'Say this before asking for the code' })
+  await expect(script).toContainText('“This code is to DELETE your Clozest account. Only read it to me if you asked us to delete it.”')
+  const [scriptBox, codeBox] = await Promise.all([script.boundingBox(), sheet.getByLabel('The code they read out').boundingBox()])
+  expect(scriptBox!.y).toBeLessThan(codeBox!.y)
   expect(api.calls.filter((c) => c.path === SEND(t.id))).toHaveLength(1)
 
   const box = sheet.getByLabel('The code they read out')
