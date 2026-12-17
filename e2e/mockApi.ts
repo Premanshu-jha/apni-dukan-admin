@@ -1116,17 +1116,23 @@ export class MockApi {
           .filter((t) => (view === 'UNASSIGNED' ? t.assigneeId === null : assignee ? t.assigneeId === assignee : true))
           // ?pro=true: only tickets from Pro salons (TicketStore.list: AND pro)
           .filter((t) => url.searchParams.get('pro') !== 'true' || t.pro === true)
-          .sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt) || a.id.localeCompare(b.id))
+          // TicketStore.list (backend #117): Pro salons' tickets first on every page, then newest activity, then id
+          .sort((a, b) => Number(b.pro === true) - Number(a.pro === true) || b.lastMessageAt.localeCompare(a.lastMessageAt) || a.id.localeCompare(b.id))
         const before = url.searchParams.get('before')
         const beforeId = url.searchParams.get('beforeId')
+        // beforePro: the previous page's last ticket's pro; left out: read from that ticket
+        const beforeProParam = url.searchParams.get('beforePro')
         if (view === 'TO_TELL') {
           // One page, the most urgent first (TicketStore.list: by when the 24 hours run out)
           if (before) return ok(200, [])
           const from = (t: MockTicket) => t.reopenedAt ?? t.createdAt
           return ok(200, [...rows].sort((a, b) => from(a).localeCompare(from(b)) || a.id.localeCompare(b.id)).slice(0, 50).map(listed).map(older))
         }
-        // As TicketStore.list: after the cursor by time, then by id among equal times (a row that moved doesn't matter)
-        const after = before ? rows.filter((t) => t.lastMessageAt < before || (t.lastMessageAt === before && t.id > String(beforeId))) : rows
+        // As TicketStore.list: after the cursor (pro, lastMessageAt, id): the rest of its group by time, then by id among
+        // equal times, then every non-Pro ticket after a Pro one (a row that moved doesn't matter)
+        const beforePro = beforeProParam !== null ? beforeProParam === 'true' : this.tickets.find((x) => x.id === beforeId)?.pro === true
+        const later = (t: MockTicket) => t.lastMessageAt < before! || (t.lastMessageAt === before && t.id > String(beforeId))
+        const after = before ? rows.filter((t) => ((t.pro === true) === beforePro ? later(t) : beforePro && t.pro !== true)) : rows
         return ok(200, after.slice(0, 50).map(listed).map(older))
       }
       if (p === '/admin/tickets/whatsapp' && method === 'GET') {

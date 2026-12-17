@@ -45,6 +45,25 @@ test('Pro tickets: a Pro pill, first in the list, and "Pro only" asks the backen
   await expect(page).not.toHaveURL(/pro=true/)
 })
 
+test('Pro first on every page (backend #117): the backend orders them, the next page carries beforePro, nothing is moved on screen', async ({ page, context, api }) => {
+  await asSupport(context, api)
+  // 50 Pro tickets (one full page), then 3 newer ones not from Pro salons on the next page
+  for (let i = 0; i < 50; i++) api.addTicket({ subject: `Pro ${i}`, pro: true, lastMessageAt: ago(10 + i), createdAt: ago(10 + i) })
+  for (let i = 0; i < 3; i++) api.addTicket({ subject: `Plain ${i}`, lastMessageAt: ago(1 + i), createdAt: ago(1 + i) })
+  await page.goto('/tickets')
+  const rows = page.getByRole('link', { name: /CLZ-/ })
+  await expect(rows).toHaveCount(50)
+  await expect(rows.nth(0)).toContainText('Pro 0')
+  await expect(rows.nth(49)).toContainText('Pro 49')
+  await page.getByRole('button', { name: 'Show more tickets' }).click()
+  await expect(rows).toHaveCount(53)
+  // The newer tickets come after every Pro one: in the backend's order, not re-sorted here
+  await expect(rows.nth(50)).toContainText('Plain 0')
+  await expect(rows.nth(52)).toContainText('Plain 2')
+  const next = api.calls.find((c) => c.path.startsWith('/api/v1/admin/tickets?') && c.path.includes('before='))
+  expect(next?.path).toContain('beforePro=true')
+})
+
 test('a Pro owner\'s call-back: asked when and their number, "Called them" once, then called back (CALLED_BACK in History)', async ({ page, context, api }) => {
   await asSupport(context, api)
   const t = api.addTicket({
