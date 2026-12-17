@@ -137,6 +137,11 @@ export const adminApi = {
   checkPayment: (id: string) => write<PaymentCheck>('POST', `${A}/shops/${encodeURIComponent(id)}/subscription/check-payment`),
   /** Super admins (D6): salon plans' refunds that aren't going through, newest first, at most 200. */
   subscriptionRefundsFailing: () => api<SubscriptionRefundFailing[]>('GET', `${A}/subscriptions/refunds/failing`),
+  /**
+   * Whether walk-ins' WhatsApp is live (backend fix/panel2-kiran, api.md §10): the provider and the reminder's
+   * templates are set up. Anyone on the team. False: no reminder or birthday wish goes to a walk-in.
+   */
+  walkInWhatsApp: () => api<{ live: boolean }>('GET', `${A}/system/whatsapp`),
   /** Super admins: the menu's alert, {failingRefunds}. */
   subscriptionsWaiting: () => api<SubscriptionsWaiting>('GET', `${A}/subscriptions/waiting`),
   /** Paid back by hand: off the list, never tried again (`note` 3 to 200 characters). 409 NOT_FAILING. */
@@ -382,6 +387,7 @@ export const keys = {
   ticketList: (view: TicketView, assignee: string | null, pro = false) => ['admin', 'tickets', 'list', view, assignee, pro] as const,
   ticketCounts: ['admin', 'tickets', 'counts'] as const,
   callbacks: ['admin', 'tickets', 'callbacks'] as const,
+  walkInWhatsApp: ['admin', 'system', 'whatsapp'] as const,
   subscriptionRefundsFailing: ['admin', 'subscriptions', 'refunds', 'failing'] as const,
   subscriptionsWaiting: ['admin', 'subscriptions', 'waiting'] as const,
   whatsAppHealth: ['admin', 'tickets', 'whatsapp'] as const,
@@ -562,6 +568,14 @@ export function useTicketCounts(enabled: boolean) {
 /** Salon plans' refunds failing (super admins), read again every 30 seconds while in front. */
 export function useSubscriptionRefundsFailing() {
   return useQuery({ queryKey: keys.subscriptionRefundsFailing, queryFn: adminApi.subscriptionRefundsFailing, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
+}
+
+/**
+ * Walk-ins' WhatsApp live or not: it changes only when the backend is set up, so read every 5 minutes at most, once
+ * for every screen that shows it. An older backend (404): nothing shown.
+ */
+export function useWalkInWhatsAppLive() {
+  return useQuery({ queryKey: keys.walkInWhatsApp, queryFn: adminApi.walkInWhatsApp, staleTime: 5 * 60_000, retry: false })
 }
 
 /** The More menu's alert for failing refunds (super admins only). */

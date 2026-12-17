@@ -463,6 +463,11 @@ export interface AccountDeleted {
    */
   autoPayStopPending?: boolean
   googlePlayStopped: boolean
+  /**
+   * With googlePlayStopped: the stop of its Google Play renewal was asked of Google and it hasn't confirmed yet (tried
+   * again until it does; backend fix/panel2-kiran). Missing from an older backend.
+   */
+  googlePlayStopPending?: boolean
   alreadyDeleted: boolean
 }
 
