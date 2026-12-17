@@ -1,0 +1,109 @@
+import type { BrowserContext } from '@playwright/test'
+import { expect, signedIn, test } from './helpers'
+import { MockApi } from './mockApi'
+
+const HOUR = 3_600_000
+
+async function asSupport(context: BrowserContext, api: MockApi) {
+  await signedIn(context, api, 'ADMIN')
+  api.user = { ...api.user, designation: 'SUPPORT', name: 'Neha Support' }
+  api.team = api.team.map((m) => (m.userId === api.user.id ? { ...m, designation: 'SUPPORT', pincodes: [], name: 'Neha Support' } : m))
+}
+
+const ago = (hours: number) => new Date(Date.now() - hours * HOUR).toISOString()
+
+test('Pro tickets: a Pro pill, first in the list, and "Pro only" asks the backend for them alone (in the address)', async ({ page, context, api }) => {
+  await asSupport(context, api)
+  api.addTicket({ subject: 'Newest, not Pro', lastMessageAt: ago(1), createdAt: ago(1) })
+  api.addTicket({ subject: 'Older, Pro', pro: true, lastMessageAt: ago(5), createdAt: ago(5) })
+  api.addTicket({ subject: 'Middle, not Pro', lastMessageAt: ago(3), createdAt: ago(3) })
+  await page.goto('/tickets')
+  const rows = page.getByRole('link', { name: /CLZ-/ })
+  await expect(rows).toHaveCount(3)
+  // Pro first, then the rest newest first
+  await expect(rows.nth(0)).toContainText('Older, Pro')
+  await expect(rows.nth(0).getByText('Pro', { exact: true })).toBeVisible()
+  await expect(rows.nth(1)).toContainText('Newest, not Pro')
+  await expect(rows.nth(2)).toContainText('Middle, not Pro')
+  await expect(rows.nth(1).getByText('Pro', { exact: true })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Pro only' }).click()
+  await expect(page).toHaveURL(/[?&]pro=true/)
+  await expect(rows).toHaveCount(1)
+  await expect(rows.nth(0)).toContainText('Older, Pro')
+  expect(api.calls.some((c) => c.path.startsWith('/api/v1/admin/tickets?') && c.path.includes('pro=true'))).toBe(true)
+  // Back from a ticket comes back to Pro only
+  await rows.nth(0).click()
+  await page.getByRole('button', { name: 'Back' }).click()
+  await expect(page.getByRole('button', { name: 'Pro only' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(rows).toHaveCount(1)
+
+  // No Pro tickets in a view: says so
+  await page.getByRole('button', { name: 'Resolved' }).click()
+  await expect(page.getByText('No Pro tickets here')).toBeVisible()
+  await page.getByRole('button', { name: 'Pro only' }).click()
+  await expect(page).not.toHaveURL(/pro=true/)
+})
+
+test('a Pro owner\'s call-back: asked when and their number, "Called them" once, then called back (CALLED_BACK in History)', async ({ page, context, api }) => {
+  await asSupport(context, api)
+  const t = api.addTicket({
+    subject: 'Call me back', source: 'PARTNER', pro: true, callbackAt: ago(2), callbackDoneAt: null,
+    profile: [{ order: 10, title: 'Account', lines: ['Name: Ravi Owner', 'Phone: 9848012345'] }],
+  })
+  await page.goto('/tickets')
+  await expect(page.getByRole('link', { name: /CLZ-/ }).first()).toContainText('Call-back asked')
+  await page.goto(`/tickets/${t.id}`)
+  await expect(page.getByText(/^Call-back asked /)).toBeVisible()
+  await expect(page.getByRole('link', { name: '9848012345' }).first()).toHaveAttribute('href', 'tel:+919848012345')
+  api.slow.set('/called', 400)
+  await page.getByRole('button', { name: 'Called them' }).dblclick()
+  await expect(page.getByText('Marked as called back.')).toBeVisible()
+  expect(api.calledTimes('POST', `/api/v1/admin/tickets/${t.id}/called`)).toBe(1)
+  await expect(page.getByText(/· called back /)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Called them' })).toHaveCount(0)
+  await page.getByText('History').click()
+  await expect(page.getByText('Called them back')).toBeVisible()
+})
+
+test('a call-back someone else marked meanwhile (409 WRONG_STATUS) says so and shows it done', async ({ page, context, api }) => {
+  await asSupport(context, api)
+  const t = api.addTicket({ subject: 'Call me back', source: 'PARTNER', pro: true, callbackAt: ago(2), callbackDoneAt: null })
+  await page.goto(`/tickets/${t.id}`)
+  await expect(page.getByRole('button', { name: 'Called them' })).toBeVisible()
+  t.callbackDoneAt = new Date().toISOString()
+  await page.getByRole('button', { name: 'Called them' }).click()
+  await expect(page.getByText('Someone already marked this call-back as done. The ticket now shows it.')).toBeVisible()
+  await expect(page.getByText(/· called back /)).toBeVisible()
+})
+
+test("the salon page names the plan, what's about to change, Google Play AutoPay, and the new unpaid wording", async ({ page, context, api }) => {
+  const DAY = 86_400_000
+  const shop = api.addShop({ name: 'Shine Salon', type: 'SALON', status: 'APPROVED' })
+  api.subscriptions.set(shop.id as string, { trialEndsAt: new Date(Date.now() - 40 * DAY).toISOString(), paidUntil: new Date(Date.now() + 10 * DAY).toISOString(), status: 'ACTIVE' })
+  api.subscriptionPlans.set(shop.id as string, {
+    plans: { plan: 'PRO', autoPayPlan: 'PRO', scheduledPlan: 'START', scheduledFrom: new Date(Date.now() + 10 * DAY).toISOString() },
+    googlePlay: true,
+  })
+  await signedIn(context, api)
+  await page.goto(`/shops/${shop.id}`)
+  const section = page.getByRole('region', { name: 'Subscription' })
+  await expect(section).toContainText('Plan: Pro')
+  await expect(section).toContainText(/Moves to Start from \d{1,2} [A-Z][a-z]{2} \d{4}/)
+  await expect(section).toContainText('AutoPay through Google Play: the owner changes or stops it in the Play Store')
+
+  // A change waiting
+  api.subscriptionPlans.set(shop.id as string, {
+    plans: { plan: 'GROW', autoPayPlan: 'GROW', change: { id: 'c1', plan: 'PRO', status: 'PAID', amountRupees: 333, daysLeft: 10, cycleDays: 30, from: null, approveBy: new Date(Date.now() + DAY).toISOString(), startedAt: new Date().toISOString(), card: false } },
+  })
+  await page.reload()
+  await expect(section).toContainText('Plan: Grow')
+  await expect(section).toContainText('Changing to Pro: the difference is paid; the owner still has to approve the new AutoPay (to finish by')
+  await expect(section).not.toContainText('Google Play')
+
+  // Unpaid while payments aren't set up: not hidden, said plainly
+  api.subscriptions.set(shop.id as string, { trialEndsAt: new Date(Date.now() - 40 * DAY).toISOString(), paidUntil: null, status: null })
+  api.subscriptionPlans.delete(shop.id as string)
+  await page.reload()
+  await expect(section).toContainText("Not paid: not hidden while payments aren't set up")
+})

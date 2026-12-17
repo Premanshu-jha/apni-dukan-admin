@@ -75,6 +75,11 @@ export interface MockTicket {
   requestHash?: string
   /** A ticket made by hand with a phone: support confirmed it is their own (tickets.phone_confirmed). */
   phoneConfirmed?: boolean
+  /** From someone of a Pro salon (tickets.pro, priority support). */
+  pro?: boolean
+  /** A Pro owner's "Call me back" (callback_at) and when support marked it called (callback_done_at). */
+  callbackAt?: string | null
+  callbackDoneAt?: string | null
 }
 
 /** A delivery as the backend answers it (the fake keeps which message it belongs to in messageSeq). */
@@ -340,7 +345,10 @@ export class MockApi {
   /** Salons whose owner signed in with an OTP test number (ShopAdminService.endTrialNow allows only these). */
   testSalons = new Set<string>()
   /** SUBSCRIPTIONS_ENFORCED: unpaid salons really hidden. */
+  /** Payments set up (Razorpay's keys and plan): then an unpaid salon is hidden (enforced = paymentsReady). */
   subscriptionsEnforced = false
+  /** A salon's plans (SubscriptionService.PlansView) and Google Play AutoPay, over the default (Grow, nothing waiting). */
+  subscriptionPlans = new Map<string, { plans?: Json; googlePlay?: boolean }>()
   extra = new Map<string, ShopExtra>()
   /** Shops (ids) the signed-in admin works in (owner, helper or barber): decisions and notes answer 403 OWN_SHOP. */
   memberOf = new Set<string>()
@@ -930,6 +938,7 @@ export class MockApi {
         reopenedAt: t.reopenedAt ?? null,
         tellBy: t.notAcknowledged ? new Date(new Date(t.reopenedAt ?? t.createdAt).getTime() + 86_400_000).toISOString() : null,
         preview: null as string | null, previewFrom: null as string | null, unread: false,
+        pro: t.pro ?? false, callbackAt: t.callbackAt ?? null, callbackDoneAt: t.callbackDoneAt ?? null,
       })
       // Lists and search (TicketStore.previews): the newest message's first 140 characters, and whether they wrote after
       // support last opened it
@@ -950,7 +959,7 @@ export class MockApi {
       const older = (x: Json): Json => {
         if (!this.olderBackend) return x
         const out = { ...x }
-        for (const k of ['requesterPhone', 'dueBy', 'notAcknowledged', 'replyVia', 'whatsapp', 'matchedByWhatsApp', 'reopenedAt', 'preview', 'previewFrom', 'unread', 'previewBy', 'previewById', 'toTell', 'tellBy']) delete out[k]
+        for (const k of ['requesterPhone', 'dueBy', 'notAcknowledged', 'replyVia', 'whatsapp', 'matchedByWhatsApp', 'reopenedAt', 'preview', 'previewFrom', 'unread', 'previewBy', 'previewById', 'toTell', 'tellBy', 'pro', 'callbackAt', 'callbackDoneAt']) delete out[k]
         if (out.ticket) out.ticket = older(out.ticket as Json)
         if (Array.isArray(out.messages)) out.messages = (out.messages as Json[]).map((m) => {
           const n = { ...m }
@@ -1036,6 +1045,8 @@ export class MockApi {
           // TO_TELL ("Tell them yourself"): not acknowledged (resolved ones too)
           .filter((t) => view !== 'TO_TELL' || t.notAcknowledged === true)
           .filter((t) => (view === 'UNASSIGNED' ? t.assigneeId === null : assignee ? t.assigneeId === assignee : true))
+          // ?pro=true: only tickets from Pro salons (TicketStore.list: AND pro)
+          .filter((t) => url.searchParams.get('pro') !== 'true' || t.pro === true)
           .sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt) || a.id.localeCompare(b.id))
         const before = url.searchParams.get('before')
         const beforeId = url.searchParams.get('beforeId')
@@ -1164,11 +1175,20 @@ export class MockApi {
         const r = this.fromEmail(body ?? {}, detail)
         return ok(r.status, r.body)
       }
-      const m = p.match(/^\/admin\/tickets\/([^/]+)(\/messages\/\d+\/move|\/reply|\/close|\/assign|\/reopen|\/whatsapp\/[^/]+\/retry|\/whatsapp\/opt-out|\/whatsapp\/forget|\/from-email|\/acknowledged)?$/)
+      const m = p.match(/^\/admin\/tickets\/([^/]+)(\/messages\/\d+\/move|\/reply|\/close|\/assign|\/reopen|\/whatsapp\/[^/]+\/retry|\/whatsapp\/opt-out|\/whatsapp\/forget|\/from-email|\/acknowledged|\/called)?$/)
       // The backend's ids are UUIDs (the fake's are t1001…): anything else is a 400 from the path's conversion
       if (m && !/^(t\d+|[0-9a-f-]{36})$/.test(decodeURIComponent(m[1]))) return fail(400, 'VALIDATION_FAILED', 'Some fields are not valid', { id: 'not valid' })
       const t = m ? this.tickets.find((x) => x.id === decodeURIComponent(m[1])) : undefined
       if (!m || !t) return fail(404, 'NOT_FOUND', 'Ticket not found.')
+      // CallbackService.called: whoever may open it (404 otherwise, as TicketService.get), then 409 WRONG_STATUS when
+      // it isn't a call-back waiting; CALLED_BACK in its history; the ticket
+      if (m[2] === '/called' && method === 'POST') {
+        if (support && t.assigneeId !== this.user.id) return fail(404, 'NOT_FOUND', 'Ticket not found.')
+        if (!t.callbackAt || t.callbackDoneAt) return fail(409, 'WRONG_STATUS', "This isn't a call-back waiting.")
+        t.callbackDoneAt = new Date().toISOString()
+        t.events.push({ event: 'CALLED_BACK', actor: this.user.name, detail: null, at: t.callbackDoneAt })
+        return ok(200, detail(t))
+      }
       // TicketService.assign: super admins only, checked first
       if (m[2] === '/assign' && !isSuper) return superOnly()
       if (m[2] === '/assign' && body.assigneeId && this.away.has(body.assigneeId as string)) {
@@ -1511,7 +1531,15 @@ export class MockApi {
       if (!shop || !this.sees(shop)) return fail(404, 'NOT_FOUND', 'No such shop.')
       const view = () => {
         const s = this.subscriptions.get(shop.id as string)
-        const base = { pricePerMonth: 500, enforced: this.subscriptionsEnforced, paymentsReady: true, testMode: true, canPay: false }
+        // Hidden whenever payments are set up: enforced is paymentsReady (SubscriptionService.view)
+        const extra = this.subscriptionPlans.get(shop.id as string) ?? {}
+        const base = {
+          pricePerMonth: 500, enforced: this.subscriptionsEnforced, paymentsReady: this.subscriptionsEnforced, testMode: true, canPay: false,
+          googlePlay: extra.googlePlay ?? false,
+          plans: { plan: 'GROW', trialPlan: 'GROW', prices: { START: 499, GROW: 999, PRO: 1999 }, autoPayPlan: null, scheduledPlan: null, scheduledFrom: null,
+            inAppProducts: {}, change: null, changeBlocked: null, changesFrom: null, autoPayCard: null, dropped: null, upgradeBlocked: null, upgradesUntil: null,
+            originalExternalTransactionId: null, whatsAppCaps: { START: 0, GROW: 150, PRO: 300 }, ...extra.plans },
+        }
         if (!s) {
           return { state: 'NONE', trialEndsAt: null, paidUntil: null, accessUntil: null, hiddenFrom: null, razorpayStatus: null, autoPayFailed: false, testSalon: false, ...base }
         }

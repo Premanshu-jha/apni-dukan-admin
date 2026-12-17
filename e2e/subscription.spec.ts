@@ -45,7 +45,7 @@ test('a super admin ends a test salon’s trial for the payment review; a real s
   const section = page.getByRole('region', { name: 'Subscription' })
   await section.getByRole('button', { name: 'End trial now (test salon)' }).click()
   await expect(section).toContainText('Trial ended: the test number now sees the payment screen.')
-  await expect(section).toContainText(/Not paid: would be hidden after \d{1,2} [A-Z][a-z]{2} \d{4}/)
+  await expect(section).toContainText("Not paid: not hidden while payments aren't set up")
   await expect(section.getByRole('button', { name: 'End trial now (test salon)' })).toHaveCount(0)
 
   // A real salon: no such button at all
