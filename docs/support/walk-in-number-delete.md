@@ -8,32 +8,39 @@ Someone who visited a salon as a walk-in asks us to delete their mobile number t
 from the salon on Clozest, or they just don't want the salon to keep it). It is their data: we do it, we don't
 argue, and we tell them when it's done.
 
-## Who can do it today
+## Who can do it
 
-A **super admin**, on the salon's page in the admin website. A support person (designation Support) can't open a
-salon's page yet, so: **give the ticket to a super admin** (Give to someone else) with a note naming the salon and
-the number. Field agents can't do it.
+Support people and super admins, **from the ticket**. Super admins can also do it from a salon's page. Field agents
+can't.
 
-## Before you start, find out
+## Steps (from the ticket)
 
-1. **The number** they want deleted. Usually the number they wrote from. Any form is fine: `+91 98480 12345`,
-   `098480 12345`, `9848012345`.
-2. **Which salon.** The WhatsApp message they got names the salon. Otherwise ask for its name and area. If it was
-   more than one salon, do it once per salon.
+1. Open the ticket. Under **Who asked**, tap **Delete a walk-in's number**.
+2. The number they wrote from on WhatsApp is already filled in. If they asked about another number, change it (any
+   form is fine: `+91 98480 12345`, `098480 12345`, `9848012345`). Tap **Find salons**.
+3. You see every salon that has the number, with what it keeps ("2 walk-in visits · birthday saved").
+   - **No salon has it**: nothing to delete. Check the number with them.
+   - **One salon**: it is already chosen.
+   - **Several**: choose the ones they asked about, or **Choose all**. If they didn't say, ask them; "all" is fine
+     when they want the number gone everywhere.
+4. Tap **Next**. Check the number and the salons listed. Tap **Yes, delete +91 …**. It can't be undone.
+5. Each salon shows its own result:
+   - **"Deleted: …"**: done there.
+   - **"Nothing left here"**: it was already gone (an earlier try, or someone else).
+   - **"Not sure it went"** or **"Not deleted"**: tap **Try again for the salon(s) that failed**. Doing it twice is
+     safe.
+6. When the green line says **"Deleted +91 … at …"**, tell them.
 
-## Steps (super admin)
+Looking up is limited to **30 numbers an hour per person**. If you hit it, the sheet says when to try again. If it
+says "a short problem", wait a few seconds and tap **Find salons** again. Only look up a number the person asked
+about: each lookup shows where that number has been.
 
-1. Businesses → search the salon → open it.
-2. Scroll to **Walk-in's number** → **Delete a walk-in's number**.
-3. Type or paste the number. Read what goes (below). Tap **Next**.
-4. Check the number and the salon in the question "Delete +91 …?". Tap **Yes, delete +91 …**. It can't be undone.
-5. Read the result:
-   - **"Deleted +91 … at …"**: done. Tell them.
-   - **"… wasn't found at …"**: nothing had that number at this salon. Check the number and the salon with them.
-   - **"Nothing left for … "** after a network problem: the first try most likely did it. Tell them it's done.
-   - **Offline**: we can't tell whether it went through. Tap **Yes, delete** again when online: doing it twice is safe.
+## From a salon's page (super admins)
 
-## What goes (at that salon only)
+Businesses → search the salon → open it → **Walk-in's number** → **Delete a walk-in's number** → type the number →
+**Next** → **Yes, delete +91 …**. Use this when you already know the salon.
+
+## What goes (at each salon chosen)
 
 - The number on their walk-in visits there. The visits themselves stay, without the number (the salon's own
   day and money records).
@@ -43,14 +50,14 @@ the number. Field agents can't do it.
 
 ## What stays
 
-- Other salons' records of the number (do each salon they name).
+- The records of salons you didn't choose.
 - If they replied **STOP** on WhatsApp, that stays: it stops messages from every salon.
 - If they have a Clozest customer account, it isn't touched. Deleting an account is done by them in the customer app.
 
 ## What to tell them (simple words)
 
-"Done. {Salon} on Clozest no longer has your number, and you won't get messages from them about it. If another salon
-also has your number, tell us which one."
+"Done. {Salon(s)} on Clozest no longer have your number, and you won't get messages from them. If you visit again and
+give your number, the salon will have it again."
 
 ## Questions support may get
 
@@ -62,4 +69,4 @@ also has your number, tell us which one."
 ## Not done here
 
 - Nothing about the number is stored on the admin website or written to its logs. The backend's admin log records
-  only that a delete was made (who, when, the address and the answer), not the number.
+  only that a lookup or a delete was made (who, when, the address and the answer), not the number.
