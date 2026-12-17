@@ -68,6 +68,7 @@ export const EVENT_LABELS: Record<string, string> = {
   LATE_RETURN: 'Came back late',
   ACK_COVERED: 'Covered by the earlier acknowledgement',
   CALLED_BACK: 'Called them back',
+  ACCOUNT_DELETED: 'Account deleted on their request',
 }
 
 /**
