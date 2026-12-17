@@ -11,7 +11,7 @@ import { isSuperAdmin, isSupport } from '../../lib/roles'
 import { MarkAway } from '../team/MarkAway'
 import { dateIst, dateTimeIst, howLong, timeIst } from '../../lib/time'
 import { useNow } from '../../lib/useNow'
-import { callbackWaiting, isTicketView, proFirst, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES, VIEW_LABELS } from './labels'
+import { callbackWaiting, isTicketView, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES, VIEW_LABELS } from './labels'
 
 const VIEWS: TicketView[] = ['OPEN', 'WAITING', 'RESOLVED', 'DUE_SOON', 'OVERDUE', 'TO_TELL']
 
@@ -36,8 +36,8 @@ export function TicketList() {
   const stats = useTicketStats(superAdmin)
   const counts = useTicketCounts(true)
   const now = useNow(60_000)
-  // Pro salons' tickets first (priority support); the next page still follows the backend's last row
-  const rows = proFirst(list.data?.pages.flat() ?? [])
+  // In the backend's order: Pro salons' tickets first on every page (priority support), then newest activity
+  const rows = list.data?.pages.flat() ?? []
   const whoName = who ? stats.data?.people.find((p) => p.userId === who)?.name ?? 'One person' : null
   const requester = params.get('requester')
   const [text, setText] = useState(params.get('q') ?? '')

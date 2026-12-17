@@ -71,14 +71,6 @@ export const EVENT_LABELS: Record<string, string> = {
   ACCOUNT_DELETED: 'Account deleted on their request',
 }
 
-/**
- * Pro salons' tickets first (priority support), each group in the backend's order (newest activity first). Only the
- * rows on screen are reordered: the next page is still asked after the backend's last row (the caller keeps that).
- */
-export function proFirst(rows: TicketSummary[]): TicketSummary[] {
-  return [...rows.filter((t) => t.pro), ...rows.filter((t) => !t.pro)]
-}
-
 /** A call-back waiting: asked, not marked done. */
 export function callbackWaiting(t: Pick<TicketSummary, 'callbackAt' | 'callbackDoneAt'>): boolean {
   return Boolean(t.callbackAt) && !t.callbackDoneAt
