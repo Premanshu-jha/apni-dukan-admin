@@ -20,6 +20,16 @@ export function canStopAutoPay(s: SalonSubscription): boolean {
   return s.state === 'AUTOPAY' || s.googlePlay === true
 }
 
+/**
+ * After Stop AutoPay: stopped, or (autoPayStopPending, Divya's change; missing until then) asked of Razorpay and not
+ * confirmed yet, which the backend tries again by itself. Never "stopped" before Razorpay confirms.
+ */
+export function stoppedText(after: Pick<SalonSubscription, 'autoPayStopPending'>): string {
+  return after.autoPayStopPending
+    ? "AutoPay stop pending: we asked Razorpay to cancel it and it hasn't confirmed yet. It's tried again automatically until Razorpay confirms. Paid time stays; the owner can set AutoPay up again."
+    : 'AutoPay stopped. Paid time stays and nothing more is charged. The owner can set AutoPay up again.'
+}
+
 /** Check payment again reads a Razorpay subscription's paid invoices: only when there is one. */
 export function canCheckPayment(s: SalonSubscription): boolean {
   return s.state !== 'NONE' && Boolean(s.razorpayStatus)

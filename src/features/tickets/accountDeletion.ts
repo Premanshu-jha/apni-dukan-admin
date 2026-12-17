@@ -46,6 +46,13 @@ export function whatHappens(a: AccountToDelete): string[] {
   return lines
 }
 
+/**
+ * autoPayStopPending (backend #126): Razorpay was asked to cancel the AutoPay and hasn't confirmed yet. Never
+ * "stopped" until it has; the backend tries again by itself.
+ */
+export const AUTOPAY_STOP_PENDING =
+  "AutoPay stop pending: we asked Razorpay to cancel it and it hasn't confirmed yet. It's tried again automatically until Razorpay confirms; you don't need to do anything."
+
 /** The result, in words for support to tell them. */
 export interface DeletedSummary {
   title: string
@@ -57,13 +64,14 @@ export function deletedSummary(r: AccountDeleted, checked: AccountToDelete): Del
   if (r.alreadyDeleted) {
     return {
       title: 'This account was already deleted',
-      lines: ['It was deleted from this ticket before (by you, or by someone else at the same time). Nothing more was done.'],
+      lines: ['Support deleted it before (from this ticket or another one, by you or someone else). Nothing more was done.'],
     }
   }
   const lines: string[] = []
   if (r.shopClosed && checked.shop) {
     lines.push(`${salonLabel(checked.shop.shopCode, checked.shop.name)} is closed.`)
-    if (r.autoPayStopped) lines.push('AutoPay is stopped at Razorpay: nothing more is charged.')
+    if (r.autoPayStopped && r.autoPayStopPending) lines.push(AUTOPAY_STOP_PENDING)
+    else if (r.autoPayStopped) lines.push('AutoPay is stopped at Razorpay: nothing more is charged.')
     if (r.googlePlayStopped) lines.push('Google Play is stopped from renewing.')
     lines.push('Days already paid for are not refunded.')
   } else if (r.shopClosed) {
@@ -75,11 +83,16 @@ export function deletedSummary(r: AccountDeleted, checked: AccountToDelete): Del
 }
 
 /** The app's own refusals (409s with their own codes, e.g. BOOKING_SOON): shown as the backend sends them. */
-const OWN_CODES = new Set(['SUPPORT_ONLY', 'NOT_FOUND', 'REQUEST_NOT_VERIFIED', 'ACCOUNT_NOT_FOUND', 'TEAM_MEMBER', 'ACCOUNT_CHANGED', 'VALIDATION_FAILED', 'TOO_MANY_REQUESTS', 'SERVICE_BUSY'])
+const OWN_CODES = new Set(['SUPPORT_ONLY', 'NOT_FOUND', 'REQUEST_NOT_VERIFIED', 'CODE_NEEDED', 'CODE_NOT_NEEDED', 'ACCOUNT_NOT_FOUND', 'TEAM_MEMBER', 'ACCOUNT_CHANGED', 'VALIDATION_FAILED', 'TOO_MANY_REQUESTS', 'SERVICE_BUSY'])
 
 /** A 409 that isn't one of this flow's own: the app refuses to delete for now (a booking about to start, …). */
 export function isAppRefusal(e: unknown): boolean {
   return e instanceof ApiError && e.status === 409 && !OWN_CODES.has(e.code)
+}
+
+/** 409 CODE_NEEDED (backend #126): a ticket made by hand needs the code read back first. The sheet goes to that step. */
+export function needsCode(e: unknown): boolean {
+  return e instanceof ApiError && e.code === 'CODE_NEEDED'
 }
 
 /** 409 ACCOUNT_CHANGED: the ticket now names another account. The sheet offers Check again. */
@@ -111,6 +124,8 @@ export function deletionErrorText(e: unknown, deleting: boolean): string {
       return 'This account is on our team, so it is not deleted from a ticket. A super admin takes them off the team first (Team page), then you can delete it.'
     case 'ACCOUNT_CHANGED':
       return 'This ticket now leads to a different account than the one you checked. Nothing was deleted. Check again, and confirm who it is with them.'
+    case 'CODE_NEEDED':
+      return "This ticket was made by hand, so first send a code to their account's phone and type in the code they read out to you. Nothing was deleted."
     case 'VALIDATION_FAILED':
       return 'The request was missing which account to delete. Nothing was deleted. Check again, then delete.'
     case 'TOO_MANY_REQUESTS': {
@@ -123,4 +138,67 @@ export function deletionErrorText(e: unknown, deleting: boolean): string {
   if (isAppRefusal(e)) return `Not deleted: the app refuses for now. It says: "${e.message}" Tell them, and delete it once that is sorted.`
   if (e.status === 400) return `Not done: ${explain(e)}`
   return explain(e)
+}
+
+/** "We've sent a code to the number ending 45. Ask them to read it to you." (sentTo is "ending 45"). */
+export function codeSentText(sentTo: string): string {
+  return `We've sent a code to the number ${sentTo}. Ask them to read it to you.`
+}
+
+/** "28 minutes left (until 4:45 PM)" for the code's 30 minutes; null once over. */
+export function verifiedLeft(verifiedUntil: string, now: number): string | null {
+  const ms = Date.parse(verifiedUntil) - now
+  if (!(ms > 0)) return null
+  const minutes = Math.max(1, Math.ceil(ms / 60_000))
+  return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} left`
+}
+
+/**
+ * The code step's refusals (send-code and verify-code, backend #126): what to do next, in plain words. `step`: which
+ * call it was. WRONG_CODE says how many tries are left (details.attemptsLeft).
+ */
+export function codeErrorText(e: unknown, step: 'send' | 'verify'): string {
+  if (isNetwork(e)) {
+    return step === 'send'
+      ? "Not sure the code went: you're offline or the server can't be reached. Ask them if an SMS came; if not, send a new code."
+      : "You're offline or the server can't be reached. Try the code again."
+  }
+  if (!(e instanceof ApiError)) return explain(e)
+  const wait = () => {
+    const minutes = Math.max(1, Math.ceil((e.retryAfterSeconds ?? 60) / 60))
+    return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`
+  }
+  switch (e.code) {
+    case 'CODE_NOT_NEEDED':
+      return 'This request came from the app, WhatsApp or the account\'s email, so no code is needed. Close this and tap Delete their account again.'
+    case 'WRONG_CODE': {
+      const left = typeof e.details.attemptsLeft === 'number' ? e.details.attemptsLeft : null
+      return left === null
+        ? 'That code is not right. Ask them to read it again.'
+        : `That code is not right. Ask them to read it again: ${left} ${left === 1 ? 'try' : 'tries'} left.`
+    }
+    case 'TOO_MANY_ATTEMPTS':
+      return 'Too many wrong codes, so this code no longer works. Send a new code.'
+    case 'CODE_EXPIRED':
+      return 'This code has run out (codes last 10 minutes, and work once). Send a new code.'
+    case 'VALIDATION_FAILED':
+      return 'Type the 6 digits of the code they read out.'
+    case 'ACCOUNT_CHANGED':
+      return 'This ticket now leads to a different account than the one the code went to. Nothing was deleted. Send a new code.'
+    case 'TOO_MANY_CODES':
+    case 'TRY_LATER':
+      return `Too many codes were sent to this number just now. Try again in ${wait()}.`
+    case 'LOCKED_FOR_TODAY':
+      return 'Too many wrong codes today from here. Try again tomorrow, or ask them to write from the app or WhatsApp instead.'
+    case 'TOO_MANY_REQUESTS':
+      return `You've checked or deleted 30 accounts in the last hour, the most allowed. Try again in ${wait()}.`
+    case 'SMS_BUDGET':
+    case 'SMS_PAUSED':
+      return "We can't send codes right now (today's SMS limit was reached). Try again later, or ask them to write from the app or WhatsApp on the account's number."
+    case 'SMS_FAILED':
+      return "The SMS couldn't be sent. Try again in a minute."
+    case 'SERVICE_BUSY':
+      return "We're having a short problem, so nothing was sent. Try again in a few seconds."
+  }
+  return deletionErrorText(e, false)
 }

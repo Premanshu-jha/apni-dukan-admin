@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../api/errors'
 import type { AccountToDelete } from '../../api/types'
-import { deletedSummary, deletionErrorText, isAppRefusal, kindText, needsCheckAgain, shopLine, whatHappens, whoName } from './accountDeletion'
+import { AUTOPAY_STOP_PENDING, codeErrorText, codeSentText, deletedSummary, deletionErrorText, isAppRefusal, kindText, needsCheckAgain, needsCode, shopLine, verifiedLeft, whatHappens, whoName } from './accountDeletion'
 
 const customer: AccountToDelete = { userId: 'u1', kind: 'CUSTOMER', name: 'Ravi Customer', shop: null, deleted: false }
 const owner: AccountToDelete = {
@@ -82,5 +82,52 @@ describe('M13: delete an account from a ticket (backend #122)', () => {
     expect(isAppRefusal(err(400, 'BOOKING_SOON'))).toBe(false)
     expect(needsCheckAgain(err(409, 'ACCOUNT_CHANGED'))).toBe(true)
     expect(needsCheckAgain(err(409, 'TEAM_MEMBER'))).toBe(false)
+  })
+})
+
+describe('M13 for a ticket made by hand: a code read back first (backend #126)', () => {
+  it('says what to tell them, and how long the code counts', () => {
+    expect(codeSentText('ending 45')).toBe("We've sent a code to the number ending 45. Ask them to read it to you.")
+    const until = '2026-12-17T07:00:00Z'
+    const at = Date.parse(until)
+    expect(verifiedLeft(until, at - 30 * 60_000)).toBe('30 minutes left')
+    expect(verifiedLeft(until, at - 61_000)).toBe('2 minutes left')
+    expect(verifiedLeft(until, at - 1_000)).toBe('1 minute left')
+    expect(verifiedLeft(until, at)).toBeNull()
+  })
+
+  it("the code step's refusals in plain words", () => {
+    expect(codeErrorText(new ApiError(400, { code: 'WRONG_CODE', message: 'x', details: { attemptsLeft: 3 } }), 'verify')).toBe('That code is not right. Ask them to read it again: 3 tries left.')
+    expect(codeErrorText(new ApiError(400, { code: 'WRONG_CODE', message: 'x', details: { attemptsLeft: 1 } }), 'verify')).toMatch(/1 try left\.$/)
+    expect(codeErrorText(err(429, 'TOO_MANY_ATTEMPTS'), 'verify')).toBe('Too many wrong codes, so this code no longer works. Send a new code.')
+    expect(codeErrorText(err(400, 'CODE_EXPIRED'), 'verify')).toMatch(/run out .* Send a new code\.$/)
+    expect(codeErrorText(err(400, 'VALIDATION_FAILED'), 'verify')).toBe('Type the 6 digits of the code they read out.')
+    expect(codeErrorText(err(409, 'ACCOUNT_CHANGED'), 'verify')).toMatch(/different account than the one the code went to/)
+    expect(codeErrorText(err(409, 'CODE_NOT_NEEDED'), 'send')).toMatch(/no code is needed/)
+    expect(codeErrorText(err(404, 'ACCOUNT_NOT_FOUND'), 'send')).toMatch(/^This ticket doesn't lead to a Clozest account/)
+    expect(codeErrorText(err(409, 'TEAM_MEMBER'), 'send')).toMatch(/on our team/)
+    const soon = err(409, 'BOOKING_SOON', 'You have a booking starting within the hour.')
+    expect(codeErrorText(soon, 'send')).toBe('Not deleted: the app refuses for now. It says: "You have a booking starting within the hour." Tell them, and delete it once that is sorted.')
+    expect(codeErrorText(err(429, 'TOO_MANY_CODES', 'x', 420), 'send')).toBe('Too many codes were sent to this number just now. Try again in 7 minutes.')
+    expect(codeErrorText(err(429, 'TOO_MANY_REQUESTS', 'x', 60), 'send')).toMatch(/30 accounts in the last hour.*1 minute\.$/)
+    for (const code of ['SMS_BUDGET', 'SMS_PAUSED']) expect(codeErrorText(err(503, code), 'send'), code).toMatch(/^We can't send codes right now/)
+    expect(codeErrorText(err(503, 'SERVICE_BUSY', 'x', 5), 'send')).toBe("We're having a short problem, so nothing was sent. Try again in a few seconds.")
+    expect(codeErrorText(ApiError.network(), 'send')).toMatch(/^Not sure the code went/)
+  })
+
+  it('CODE_NEEDED from check or delete sends support to the code step', () => {
+    expect(needsCode(err(409, 'CODE_NEEDED'))).toBe(true)
+    expect(isAppRefusal(err(409, 'CODE_NEEDED'))).toBe(false)
+    expect(deletionErrorText(err(409, 'CODE_NEEDED'), false)).toMatch(/^This ticket was made by hand, so first send a code/)
+  })
+
+  it('AutoPay stop pending (Razorpay not confirmed yet) is never called stopped', () => {
+    const r = deletedSummary({ userId: 'u2', shopClosed: 's1', autoPayStopped: true, autoPayStopPending: true, googlePlayStopped: false, alreadyDeleted: false }, owner)
+    expect(r.lines).toContain(AUTOPAY_STOP_PENDING)
+    expect(r.lines).not.toContain('AutoPay is stopped at Razorpay: nothing more is charged.')
+    expect(AUTOPAY_STOP_PENDING).toMatch(/^AutoPay stop pending: .* tried again automatically/)
+    // An older backend (no field): stopped
+    const old = deletedSummary({ userId: 'u2', shopClosed: 's1', autoPayStopped: true, googlePlayStopped: false, alreadyDeleted: false }, owner)
+    expect(old.lines).toContain('AutoPay is stopped at Razorpay: nothing more is charged.')
   })
 })

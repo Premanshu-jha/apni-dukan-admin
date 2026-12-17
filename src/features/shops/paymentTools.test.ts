@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../api/errors'
 import type { SalonSubscription } from '../../api/types'
-import { appliedText, canCheckPayment, canStopAutoPay, checkText, paymentToolError, PLAN_REFUND_REASONS, rupeesOf, settledNoteProblem, stopReasonProblem } from './paymentTools'
+import { appliedText, stoppedText, canCheckPayment, canStopAutoPay, checkText, paymentToolError, PLAN_REFUND_REASONS, rupeesOf, settledNoteProblem, stopReasonProblem } from './paymentTools'
 
 const sub = (over: Partial<SalonSubscription>) => ({ state: 'AUTOPAY', razorpayStatus: 'ACTIVE', paidUntil: '2027-01-17T18:30:00Z', ...over }) as SalonSubscription
 
@@ -48,5 +48,13 @@ describe("super admins' payment tools (backend #117)", () => {
     expect(rupeesOf(199900)).toBe('₹1,999')
     expect(rupeesOf(33350)).toBe('₹333.50')
     expect(PLAN_REFUND_REASONS.SAME_MONTH).toBe('Paid twice for the same month')
+  })
+})
+
+describe('Stop AutoPay answering autoPayStopPending (Divya, coming)', () => {
+  it('pending says so and that it is retried; missing or false: stopped', () => {
+    expect(stoppedText({ autoPayStopPending: true })).toMatch(/^AutoPay stop pending: .*tried again automatically/)
+    expect(stoppedText({})).toMatch(/^AutoPay stopped\./)
+    expect(stoppedText({ autoPayStopPending: false })).toMatch(/^AutoPay stopped\./)
   })
 })
