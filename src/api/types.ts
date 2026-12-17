@@ -872,8 +872,8 @@ export interface SalonSubscription {
   /** The plans (Grow/Pro backend); missing from an older backend */
   plans?: SalonPlans | null
   /**
-   * After Stop AutoPay: the cancel was asked of Razorpay and it hasn't confirmed yet (tried again until it does).
-   * Coming with Divya's change; missing until then.
+   * The cancel was asked of Razorpay and it hasn't confirmed yet (tried again until it does): on the Stop AutoPay
+   * answer and on GET …/subscription (backend #124, M3; also after a closing). Missing from an older backend.
    */
   autoPayStopPending?: boolean
 }
@@ -893,6 +893,16 @@ export interface AppliedPayment {
   paymentId: string
   periodEnd: string | null
   result: string
+}
+
+/** GET /admin/subscriptions/waiting: the More menu's alert (super admins). */
+export interface SubscriptionsWaiting {
+  failingRefunds: number
+  /**
+   * AutoPay cancels Razorpay hasn't confirmed after 3 tries or an hour: they may still charge (backend #124, M3).
+   * Missing from an older backend.
+   */
+  cancelsStuck?: number
 }
 
 /**

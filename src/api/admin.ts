@@ -5,6 +5,7 @@ import type {
   AccountDeleted,
   AccountToDelete,
   CallbackWaiting,
+  SubscriptionsWaiting,
   DeletionCodeSent,
   DeletionCodeVerified,
   PaymentCheck,
@@ -137,7 +138,7 @@ export const adminApi = {
   /** Super admins (D6): salon plans' refunds that aren't going through, newest first, at most 200. */
   subscriptionRefundsFailing: () => api<SubscriptionRefundFailing[]>('GET', `${A}/subscriptions/refunds/failing`),
   /** Super admins: the menu's alert, {failingRefunds}. */
-  subscriptionsWaiting: () => api<{ failingRefunds: number }>('GET', `${A}/subscriptions/waiting`),
+  subscriptionsWaiting: () => api<SubscriptionsWaiting>('GET', `${A}/subscriptions/waiting`),
   /** Paid back by hand: off the list, never tried again (`note` 3 to 200 characters). 409 NOT_FAILING. */
   settleSubscriptionRefund: (paymentId: string, note: string) =>
     write<void>('POST', `${A}/subscriptions/refunds/${encodeURIComponent(paymentId)}/settled`, { note }),
@@ -221,8 +222,20 @@ export const adminApi = {
    * WRONG_STATUS when it isn't a call-back waiting (someone marked it already).
    */
   calledBack: (id: string) => write<TicketDetail>('POST', `${A}/tickets/${encodeURIComponent(id)}/called`),
-  /** Call-backs waiting (CallbackService.waitingList): oldest due first, at most 200. 404 for anyone not in support. */
-  callbacks: (signal?: AbortSignal) => api<CallbackWaiting[]>('GET', `${A}/tickets/callbacks`, { signal }),
+  /**
+   * Call-backs waiting (CallbackService.waitingList): oldest due first, 200 a page; `after`: the previous page's last
+   * row (backend #124: `afterDue` and `afterId`, both or neither). 404 for anyone not in support.
+   */
+  callbacks: (after: CallbackWaiting | null, signal?: AbortSignal) => {
+    const params = new URLSearchParams()
+    if (after) {
+      // Exactly as received: the backend reads the instant back
+      params.set('afterDue', after.dueAt)
+      params.set('afterId', after.ticketId)
+    }
+    const q = params.toString()
+    return api<CallbackWaiting[]>('GET', `${A}/tickets/callbacks${q ? `?${q}` : ''}`, { signal })
+  },
   /** Tickets by a number (CLZ-1042), mobile number or email (`q`), or one account's (`requester`). */
   searchTickets: (q: string | null, requester: string | null, signal?: AbortSignal, after: TicketSummary | null = null) => {
     const params = new URLSearchParams()
@@ -556,12 +569,22 @@ export function useSubscriptionsWaiting(enabled: boolean) {
   return useQuery({ queryKey: keys.subscriptionsWaiting, queryFn: adminApi.subscriptionsWaiting, enabled, staleTime: 30_000, refetchInterval: 60_000 })
 }
 
-/** Call-backs waiting (the most the backend lists: CallbackService.WAITING_MAX). */
-export const CALLBACKS_MAX = 200
+/** Call-backs waiting a page (CallbackService.WAITING_MAX); a shorter page is the last. */
+export const CALLBACKS_PAGE = 200
 
-/** Call-backs waiting, read again every 30 seconds while the view is in front (never in the background). */
+/**
+ * Call-backs waiting, oldest due first, a page at a time ("Show more call-backs"). Read again every 30 seconds while
+ * the view is in front (never in the background), while no more than two pages are loaded.
+ */
 export function useCallbacksWaiting() {
-  return useQuery({ queryKey: keys.callbacks, queryFn: ({ signal }) => adminApi.callbacks(signal), staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
+  return useInfiniteQuery({
+    queryKey: keys.callbacks,
+    initialPageParam: null as CallbackWaiting | null,
+    queryFn: ({ pageParam, signal }) => adminApi.callbacks(pageParam, signal),
+    getNextPageParam: (last: CallbackWaiting[]) => (last.length < CALLBACKS_PAGE ? undefined : last[last.length - 1]),
+    staleTime: 10_000,
+    refetchInterval: (query) => ((query.state.data?.pages.length ?? 0) <= REFRESHED_PAGES ? LIST_REFRESH_MS : false),
+  })
 }
 
 /** WhatsApp's link and failed events, read with the lists (a disconnected number shows a banner). */
