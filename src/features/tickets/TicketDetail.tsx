@@ -129,6 +129,8 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
   const [walkIn, setWalkIn] = useState(false)
   // M13: "Delete their account" is open
   const [deletingAccount, setDeletingAccount] = useState(false)
+  // The reply box in use: focused (or typed in, or files added). Until then it is one line, without its notes
+  const [composeOpen, setComposeOpen] = useState(false)
   const [optBusy, setOptBusy] = useState(false)
   const health = useWhatsAppHealth()
 
@@ -215,6 +217,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
   // Nothing typed or attached yet: there is nothing to have missed, so the latest message counts as seen (a reply of
   // files alone is a reply too: their new message must be read first)
   const composing = text.trim() !== '' || files.items.length > 0
+  const replyOpen = composeOpen || composing || unread
   useEffect(() => {
     if (!composing) setSeen(d.lastIncomingSeq)
   }, [d.lastIncomingSeq, composing])
@@ -312,8 +315,16 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
       title={t.number}
       footer={
         canReply ? (
-          // A short phone keeps the reply box compact: tighter gaps, a smaller box, the paperclip beside Send
-          <div className="flex flex-col gap-2 short:gap-1.5">
+          // A short phone keeps the reply box compact: tighter gaps, a smaller box, the paperclip beside Send. Until it is
+          // used (focused, typed in, files added) the box is one line and its notes are hidden, so the pinned reply and
+          // the tab bar don't take half a small screen (Ananya)
+          <div
+            className="flex flex-col gap-2 short:gap-1.5"
+            onFocus={() => setComposeOpen(true)}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setComposeOpen(false)
+            }}
+          >
             {feedback}
             {unread && (
               <Banner tone="warn">
@@ -328,20 +339,20 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
               label={`${t.status === 'RESOLVED' ? 'Reply' : 'Your reply'} (${
                 via === 'WHATSAPP' ? 'sent on WhatsApp' : via === 'APP' ? 'shown in their app' : via === 'BY_HAND' ? 'kept here: you send it yourself' : 'emailed to them'
               }${t.status === 'RESOLVED' ? '; opens it again' : ''})`}
-              rows={text.trim() ? 4 : 2}
+              rows={replyOpen ? (text.trim() ? 4 : 2) : 1}
               inputClassName="short:max-h-[5.5rem] short:py-1.5"
               value={text}
               onChange={(e) => setText(e.target.value)}
               error={tooLong ? `At most ${REPLY_MAX} characters (now ${length}).` : undefined}
-              placeholder="Hi, we've checked this and…"
+              placeholder={replyOpen ? "Hi, we've checked this and…" : 'Tap to write a reply'}
             />
-            {via === 'BY_HAND' && (
+            {replyOpen && via === 'BY_HAND' && (
               <p className="text-xs text-muted [overflow-wrap:anywhere]">Nothing is sent from here: {byHandWays} yourself, and keep what you told them here.</p>
             )}
-            {via === 'APP' && fromEmail && (
+            {replyOpen && via === 'APP' && fromEmail && (
               <p className="text-xs text-muted">Shown in their Clozest app (Need help, then My requests) with a notification. Nothing is emailed.</p>
             )}
-            {via === 'WHATSAPP' && wa && (
+            {replyOpen && via === 'WHATSAPP' && wa && (
               <p className="text-xs text-muted">
                 {wa.windowOpenUntil
                   ? `Goes on WhatsApp as a normal message (until ${dateTimeIst(wa.windowOpenUntil)}). Photos up to 5 MB and MP4 videos up to 16 MB go as WhatsApp photos and videos, other files (up to 10 MB) as documents; bigger ones as ${d.requesterId ? '"open it in the app"' : 'a link that works for an hour'}.`
@@ -351,8 +362,11 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
               </p>
             )}
             {d.requesterId !== null || via === 'WHATSAPP' ? (
-              <AttachmentPicker a={files} id="reply-files" disabled={busy !== null} iconWhenShort />
-            ) : (
+              // Kept mounted while the box is one line (its file input is the paperclip's), only out of sight
+              <div className={replyOpen ? '' : 'hidden'}>
+                <AttachmentPicker a={files} id="reply-files" disabled={busy !== null} iconWhenShort />
+              </div>
+            ) : !replyOpen ? null : (
               <p className="text-xs text-muted">
                 {fromEmail
                   ? "Files can't be sent from here: attach them to your own email to them."
@@ -361,7 +375,8 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             )}
             {files.sending && <p className="text-sm text-muted">Send works once the files have finished uploading.</p>}
             {files.failed && <p className="text-sm text-bad">A file didn't go up: try it again or remove it.</p>}
-            <div className="flex gap-2">
+            {/* Wraps rather than widening the page (360 px with large text); shown once the box is in use */}
+            <div className={`flex-wrap gap-2 ${replyOpen ? 'flex' : 'hidden'}`}>
               {(d.requesterId !== null || via === 'WHATSAPP') && <AttachIconButton a={files} id="reply-files" disabled={busy !== null} />}
               <Button variant="secondary" className="flex-1 whitespace-nowrap short:px-2" busy={busy === 'reply'} disabled={!replyReady || unread || busy !== null} onClick={() => void send(false)}>
                 Send reply
