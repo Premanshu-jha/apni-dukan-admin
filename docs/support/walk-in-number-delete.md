@@ -16,6 +16,9 @@ can't.
 
 ## Steps (from the ticket)
 
+The sheet (and More, and Call-backs waiting) also says whether **WhatsApp messages** to walk-ins are **live** or **not
+live yet**. While not live, no reminder or birthday wish to walk-ins goes out on WhatsApp from Clozest.
+
 1. Open the ticket. Under **Who asked**, tap **Delete a walk-in's number**.
 2. The number they wrote from on WhatsApp is already filled in. If they asked about another number, change it (any
    form is fine: `+91 98480 12345`, `098480 12345`, `9848012345`). Tap **Find salons**.
@@ -132,8 +135,8 @@ confirmed their number is not enough.
 - **A shop owner**: the shop is **closed first**: it leaves the app, bookings ahead are cancelled, and everyone
   working there is taken off it. Its **AutoPay is stopped at Razorpay** (nothing more is charged) and a **Google Play
   subscription stops renewing**. **Days already paid for are not refunded.** Then the account is deleted.
-  If the result says **"AutoPay stop pending"**, Razorpay hasn't confirmed the cancel yet. You don't need to do
-  anything: it is tried again automatically until Razorpay confirms. If they write later that they were charged,
+  If the result says **"AutoPay stop pending"** or **"Google Play stop pending"**, Razorpay (or Google) hasn't confirmed it yet. You don't need
+  to do anything: it is tried again automatically until they confirm. If they write later that they were charged,
   give the ticket to a super admin.
 - The ticket's History says "Account deleted on their request" (and, for a ticket made by hand, that a code was sent
   and read back). The super admins get an email about every deletion by support. The team's change log keeps who did it, when, the

@@ -344,7 +344,10 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
   is right, and "Deleted: their loyalty here" after.
 - Focus goes on to the next row (or the result) after Called them, Mark paid back and Yes, stop AutoPay, and the
   ticket's number in Call-backs waiting is a 48 px target (Ananya's review).
-- Scenario rows PR1–PR31 (renumbered from P1–P29 so every id is unique: the Privacy section keeps P1–P15), A1–A27, W27 (updated) and W28–W29.
+- **Walk-ins' WhatsApp status** (backend `fix/panel2-kiran` `964f2c0`, `GET /admin/system/whatsapp {live}`): "WhatsApp
+  messages: not live yet" (or "live") in More, Call-backs waiting and the walk-in number tools, so support knows whether
+  reminders really go. The M13 result reads **Google Play stop pending** from `googlePlayStopPending`.
+- Scenario rows PR1–PR32 (renumbered from P1–P29 so every id is unique: the Privacy section keeps P1–P15), A1–A28, W27 (updated) and W28–W29.
 
 ### Unreleased — deleting one walk-in's number (M11, backend `feat/grow-pro`)
 
