@@ -1,7 +1,7 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { adminApi, CALLBACKS_MAX, keys, useCallbacksWaiting } from '../../api/admin'
+import { adminApi, keys, useCallbacksWaiting } from '../../api/admin'
 import { explain, isApiError, isNetwork } from '../../api/errors'
 import type { CallbackWaiting } from '../../api/types'
 import { useAdmin } from '../../app/guards'
@@ -19,7 +19,7 @@ export function callbackOverdue(c: Pick<CallbackWaiting, 'overdue' | 'dueAt'>, n
 
 /**
  * /tickets/callbacks (backend #117): Pro salon owners who asked us to call them back and haven't been called yet,
- * oldest due first, with their sign-in number and the salon. "Called them" marks one done (POST …/{id}/called), as on
+ * oldest due first (200 a page, then Show more call-backs), with their sign-in number and the salon. "Called them" marks one done (POST …/{id}/called), as on
  * the ticket. A support person sees the ones they hold; a super admin all, with who holds each.
  */
 export function CallbacksWaiting() {
@@ -31,7 +31,7 @@ export function CallbacksWaiting() {
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ tone: 'good' | 'bad' | 'warn'; text: string } | null>(null)
   const sending = useRef(false)
-  const rows = list.data ?? []
+  const rows = list.data?.pages.flat() ?? []
 
   async function called(c: CallbackWaiting) {
     if (sending.current) return
@@ -40,7 +40,9 @@ export function CallbacksWaiting() {
     setNotice(null)
     try {
       await adminApi.calledBack(c.ticketId)
-      qc.setQueryData<CallbackWaiting[]>(keys.callbacks, (old) => old?.filter((x) => x.ticketId !== c.ticketId))
+      qc.setQueryData<InfiniteData<CallbackWaiting[]>>(keys.callbacks, (old) =>
+        old ? { ...old, pages: old.pages.map((page) => page.filter((x) => x.ticketId !== c.ticketId)) } : old,
+      )
       setNotice({ tone: 'good', text: `Marked ${c.number} as called back.` })
     } catch (e) {
       if (isApiError(e, 'WRONG_STATUS')) setNotice({ tone: 'warn', text: `Someone already marked ${c.number} as called back. The list now shows what is left.` })
@@ -63,13 +65,12 @@ export function CallbacksWaiting() {
       {notice && <Banner tone={notice.tone}>{notice.text}</Banner>}
       {list.isPending ? (
         <Loading />
-      ) : list.isError ? (
+      ) : list.isError && !list.data ? (
         <ErrorState message={explain(list.error)} onRetry={() => void list.refetch()} />
       ) : rows.length === 0 ? (
         <EmptyState title="No call-backs waiting" body="When a Pro salon owner taps Call me back in the app, it shows here and on their ticket." />
       ) : (
         <>
-          {rows.length >= CALLBACKS_MAX && <Banner tone="warn">Only the first {CALLBACKS_MAX} are shown, the ones due first. Call these, and the rest come up.</Banner>}
           <ul aria-label="Call-backs waiting" className="flex flex-col gap-2">
             {rows.map((c) => (
               <li key={c.ticketId}>
@@ -111,6 +112,16 @@ export function CallbacksWaiting() {
               </li>
             ))}
           </ul>
+          {list.hasNextPage && (
+            <Button variant="secondary" busy={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+              Show more call-backs
+            </Button>
+          )}
+          {list.isFetchNextPageError && (
+            <p role="alert" className="text-sm text-bad">
+              Couldn&apos;t load more call-backs: {explain(list.error)}. Tap Show more call-backs to try again.
+            </p>
+          )}
         </>
       )}
     </Page>

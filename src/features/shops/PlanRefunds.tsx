@@ -1,12 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { adminApi, keys, useSubscriptionRefundsFailing } from '../../api/admin'
+import { adminApi, keys, useSubscriptionRefundsFailing, useSubscriptionsWaiting } from '../../api/admin'
 import { explain, fieldError, isApiError } from '../../api/errors'
 import type { SubscriptionRefundFailing } from '../../api/types'
 import { Banner, Button, Card, EmptyState, ErrorState, Loading, Page, Sheet, TextArea } from '../../components/ui'
 import { dateTimeIst } from '../../lib/time'
-import { PLAN_REFUND_REASONS, PLAN_REFUNDS_MAX, rupeesOf, settledNoteProblem } from './paymentTools'
+import { cancelsStuckText, PLAN_REFUND_REASONS, PLAN_REFUNDS_MAX, rupeesOf, settledNoteProblem, settleErrorText } from './paymentTools'
 
 /**
  * /payments/refunds (super admins, backend #117 D6): salon plans' refunds that aren't going through (Razorpay failed
@@ -16,6 +16,7 @@ import { PLAN_REFUND_REASONS, PLAN_REFUNDS_MAX, rupeesOf, settledNoteProblem } f
 export function PlanRefunds() {
   const list = useSubscriptionRefundsFailing()
   const rows = list.data ?? []
+  const cancelsStuck = useSubscriptionsWaiting(true).data?.cancelsStuck ?? 0
   const [settling, setSettling] = useState<SubscriptionRefundFailing | null>(null)
   const [notice, setNotice] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null)
   return (
@@ -24,6 +25,12 @@ export function PlanRefunds() {
         Refunds of salon plan payments that Razorpay keeps failing, newest first. Refund it by hand in Razorpay&apos;s dashboard with the payment id, then tap
         Paid back by hand and say how.
       </p>
+      {cancelsStuck > 0 && (
+        <Banner tone="bad">
+          <span className="block font-semibold">{cancelsStuckText(cancelsStuck)}</span>
+          <span className="mt-1 block">The server keeps asking Razorpay to cancel. Each such salon&apos;s page says &quot;AutoPay stop pending&quot;.</span>
+        </Banner>
+      )}
       {notice && <Banner tone={notice.tone}>{notice.text}</Banner>}
       {list.isPending ? (
         <Loading />
@@ -96,6 +103,7 @@ function SettleSheet({ refund, onClose, onDone }: { refund: SubscriptionRefundFa
       onDone({ tone: 'good', text: `Marked paid back by hand: ${what}. It won't be tried again.` })
     } catch (e) {
       if (isApiError(e, 'NOT_FAILING')) {
+        void qc.invalidateQueries({ queryKey: keys.subscriptionsWaiting })
         await qc.invalidateQueries({ queryKey: keys.subscriptionRefundsFailing })
         onDone({ tone: 'bad', text: `${what}: this refund isn't waiting any more (it went through, or someone marked it). The list now shows what is left.` })
         return
@@ -128,7 +136,7 @@ function SettleSheet({ refund, onClose, onDone }: { refund: SubscriptionRefundFa
           }}
           error={(tried && problem) || fieldError(error, 'note') || undefined}
         />
-        {error !== null && !fieldError(error, 'note') && <Banner tone="bad">{explain(error)}</Banner>}
+        {error !== null && !fieldError(error, 'note') && <Banner tone="bad">{settleErrorText(error)}</Banner>}
         <Button type="submit" busy={busy}>
           Mark paid back
         </Button>
