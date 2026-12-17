@@ -100,13 +100,19 @@ barber or a shop owner. It is the same deletion as **Delete account** in the app
 
 **Who:** support people (on tickets given to them) and super admins, from the ticket. Field agents can't.
 
-**Only for a request we can trust:** it came from the app, from WhatsApp, from an email we could prove was theirs,
-or from a ticket you made by hand whose phone they confirmed. If not, the sheet tells you to ask them to **write
-from the account's email, or on WhatsApp from the account's mobile number**, and delete it from that ticket.
+**Only for a request we can trust:** it came from the app, from WhatsApp, or from an email we could prove was
+theirs. If not, the sheet tells you to ask them to **write from the account's email, or on WhatsApp from the
+account's mobile number**, and delete it from that ticket. **A ticket you made by hand** (from an email you copied
+in) needs one more step first: a code by SMS to their account's phone, read back to you (below). Your tick that you
+confirmed their number is not enough.
 
 ### Steps
 
 1. Open the ticket. Under **Who asked**, tap **Delete their account**. Nothing is deleted yet.
+   - **A ticket made by hand starts with "First, a code to their phone".** Tap **Send code**. Tell them: *"We've
+     sent a code to the number ending 45. Please read it to me."* (The sheet shows the last two digits; it never
+     shows the number.) Type the 6 digits and tap **Check the code**. When it says **"Code checked: 30 minutes left
+     to check and delete"**, go on below. If the 30 minutes run out, the sheet asks for a new code.
 2. Tap **Check who it is**. You see the name, and either "A customer's account" or "Owner of #1042 {salon}" with
    the salon's status. Under **If you delete it** it says exactly what happens.
 3. **Confirm with them that this is their account.** Want to tell them anything? Reply on the ticket now: after the
@@ -123,7 +129,11 @@ from the account's email, or on WhatsApp from the account's mobile number**, and
 - **A shop owner**: the shop is **closed first**: it leaves the app, bookings ahead are cancelled, and everyone
   working there is taken off it. Its **AutoPay is stopped at Razorpay** (nothing more is charged) and a **Google Play
   subscription stops renewing**. **Days already paid for are not refunded.** Then the account is deleted.
-- The ticket's History says "Account deleted on their request". The team's change log keeps who did it, when, the
+  If the result says **"AutoPay stop pending"**, Razorpay hasn't confirmed the cancel yet. You don't need to do
+  anything: it is tried again automatically until Razorpay confirms. If they write later that they were charged,
+  give the ticket to a super admin.
+- The ticket's History says "Account deleted on their request" (and, for a ticket made by hand, that a code was sent
+  and read back). The super admins get an email about every deletion by support. The team's change log keeps who did it, when, the
   ticket, the account and the shop, never a phone or an email.
 
 ### When it refuses (it says so in the sheet)
@@ -138,6 +148,12 @@ from the account's email, or on WhatsApp from the account's mobile number**, and
 | "This ticket isn't yours any more" | It was given to someone else. Nothing was deleted. |
 | "30 accounts in the last hour" | The most per person in an hour (checks count too). Try again when it says. |
 | "A short problem" / "Not sure it went" | Tap again: it is safe. An account is never deleted twice; a second try says "already deleted". |
+| "This ticket was made by hand, so first send a code…" | The code's 30 minutes ran out (or it was never sent). Send a new code and type in what they read out. |
+| "That code is not right… 3 tries left" | Ask them to read it again, slowly. |
+| "Too many wrong codes" / "This code has run out" | Tap **Send a new code** (codes last 10 minutes and work once; 5 wrong tries end a code). |
+| "Too many codes were sent to this number just now" | At most 3 codes to a phone in 10 minutes. Wait the minutes it says. |
+| "We can't send codes right now" | Today's SMS limit was reached. Try later, or ask them to write from the app or WhatsApp on the account's number. |
+| "…a different account than the one the code went to" | The ticket was linked to someone else meanwhile. Send a new code and confirm the name with them. |
 
 ### Questions support may get
 
