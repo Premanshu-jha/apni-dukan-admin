@@ -351,6 +351,13 @@ export class MockApi {
   subscriptionsEnforced = false
   /** A salon's plans (SubscriptionService.PlansView) and Google Play AutoPay, over the default (Grow, nothing waiting). */
   subscriptionPlans = new Map<string, { plans?: Json; googlePlay?: boolean }>()
+  /**
+   * Check payment again (SubscriptionService.checkPayments, backend #117): per salon, its paid invoices at Razorpay and
+   * the ones whose webhook was lost (applied once, then gone).
+   */
+  razorpayInvoices = new Map<string, { paid: number; missed: Array<{ paymentId: string; periodEnd: string; result: string }> }>()
+  /** Salon plans' refunds that aren't going through (SubscriptionAdmin.failingRefunds), newest first. */
+  planRefundsFailing: Json[] = []
   extra = new Map<string, ShopExtra>()
   /** Shops (ids) the signed-in admin works in (owner, helper or barber): decisions and notes answer 403 OWN_SHOP. */
   memberOf = new Set<string>()
@@ -1629,8 +1636,21 @@ export class MockApi {
         })
         .map((s) => this.view(s)))
     }
+    // Salon plans' refunds that aren't going through (SubscriptionAdmin, backend #117 D6): super admins only
+    if (p === '/admin/subscriptions/refunds/failing' && method === 'GET') return isSuper ? ok(200, this.planRefundsFailing.slice(0, 200)) : superOnly()
+    if (p === '/admin/subscriptions/waiting' && method === 'GET') return isSuper ? ok(200, { failingRefunds: this.planRefundsFailing.length }) : superOnly()
+    const settled = p.match(/^\/admin\/subscriptions\/refunds\/([^/]+)\/settled$/)
+    if (settled && method === 'POST') {
+      if (!isSuper) return superOnly()
+      const how = typeof body?.note === 'string' ? body.note.trim() : ''
+      if (how.length < 3 || how.length > 200) return invalid({ note: '3 to 200 characters' })
+      const before = this.planRefundsFailing.length
+      this.planRefundsFailing = this.planRefundsFailing.filter((r) => r.paymentId !== decodeURIComponent(settled[1]))
+      if (this.planRefundsFailing.length === before) return fail(409, 'NOT_FAILING', "This refund isn't one still to make.")
+      return ok(204)
+    }
     // A salon's subscription (ShopAdminController): anyone who sees the salon reads it; a super admin ends a test salon's trial
-    const subPath = p.match(/^\/admin\/shops\/([^/]+)\/subscription(\/end-trial)?$/)
+    const subPath = p.match(/^\/admin\/shops\/([^/]+)\/subscription(\/end-trial|\/stop-autopay|\/check-payment)?$/)
     if (subPath) {
       const shop = this.shops.find((s) => s.id === subPath[1])
       if (!shop || !this.sees(shop)) return fail(404, 'NOT_FOUND', 'No such shop.')
@@ -1664,7 +1684,37 @@ export class MockApi {
         }
       }
       if (!subPath[2] && method === 'GET') return ok(200, view())
-      if (subPath[2] && method === 'POST') {
+      // SubscriptionAdmin (backend #117): super admins only, then the reason (3 to 300), then the subscription
+      if (subPath[2] === '/stop-autopay' && method === 'POST') {
+        if (!isSuper) return superOnly()
+        const why = typeof body?.reason === 'string' ? body.reason.trim() : ''
+        if (why.length < 3 || why.length > 300) return invalid({ reason: '3 to 300 characters' })
+        const s = this.subscriptions.get(shop.id as string)
+        if (!s) return fail(409, 'SUBSCRIPTION_NOT_STARTED', "This salon's subscription hasn't started yet.")
+        const extra = this.subscriptionPlans.get(shop.id as string) ?? {}
+        const running = s.status === 'AUTHENTICATED' || s.status === 'ACTIVE' || s.status === 'PENDING'
+        if (!running && !extra.googlePlay) return fail(409, 'NO_AUTOPAY', 'This salon has no AutoPay to stop.')
+        // Razorpay's subscription (and a Google Play renewal) cancelled; paid time stays
+        s.status = 'CANCELLED'
+        this.subscriptionPlans.set(shop.id as string, { ...extra, googlePlay: false })
+        this.extra.get(shop.id as string)?.timeline.unshift({ at: new Date().toISOString(), event: 'NOTE', byName: this.user.name, byAdmin: true, reason: null, note: `AutoPay stopped by a super admin: ${why}`, checklist: [] })
+        return ok(200, view())
+      }
+      if (subPath[2] === '/check-payment' && method === 'POST') {
+        if (!isSuper) return superOnly()
+        const s = this.subscriptions.get(shop.id as string)
+        if (!s) return fail(409, 'SUBSCRIPTION_NOT_STARTED', "This salon's subscription hasn't started yet.")
+        if (!s.status) return fail(409, 'NO_AUTOPAY', 'This salon has no Razorpay subscription.')
+        const inv = this.razorpayInvoices.get(shop.id as string) ?? { paid: 0, missed: [] }
+        const applied = inv.missed
+        // Each applied once, exactly as its subscription.charged webhook would have been (paid time)
+        for (const a of applied) if (a.result === 'UPDATED' && (!s.paidUntil || a.periodEnd > s.paidUntil)) s.paidUntil = a.periodEnd
+        this.razorpayInvoices.set(shop.id as string, { paid: inv.paid, missed: [] })
+        const found = applied.length === 0 ? 'nothing missed' : `${applied.length} applied (${applied.map((a) => `${a.paymentId}: ${a.result}`).join(', ')})`
+        this.extra.get(shop.id as string)?.timeline.unshift({ at: new Date().toISOString(), event: 'NOTE', byName: this.user.name, byAdmin: true, reason: null, note: `Payment checked again with Razorpay by a super admin: ${inv.paid} paid invoices, ${found}`, checklist: [] })
+        return ok(200, { paidInvoices: inv.paid, applied, subscription: view() })
+      }
+      if (subPath[2] === '/end-trial' && method === 'POST') {
         if (!isSuper) return superOnly()
         const s = this.subscriptions.get(shop.id as string)
         // SubscriptionService.endTrialNow: the trial ends now; what was paid and AutoPay stay (an unapproved checkout goes)

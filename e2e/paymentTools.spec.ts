@@ -1,0 +1,142 @@
+import { expect, signedIn, test } from './helpers'
+
+const DAY = 86_400_000
+const STOP = (id: string) => `/api/v1/admin/shops/${id}/subscription/stop-autopay`
+const CHECK = (id: string) => `/api/v1/admin/shops/${id}/subscription/check-payment`
+
+test("a super admin stops a salon's AutoPay (backend #117 D5): why, what happens, a second tap; the section and timeline after", async ({ page, context, api }) => {
+  const shop = api.addShop({ name: 'Shine Salon', type: 'SALON', status: 'APPROVED' })
+  api.subscriptions.set(shop.id as string, { trialEndsAt: new Date(Date.now() - 40 * DAY).toISOString(), paidUntil: new Date(Date.now() + 10 * DAY).toISOString(), status: 'ACTIVE' })
+  api.subscriptionPlans.set(shop.id as string, { googlePlay: true })
+  await signedIn(context, api)
+  await page.goto(`/shops/${shop.id}`)
+  const section = page.getByRole('region', { name: 'Subscription' })
+  await expect(section).toContainText('AutoPay on')
+  await section.getByRole('button', { name: 'Stop AutoPay' }).click()
+
+  const sheet = page.getByRole('dialog', { name: "Stop this salon's AutoPay?" })
+  await expect(sheet.getByRole('list', { name: 'What happens' })).toContainText('and its Google Play subscription stops renewing: nothing more is charged.')
+  await expect(sheet).toContainText('Days already paid for stay. Nothing is refunded.')
+  const reason = sheet.getByLabel("Why (goes on the salon's timeline)")
+  await expect(reason).toBeFocused()
+  await sheet.getByRole('button', { name: 'Yes, stop AutoPay' }).click()
+  await expect(sheet).toContainText('Say why, in a few words')
+  expect(api.calls.filter((c) => c.path === STOP(shop.id as string))).toHaveLength(0)
+
+  await reason.fill('Owner asked on CLZ-1042: closing for a month')
+  api.slow.set('/stop-autopay', 300)
+  await sheet.getByRole('button', { name: 'Yes, stop AutoPay' }).dblclick()
+  await expect(section.getByRole('status')).toContainText('AutoPay stopped. Paid time stays and nothing more is charged.')
+  expect(api.calls.filter((c) => c.path === STOP(shop.id as string)).map((c) => c.body)).toEqual([{ reason: 'Owner asked on CLZ-1042: closing for a month' }])
+  await expect(section).toContainText('Paid (AutoPay off)')
+  await expect(section.getByRole('button', { name: 'Stop AutoPay' })).toHaveCount(0)
+  await expect(page.getByText('AutoPay stopped by a super admin: Owner asked on CLZ-1042: closing for a month')).toBeVisible()
+})
+
+test('Stop AutoPay refused: someone stopped it meanwhile (409 NO_AUTOPAY), the reason refused (400); an ordinary admin sees neither tool', async ({ page, context, api }) => {
+  const shop = api.addShop({ name: 'Shine Salon', type: 'SALON', status: 'APPROVED', assignedTo: { id: 'u1', name: 'Asha Field' } })
+  api.subscriptions.set(shop.id as string, { trialEndsAt: new Date(Date.now() - 40 * DAY).toISOString(), paidUntil: new Date(Date.now() + 10 * DAY).toISOString(), status: 'ACTIVE' })
+  await signedIn(context, api)
+  await page.goto(`/shops/${shop.id}`)
+  const section = page.getByRole('region', { name: 'Subscription' })
+  await section.getByRole('button', { name: 'Stop AutoPay' }).click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByLabel("Why (goes on the salon's timeline)").fill('Owner asked')
+  api.failOnce.set('/stop-autopay', { status: 400, code: 'VALIDATION_FAILED', message: 'Some fields are not valid', details: { reason: '3 to 300 characters' } })
+  await sheet.getByRole('button', { name: 'Yes, stop AutoPay' }).click()
+  await expect(sheet).toContainText('3 to 300 characters')
+  api.subscriptions.get(shop.id as string)!.status = 'CANCELLED'
+  await sheet.getByRole('button', { name: 'Yes, stop AutoPay' }).click()
+  await expect(section.getByRole('alert')).toContainText('This salon has no AutoPay to stop (it may have been stopped already). The section now shows it.')
+  await expect(section.getByRole('button', { name: 'Stop AutoPay' })).toHaveCount(0)
+})
+
+test('an ordinary admin sees no payment tools on a salon with AutoPay', async ({ page, context, api }) => {
+  const shop = api.addShop({ name: 'Shine Salon', type: 'SALON', status: 'APPROVED', assignedTo: { id: 'u1', name: 'Asha Field' } })
+  api.subscriptions.set(shop.id as string, { trialEndsAt: new Date(Date.now() - 40 * DAY).toISOString(), paidUntil: new Date(Date.now() + 10 * DAY).toISOString(), status: 'ACTIVE' })
+  await signedIn(context, api, 'ADMIN')
+  await page.goto(`/shops/${shop.id}`)
+  const section = page.getByRole('region', { name: 'Subscription' })
+  await expect(section).toContainText('AutoPay on')
+  await expect(section.getByRole('button')).toHaveCount(0)
+})
+
+test('Check payment again (D7): a missed payment applied once, then nothing missed; Razorpay not answering', async ({ page, context, api }) => {
+  const shop = api.addShop({ name: 'Shine Salon', type: 'SALON', status: 'APPROVED' })
+  const until = new Date(Date.now() + 2 * DAY).toISOString()
+  const next = new Date(Date.now() + 32 * DAY).toISOString()
+  api.subscriptions.set(shop.id as string, { trialEndsAt: new Date(Date.now() - 40 * DAY).toISOString(), paidUntil: until, status: 'ACTIVE' })
+  api.razorpayInvoices.set(shop.id as string, { paid: 2, missed: [{ paymentId: 'pay_N1x2y3z4', periodEnd: next, result: 'UPDATED' }] })
+  await signedIn(context, api)
+  await page.goto(`/shops/${shop.id}`)
+  const section = page.getByRole('region', { name: 'Subscription' })
+
+  api.failOnce.set('/check-payment', { status: 503, code: 'PAYMENTS_UNAVAILABLE', message: 'Razorpay did not answer.' })
+  await section.getByRole('button', { name: 'Check payment again' }).click()
+  await expect(section.getByRole('alert')).toContainText("Razorpay didn't answer, so nothing was changed. Try again in a minute.")
+
+  api.slow.set('/check-payment', 300)
+  await section.getByRole('button', { name: 'Check payment again' }).dblclick()
+  const found = section.getByRole('status')
+  await expect(found).toContainText('Checked 2 paid payments at Razorpay: 1 was missed and is applied now')
+  await expect(found).toContainText(/pay_N1x2y3z4 \(to \d{1,2} \w{3} \d{4}\): paid time added/)
+  await expect(found).toContainText(/Paid until \d{1,2} \w{3} \d{4}\./)
+  expect(api.calls.filter((c) => c.path === CHECK(shop.id as string))).toHaveLength(2)
+  expect(api.subscriptions.get(shop.id as string)?.paidUntil).toBe(next)
+
+  await section.getByRole('button', { name: 'Check payment again' }).click()
+  await expect(found).toContainText('Checked 2 paid payments at Razorpay: nothing was missed')
+  await expect(page.getByText(/Payment checked again with Razorpay by a super admin: 2 paid invoices, nothing missed/)).toBeVisible()
+})
+
+test('Refunds failing (D6): the More alert, the list with what to do, Paid back by hand with how; someone else did it; empty', async ({ page, context, api }) => {
+  const shop = api.addShop({ name: 'Sri Lakshmi Ladies Beauty Parlour and Bridal Studio, Hanamkonda', type: 'SALON', status: 'APPROVED' })
+  const now = Date.now()
+  api.planRefundsFailing = [
+    { paymentId: 'pay_R2', shopId: shop.id, shopName: shop.name, amountPaise: 199900, reason: 'SAME_MONTH', attempts: 3, failures: 1, createdAt: new Date(now - 2 * DAY).toISOString(), lastTriedAt: new Date(now - DAY).toISOString() },
+    { paymentId: 'pay_R1', shopId: shop.id, shopName: shop.name, amountPaise: 33350, reason: 'LATE_DIFFERENCE', attempts: 1, failures: 1, createdAt: new Date(now - 5 * DAY).toISOString(), lastTriedAt: null },
+  ]
+  await signedIn(context, api)
+  await page.goto('/more')
+  const link = page.getByRole('link', { name: /Payments: refunds failing/ })
+  await expect(link).toContainText('2 failing')
+  await link.click()
+  await expect(page).toHaveURL(/\/payments\/refunds$/)
+  const items = page.getByRole('list', { name: 'Refunds failing' }).getByRole('listitem')
+  await expect(items).toHaveCount(2)
+  await expect(items.nth(0)).toContainText('₹1,999')
+  await expect(items.nth(0)).toContainText('Paid twice for the same month')
+  await expect(items.nth(0)).toContainText('Tried 3 times, failed 1 time · last tried')
+  await expect(items.nth(0)).toContainText('pay_R2')
+  await expect(items.nth(1)).toContainText('₹333.50')
+  await expect(items.nth(1)).toContainText('A plan change paid too late')
+
+  await items.nth(0).getByRole('button', { name: /Paid back by hand: ₹1,999/ }).click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('button', { name: 'Mark paid back' }).click()
+  await expect(sheet).toContainText('Say how it was paid back')
+  await sheet.getByLabel('How it was paid back').fill('Refunded by hand in Razorpay, 17 Dec')
+  await sheet.getByRole('button', { name: 'Mark paid back' }).click()
+  await expect(page.getByRole('status')).toContainText(`Marked paid back by hand: ₹1,999 to ${shop.name}. It won't be tried again.`)
+  await expect(items).toHaveCount(1)
+  expect(api.calls.find((c) => c.path.endsWith('/refunds/pay_R2/settled'))?.body).toEqual({ note: 'Refunded by hand in Razorpay, 17 Dec' })
+
+  // Someone else marked the other meanwhile
+  api.planRefundsFailing = []
+  await items.nth(0).getByRole('button', { name: /Paid back by hand/ }).click()
+  await sheet.getByLabel('How it was paid back').fill('UPI to the owner')
+  await sheet.getByRole('button', { name: 'Mark paid back' }).click()
+  await expect(page.getByRole('alert')).toContainText("this refund isn't waiting any more")
+  await expect(page.getByText('No refunds failing')).toBeVisible()
+
+  // Back in More: no alert now
+  await page.getByRole('button', { name: 'Back' }).click()
+  await expect(page.getByRole('link', { name: /Payments: refunds failing/ })).not.toContainText(/\d+ failing/)
+})
+
+test('an ordinary admin has no Payments in More', async ({ page, context, api }) => {
+  await signedIn(context, api, 'ADMIN')
+  await page.goto('/more')
+  await expect(page.getByRole('link', { name: /Payments/ })).toHaveCount(0)
+  expect(api.calls.some((c) => c.path.includes('/admin/subscriptions/'))).toBe(false)
+})
