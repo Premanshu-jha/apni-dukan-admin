@@ -354,7 +354,8 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
   `REFUNDING_AFTER_STOP` and `AFTER_STOP` in words.
 - **A ticket on a small phone with large text** (Ananya): the reply row wraps instead of widening the page past 360
   px, and the pinned reply box is one line ("Tap to write a reply") until it is used; its notes and buttons show when it
-  is focused.
+  is focused. Closed, one short line still says when a reply won't go the usual way (sent by hand, shown in the app,
+  WhatsApp's template first, or waiting until they write).
 - Scenario rows PR1–PR38 (renumbered from P1–P29 so every id is unique: the Privacy section keeps P1–P15), A1–A28, W27 (updated) and W28–W29.
 
 ### Unreleased — deleting one walk-in's number (M11, backend `feat/grow-pro`)
