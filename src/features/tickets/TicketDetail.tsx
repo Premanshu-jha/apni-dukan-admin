@@ -294,6 +294,17 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
   const guestNumber = wa?.phone && d.requesterId === null
   const hasPhone = d.profile.some((s) => s.lines.some((l) => l.startsWith('Phone: ')))
   const fromEmail = t.source === 'EMAIL_MANUAL'
+  // While the box is one line, how a reply will reach them when that isn't the usual (the full notes show when open)
+  const closedNote =
+    via === 'BY_HAND'
+      ? 'Nothing is sent from here: you send it yourself.'
+      : via === 'APP' && fromEmail
+        ? 'Shown in their Clozest app; nothing is emailed.'
+        : via === 'WHATSAPP' && wa && !wa.windowOpenUntil
+          ? wa.templateReady
+            ? `No WhatsApp from them in 24 hours: it sends "We replied to ${t.number}" first.`
+            : 'No WhatsApp from them in 24 hours: your reply waits until they write again.'
+          : null
   const ackBy = dateTimeIst(new Date(new Date(t.createdAt).getTime() + 24 * 60 * 60 * 1000).toISOString())
   // BY_HAND: how support reaches them themselves (the address, and the phone the email gave)
   const byHandWays = [d.requesterEmail ? `email ${d.requesterEmail}` : null, wa?.phone ? `call ${wa.phone}` : null].filter(Boolean).join(' or ') || 'email or call them'
@@ -346,6 +357,12 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
               error={tooLong ? `At most ${REPLY_MAX} characters (now ${length}).` : undefined}
               placeholder={replyOpen ? "Hi, we've checked this and…" : 'Tap to write a reply'}
             />
+            {/* Closed: the one delivery note that changes what support should expect, in a short line */}
+            {!replyOpen && closedNote && (
+              <p className="text-xs text-muted [overflow-wrap:anywhere]" data-testid="reply-closed-note">
+                {closedNote}
+              </p>
+            )}
             {replyOpen && via === 'BY_HAND' && (
               <p className="text-xs text-muted [overflow-wrap:anywhere]">Nothing is sent from here: {byHandWays} yourself, and keep what you told them here.</p>
             )}
