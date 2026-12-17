@@ -141,6 +141,7 @@ test("a phone that is an account's links it, matched by the number only, and the
   api.whatsappOff = true
   await page.reload()
   await expect(page.getByLabel('Your reply (shown in their app)')).toBeVisible()
+  await page.getByLabel('Your reply (shown in their app)').focus()
   await expect(page.getByText('Shown in their Clozest app (Need help, then My requests) with a notification. Nothing is emailed.')).toBeVisible()
 })
 
@@ -153,6 +154,7 @@ test('a phone that can get WhatsApp: replies go there, the template first since 
   await expect(page.getByText('Phone (typed in):')).toBeVisible()
   await expect(page.getByRole('link', { name: '+91 90000 00777' })).toHaveAttribute('href', 'tel:+919000000777')
   await expect(page.getByLabel('Your reply (sent on WhatsApp)')).toBeVisible()
+  await page.getByLabel('Your reply (sent on WhatsApp)').focus()
   await expect(page.getByText(/WhatsApp first sends "We replied to CLZ-1001" with a Show reply button/)).toBeVisible()
   await expect(page.getByText(/Not acknowledged/)).toHaveCount(0)
 })

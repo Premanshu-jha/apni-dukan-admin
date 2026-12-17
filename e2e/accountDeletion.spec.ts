@@ -391,3 +391,29 @@ test("M13: an owner's Google Play renewal Google hasn't confirmed stopping reads
   await expect(status).toContainText("Google Play stop pending: we asked Google to stop the renewal and it hasn't confirmed yet. It's tried again automatically until Google confirms")
   await expect(status).not.toContainText('Google Play is stopped from renewing')
 })
+
+test.describe('a 360 px phone with 130% text (Ananya)', () => {
+  test.use({ viewport: { width: 360, height: 740 } })
+
+  test('the ticket page and the deletion code sheet never go past 360 px; the reply row wraps; the reply box is one line until used', async ({ page, context, api }) => {
+    await asSupport(context, api)
+    const t = handMade(api)
+    await page.goto(`/tickets/${t.id}`)
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '130%'
+    })
+    const width = () => page.evaluate(() => document.documentElement.scrollWidth)
+    expect(await width()).toBeLessThanOrEqual(360)
+    // Opened, the reply's buttons wrap rather than widening the page
+    await page.locator('#ticket-reply').focus()
+    await expect(page.getByRole('button', { name: 'Send & resolve' })).toBeVisible()
+    expect(await width()).toBeLessThanOrEqual(360)
+    await page.locator('#ticket-reply').blur()
+    await page.getByRole('button', { name: 'Delete their account' }).click()
+    const sheet = page.getByRole('dialog', { name: 'First, a code to their phone' })
+    await expect(sheet).toBeVisible()
+    expect(await width()).toBeLessThanOrEqual(360)
+    const send = (await sheet.getByRole('button', { name: 'Send code' }).boundingBox())!
+    expect(send.x + send.width).toBeLessThanOrEqual(360)
+  })
+})
