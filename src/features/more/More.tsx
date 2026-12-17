@@ -9,6 +9,7 @@ import { signOutHere } from '../auth/signOut'
 import { useKiranaWaiting } from '../../api/kirana'
 import { useSubscriptionsWaiting } from '../../api/admin'
 import { cancelsStuckText } from '../shops/paymentTools'
+import { WalkInWhatsAppStatus } from '../../components/WalkInWhatsAppStatus'
 import { badgeText, kiranaScreensFor, waitingTotal } from '../kirana/menu'
 
 /**
@@ -37,6 +38,7 @@ export function More() {
           </Pill>
         </div>
       </Card>
+      <WalkInWhatsAppStatus />
       {kirana.length > 0 && (
         <Link
           to="/kirana"

@@ -4,6 +4,7 @@ import { isNetwork, phoneError } from '../../api/errors'
 import type { WalkInHolder, WalkInNumberDeleted } from '../../api/types'
 import { Banner, Button, Field, Sheet } from '../../components/ui'
 import { normalizePhone } from '../../lib/phone'
+import { WalkInWhatsAppStatus } from '../../components/WalkInWhatsAppStatus'
 import { deletedText, heldText, LOYALTY_ONLY_NOTE, lookupErrorText, loyaltyOnly, runErrorText, salonLabel, shownNumber, WHAT_GOES_EACH, WHAT_STAYS } from '../shops/walkInNumber'
 
 /** The lookup lists at most this many salons (SalonSupportService.LOOKUP_SALONS). */
@@ -107,6 +108,7 @@ export function WalkInNumberSheet({ prefill, onClose }: { prefill: string | null
         {step.at === 'enter' && (
           <form onSubmit={(e) => void lookup(e)} noValidate className="flex flex-col gap-4">
             <p className="text-sm text-muted">Someone who visited a salon as a walk-in wants their number deleted there. Find the salons that have it.</p>
+            <WalkInWhatsAppStatus />
             <Field
               id="walk-in-lookup-phone"
               autoFocus

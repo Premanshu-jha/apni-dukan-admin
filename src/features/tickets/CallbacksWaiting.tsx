@@ -6,6 +6,7 @@ import { explain, isApiError, isNetwork } from '../../api/errors'
 import type { CallbackWaiting } from '../../api/types'
 import { useAdmin } from '../../app/guards'
 import { Banner, Button, Card, EmptyState, ErrorState, Loading, Page, Pill } from '../../components/ui'
+import { WalkInWhatsAppStatus } from '../../components/WalkInWhatsAppStatus'
 import { telUrl } from '../../lib/links'
 import { isSuperAdmin } from '../../lib/roles'
 import { dateTimeIst } from '../../lib/time'
@@ -68,6 +69,7 @@ export function CallbacksWaiting() {
         Pro salon owners who asked us to call them back. Call each on their sign-in number, then tap Called them. Each is due by 10 am the morning after
         they asked; the one due first is at the top.
       </p>
+      <WalkInWhatsAppStatus />
       {notice && (
         <div id="callbacks-notice" tabIndex={-1} className="outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-xl">
           <Banner tone={notice.tone}>{notice.text}</Banner>

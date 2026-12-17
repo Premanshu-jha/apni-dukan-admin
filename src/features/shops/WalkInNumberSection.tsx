@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { adminApi } from '../../api/admin'
 import { explain, isNetwork, phoneError } from '../../api/errors'
 import type { AdminShop, WalkInNumberDeleted } from '../../api/types'
+import { WalkInWhatsAppStatus } from '../../components/WalkInWhatsAppStatus'
 import { Banner, Button, Card, Field, Sheet } from '../../components/ui'
 import { normalizePhone } from '../../lib/phone'
 import { resultText, shownNumber, WHAT_GOES, WHAT_STAYS } from './walkInNumber'
@@ -17,6 +18,7 @@ export function WalkInNumberSection({ shop }: { shop: AdminShop }) {
     <section aria-labelledby="walk-in-number" className="flex flex-col gap-2">
       <h2 id="walk-in-number" className="font-semibold">Walk-in's number</h2>
       <Card className="flex flex-col gap-3 text-sm">
+        <WalkInWhatsAppStatus />
         {shop.status === 'CLOSED' ? (
           <p className="text-muted">This salon is closed: its walk-in numbers were already deleted when it closed.</p>
         ) : (
