@@ -141,6 +141,10 @@ test('Call-backs waiting (backend #117): oldest due first with the number and sa
   const items = page.getByRole('list', { name: 'Call-backs waiting' }).getByRole('listitem')
   await expect(items).toHaveCount(2)
   await expect(items.nth(0)).toContainText(late.number)
+  // The ticket's link is a 48 px target (Ananya A2)
+  const link = await items.nth(0).getByRole('link', { name: late.number }).boundingBox()
+  expect(link!.height).toBeGreaterThanOrEqual(48)
+  expect(link!.width).toBeGreaterThanOrEqual(48)
   await expect(items.nth(0)).toContainText(/Overdue: due \w{3} \d{1,2} \w{3}, 10:00 AM/)
   await expect(items.nth(0)).toContainText('Lakshmi Beauty Parlour and Bridal Studio, Hanamkonda')
   await expect(items.nth(0).getByRole('link', { name: '98480 12345' })).toHaveAttribute('href', 'tel:+919848012345')
@@ -155,11 +159,14 @@ test('Call-backs waiting (backend #117): oldest due first with the number and sa
   await expect(page.getByRole('status')).toContainText(`Marked ${late.number} as called back.`)
   expect(api.calledTimes('POST', `/api/v1/admin/tickets/${late.id}/called`)).toBe(1)
   await expect(items).toHaveCount(1)
+  // Focus goes on to the next call-back, not lost (Ananya A1)
+  await expect(items.nth(0).getByRole('button', { name: `Called them: ${soon.number}` })).toBeFocused()
 
   // Someone else marked the other meanwhile
   soon.callbackDoneAt = new Date().toISOString()
   await items.nth(0).getByRole('button', { name: `Called them: ${soon.number}` }).click()
   await expect(page.getByText(`Someone already marked ${soon.number} as called back. The list now shows what is left.`)).toBeVisible()
+  await expect(page.locator('#callbacks-notice')).toBeFocused()
   await expect(page.getByText('No call-backs waiting')).toBeVisible()
 
   // The ticket opens from the list; Back returns to the tickets

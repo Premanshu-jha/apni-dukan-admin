@@ -27,6 +27,8 @@ test("a super admin stops a salon's AutoPay (backend #117 D5): why, what happens
   api.slow.set('/stop-autopay', 300)
   await sheet.getByRole('button', { name: 'Yes, stop AutoPay' }).dblclick()
   await expect(section.getByRole('status')).toContainText('AutoPay stopped. Paid time stays and nothing more is charged.')
+  // The Stop AutoPay button is gone: focus is on the result, not lost (Ananya A1)
+  await expect(page.locator(`#subscription-message-${shop.id}`)).toBeFocused()
   expect(api.calls.filter((c) => c.path === STOP(shop.id as string)).map((c) => c.body)).toEqual([{ reason: 'Owner asked on CLZ-1042: closing for a month' }])
   await expect(section).toContainText('Paid (AutoPay off)')
   await expect(section.getByRole('button', { name: 'Stop AutoPay' })).toHaveCount(0)
@@ -119,6 +121,8 @@ test('Refunds failing (D6): the More alert, the list with what to do, Paid back 
   await sheet.getByRole('button', { name: 'Mark paid back' }).click()
   await expect(page.getByRole('status')).toContainText(`Marked paid back by hand: ₹1,999 to ${shop.name}. It won't be tried again.`)
   await expect(items).toHaveCount(1)
+  // On to the next refund (Ananya A1)
+  await expect(items.nth(0).getByRole('button', { name: /Paid back by hand: ₹333.50/ })).toBeFocused()
   expect(api.calls.find((c) => c.path.endsWith('/refunds/pay_R2/settled'))?.body).toEqual({ note: 'Refunded by hand in Razorpay, 17 Dec' })
 
   // Someone else marked the other meanwhile
@@ -127,6 +131,7 @@ test('Refunds failing (D6): the More alert, the list with what to do, Paid back 
   await sheet.getByLabel('How it was paid back').fill('UPI to the owner')
   await sheet.getByRole('button', { name: 'Mark paid back' }).click()
   await expect(page.getByRole('alert')).toContainText("this refund isn't waiting any more")
+  await expect(page.locator('#plan-refunds-notice')).toBeFocused()
   await expect(page.getByText('No refunds failing')).toBeVisible()
 
   // Back in More: no alert now
