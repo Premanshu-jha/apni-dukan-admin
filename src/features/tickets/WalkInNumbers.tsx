@@ -174,7 +174,7 @@ export function WalkInNumberSheet({ prefill, onClose }: { prefill: string | null
             <p className="text-sm [overflow-wrap:anywhere]">
               This deletes <span className="font-semibold">{shownNumber(step.phone)}</span>{' '}
               {step.chosen.length === 1 ? 'at' : `at these ${step.chosen.length} salons`}: the number on their walk-in visits, their
-              WhatsApp yes, their birthday, come-back reminders and waiting messages. This can't be undone.
+              WhatsApp yes, their birthday, come-back reminders, waiting messages and their loyalty there. This can't be undone.
             </p>
             <ul className="flex flex-col gap-1 text-sm font-semibold" aria-label="Salons to delete it at">
               {step.chosen.map((h) => (

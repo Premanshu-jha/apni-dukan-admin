@@ -17,7 +17,7 @@ test("support deletes one walk-in's number at a salon: what goes, a second step 
   const field = sheet.getByLabel("Walk-in's mobile number")
   await expect(field).toBeFocused()
   // What goes is said before anything is sent (the backend has no preview)
-  await expect(sheet.getByRole('list', { name: 'What goes' }).getByRole('listitem')).toHaveCount(4)
+  await expect(sheet.getByRole('list', { name: 'What goes' }).getByRole('listitem')).toHaveCount(5)
   await expect(sheet).toContainText('If they replied STOP, that stays')
 
   // Not a number yet: said on the field, nothing sent
@@ -62,7 +62,7 @@ test("support deletes one walk-in's number at a salon: what goes, a second step 
   api.slow.clear()
   await page.getByRole('dialog').getByRole('button', { name: 'Yes, delete +91 98480 99999' }).click()
   await expect(page.getByRole('status')).toContainText(`+91 98480 99999 wasn't found at #${salon.shopCode} Sharma Hair`)
-  await expect(page.getByRole('dialog')).toContainText('nothing was deleted')
+  await expect(page.getByRole('dialog')).toContainText('If loyalty was still kept for it here (counted visits, unused rewards), that is deleted now.')
 })
 
 test('walk-in number: offline, a lost answer (trying again is safe), Back keeps the number, Cancel', async ({ page, context, api }) => {

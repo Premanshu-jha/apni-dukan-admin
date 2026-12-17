@@ -179,7 +179,7 @@ test('walk-in deletes from a ticket: one salon fails (a lost answer, a salon gon
   // Trying again sends only the failed one; it finds nothing left and says so
   const before = api.calledTimes('POST', DELETE)
   await sheet.getByRole('button', { name: 'Try again for the salon that failed' }).click()
-  await expect(rows.nth(0)).toContainText('Nothing left here: it was already deleted')
+  await expect(rows.nth(0)).toContainText('Nothing left here: no visit or birthday had the number any more')
   await expect(rows.nth(1)).toContainText('Deleted: gone from 2 walk-in visits')
   expect(api.calledTimes('POST', DELETE)).toBe(before + 1)
   await expect(page.getByRole('status')).toContainText('Deleted +91 90000 00777 at 2 salons')

@@ -125,7 +125,7 @@ function DeleteSheet({ shop, onClose }: { shop: AdminShop; onClose: () => void }
           <p className="text-sm [overflow-wrap:anywhere]">
             This deletes <span className="font-semibold">{shownNumber(step.phone)}</span> at{' '}
             <span className="font-semibold">{salon}</span>: the number on their walk-in visits, their WhatsApp yes, their
-            birthday, come-back reminders and waiting messages. This can't be undone.
+            birthday, come-back reminders, waiting messages and their loyalty there. This can't be undone.
           </p>
           {error !== null && (
             <Banner tone="bad">

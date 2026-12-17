@@ -308,7 +308,9 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
   birthday) → choose one or all → the same second step naming the number and the salons → one delete per salon, one
   after another, each with its own result; "Try again" sends only the failed ones. The lookup's 429
   `TOO_MANY_REQUESTS` (30 an hour per person) says when to try again; 503 `SERVICE_BUSY` asks for a short wait (not
-  repeated on its own). Support note: `docs/support/walk-in-number-delete.md`; scenario rows W1–W26.
+  repeated on its own). Support note: `docs/support/walk-in-number-delete.md`; scenario rows W1–W27.
+- What goes now names the number's loyalty at that salon too (counted visits, unused rewards: backend cecafee). The
+  delete's answer doesn't count loyalty, so "wasn't found" / "Nothing left here" no longer say nothing was deleted.
 
 ### Unreleased — round 3 of adding to open requests (backend V115, #103)
 

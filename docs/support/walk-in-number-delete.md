@@ -26,12 +26,14 @@ can't.
 4. Tap **Next**. Check the number and the salons listed. Tap **Yes, delete +91 …**. It can't be undone.
 5. Each salon shows its own result:
    - **"Deleted: …"**: done there.
-   - **"Nothing left here"**: it was already gone (an earlier try, or someone else).
+   - **"Nothing left here"**: no visit or birthday had the number any more (an earlier try, or someone else). Any
+     loyalty still kept for it there is deleted by this try, so it is done.
    - **"Not sure it went"** or **"Not deleted"**: tap **Try again for the salon(s) that failed**. Doing it twice is
      safe.
 6. When the green line says **"Deleted +91 … at …"**, tell them.
 
-Looking up is limited to **30 numbers an hour per person**. If you hit it, the sheet says when to try again. If it
+Looking up is limited to **30 lookups an hour per person** (each tap on Find salons counts, even for the same
+number). If you hit it, the sheet says when to try again. If it
 says "a short problem", wait a few seconds and tap **Find salons** again. Only look up a number the person asked
 about: each lookup shows where that number has been.
 
@@ -40,6 +42,12 @@ about: each lookup shows where that number has been.
 Businesses → search the salon → open it → **Walk-in's number** → **Delete a walk-in's number** → type the number →
 **Next** → **Yes, delete +91 …**. Use this when you already know the salon.
 
+**Loyalty only (rare):** **Find salons** lists a salon only while it has a walk-in visit or a birthday with the
+number. If the person says a salon still counts their visits or holds a reward for them but the salon isn't listed,
+give the ticket to a super admin with the salon's name: the delete from that salon's page removes the loyalty too.
+It then says "… wasn't found at …" (no visit or birthday had the number) and that any loyalty kept there is deleted
+now: that is done.
+
 ## What goes (at each salon chosen)
 
 - The number on their walk-in visits there. The visits themselves stay, without the number (the salon's own
@@ -47,17 +55,21 @@ Businesses → search the salon → open it → **Walk-in's number** → **Delet
 - Their yes to WhatsApp messages from that salon.
 - Their birthday saved there.
 - Come-back reminders, and WhatsApp messages from that salon still waiting to go.
+- Their loyalty there: visits counted toward a reward, and rewards not used yet. A reward already used stays in the
+  salon's records, without the number.
 
 ## What stays
 
 - The records of salons you didn't choose.
-- If they replied **STOP** on WhatsApp, that stays: it stops messages from every salon.
+- If they replied **STOP** on WhatsApp, that stays: it stops messages from every salon. (A STOP had already deleted
+  their birthdays at every salon.)
 - If they have a Clozest customer account, it isn't touched. Deleting an account is done by them in the customer app.
 
 ## What to tell them (simple words)
 
-"Done. {Salon(s)} on Clozest no longer have your number, and you won't get messages from them. If you visit again and
-give your number, the salon will have it again."
+"Done. {Salon(s)} on Clozest no longer have your number, and you won't get messages from them. Your loyalty there
+(visits counted toward a reward and any reward not used yet) is deleted with it. If you visit again and give your
+number, the salon will have it again, and loyalty starts from zero."
 
 ## Questions support may get
 
@@ -65,8 +77,13 @@ give your number, the salon will have it again."
   unless they reply STOP, which stops all.
 - *"Can the salon add me again?"* Yes, if they give the salon their number again on a later visit.
 - *"Did you delete my visits?"* No, only the number on them: the salon's record of the visit stays, without it.
+- *"What about my reward?"* A reward not used yet and the visits counted toward one are deleted with the number.
+  If they want to use a reward first, do the delete after their visit.
 
 ## Not done here
 
-- Nothing about the number is stored on the admin website or written to its logs. The backend's admin log records
-  only that a lookup or a delete was made (who, when, the address and the answer), not the number.
+- Nothing about the number is stored on the admin website or written to its logs. On the backend, the team's change
+  log (admin_events) keeps who, when, the action (lookup or delete) and the counts (salons found; walk-in rows and
+  birthday deleted). It never keeps the number or which salons. (Separately, the security log notes every change
+  made on the admin website: who, when, the kind of request and whether it worked; the number travels in the
+  request's body, which isn't logged.)
