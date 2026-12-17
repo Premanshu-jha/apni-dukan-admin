@@ -53,6 +53,10 @@ export function whatHappens(a: AccountToDelete): string[] {
 export const AUTOPAY_STOP_PENDING =
   "AutoPay stop pending: we asked Razorpay to cancel it and it hasn't confirmed yet. It's tried again automatically until Razorpay confirms; you don't need to do anything."
 
+/** googlePlayStopPending: Google was asked to stop the renewal and hasn't confirmed yet; never "stopped" until then. */
+export const GOOGLE_PLAY_STOP_PENDING =
+  "Google Play stop pending: we asked Google to stop the renewal and it hasn't confirmed yet. It's tried again automatically until Google confirms; you don't need to do anything."
+
 /** The result, in words for support to tell them. */
 export interface DeletedSummary {
   title: string
@@ -72,7 +76,8 @@ export function deletedSummary(r: AccountDeleted, checked: AccountToDelete): Del
     lines.push(`${salonLabel(checked.shop.shopCode, checked.shop.name)} is closed.`)
     if (r.autoPayStopped && r.autoPayStopPending) lines.push(AUTOPAY_STOP_PENDING)
     else if (r.autoPayStopped) lines.push('AutoPay is stopped at Razorpay: nothing more is charged.')
-    if (r.googlePlayStopped) lines.push('Google Play is stopped from renewing.')
+    if (r.googlePlayStopped && r.googlePlayStopPending) lines.push(GOOGLE_PLAY_STOP_PENDING)
+    else if (r.googlePlayStopped) lines.push('Google Play is stopped from renewing.')
     lines.push('Days already paid for are not refunded.')
   } else if (r.shopClosed) {
     lines.push(`Their ${checked.shop ? shopWord(checked.shop) : 'shop'} is closed.`)

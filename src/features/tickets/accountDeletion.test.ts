@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../api/errors'
 import type { AccountToDelete } from '../../api/types'
-import { AUTOPAY_STOP_PENDING, codeErrorText, codeSentText, DELETE_CODE_SCRIPT, deletedSummary, deletionErrorText, isAppRefusal, kindText, needsCheckAgain, needsCode, shopLine, verifiedLeft, whatHappens, whoName } from './accountDeletion'
+import { GOOGLE_PLAY_STOP_PENDING, AUTOPAY_STOP_PENDING, codeErrorText, codeSentText, DELETE_CODE_SCRIPT, deletedSummary, deletionErrorText, isAppRefusal, kindText, needsCheckAgain, needsCode, shopLine, verifiedLeft, whatHappens, whoName } from './accountDeletion'
 
 const customer: AccountToDelete = { userId: 'u1', kind: 'CUSTOMER', name: 'Ravi Customer', shop: null, deleted: false }
 const owner: AccountToDelete = {
@@ -130,5 +130,19 @@ describe('M13 for a ticket made by hand: a code read back first (backend #126)',
     // An older backend (no field): stopped
     const old = deletedSummary({ userId: 'u2', shopClosed: 's1', autoPayStopped: true, googlePlayStopped: false, alreadyDeleted: false }, owner)
     expect(old.lines).toContain('AutoPay is stopped at Razorpay: nothing more is charged.')
+  })
+})
+
+describe('Google Play stop pending (backend fix/panel2-kiran)', () => {
+  it('says pending, never stopped, until Google confirms; an older backend: stopped', async () => {
+    const r = deletedSummary({ userId: 'u2', shopClosed: 's1', autoPayStopped: false, googlePlayStopped: true, googlePlayStopPending: true, alreadyDeleted: false }, owner)
+    expect(r.lines).toContain(GOOGLE_PLAY_STOP_PENDING)
+    expect(r.lines).not.toContain('Google Play is stopped from renewing.')
+    const old = deletedSummary({ userId: 'u2', shopClosed: 's1', autoPayStopped: false, googlePlayStopped: true, alreadyDeleted: false }, owner)
+    expect(old.lines).toContain('Google Play is stopped from renewing.')
+    const { walkInWhatsAppText } = await import('../../components/WalkInWhatsAppStatus')
+    expect(walkInWhatsAppText(false).title).toBe('WhatsApp messages: not live yet')
+    expect(walkInWhatsAppText(false).body).toMatch(/don't go out yet/)
+    expect(walkInWhatsAppText(true).title).toBe('WhatsApp messages: live')
   })
 })
