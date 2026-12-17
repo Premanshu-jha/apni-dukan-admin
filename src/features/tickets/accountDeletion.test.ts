@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../api/errors'
 import type { AccountToDelete } from '../../api/types'
-import { AUTOPAY_STOP_PENDING, codeErrorText, codeSentText, deletedSummary, deletionErrorText, isAppRefusal, kindText, needsCheckAgain, needsCode, shopLine, verifiedLeft, whatHappens, whoName } from './accountDeletion'
+import { AUTOPAY_STOP_PENDING, codeErrorText, codeSentText, DELETE_CODE_SCRIPT, deletedSummary, deletionErrorText, isAppRefusal, kindText, needsCheckAgain, needsCode, shopLine, verifiedLeft, whatHappens, whoName } from './accountDeletion'
 
 const customer: AccountToDelete = { userId: 'u1', kind: 'CUSTOMER', name: 'Ravi Customer', shop: null, deleted: false }
 const owner: AccountToDelete = {
@@ -88,6 +88,7 @@ describe('M13: delete an account from a ticket (backend #122)', () => {
 describe('M13 for a ticket made by hand: a code read back first (backend #126)', () => {
   it('says what to tell them, and how long the code counts', () => {
     expect(codeSentText('ending 45')).toBe("We've sent a code to the number ending 45. Ask them to read it to you.")
+    expect(DELETE_CODE_SCRIPT).toBe('This code is to DELETE your Clozest account. Only read it to me if you asked us to delete it.')
     const until = '2026-12-17T07:00:00Z'
     const at = Date.parse(until)
     expect(verifiedLeft(until, at - 30 * 60_000)).toBe('30 minutes left')

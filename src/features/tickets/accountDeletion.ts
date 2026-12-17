@@ -140,6 +140,12 @@ export function deletionErrorText(e: unknown, deleting: boolean): string {
   return explain(e)
 }
 
+/**
+ * What support says before asking for the code. The SMS uses the generic sign-in template, which doesn't say "delete"
+ * (a deletion template needs a new DLT registration, Premanshu's step for later), so the person must hear it from us.
+ */
+export const DELETE_CODE_SCRIPT = 'This code is to DELETE your Clozest account. Only read it to me if you asked us to delete it.'
+
 /** "We've sent a code to the number ending 45. Ask them to read it to you." (sentTo is "ending 45"). */
 export function codeSentText(sentTo: string): string {
   return `We've sent a code to the number ${sentTo}. Ask them to read it to you.`
