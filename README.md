@@ -342,7 +342,9 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
   and status: don't pay by hand) in words.
 - **Walk-in lookup lists loyalty-only salons** (backend #120): "Loyalty only" (or "… · loyalty"), why deleting there
   is right, and "Deleted: their loyalty here" after.
-- Scenario rows P1–P29, A1–A27, W27 (updated) and W28–W29.
+- Focus goes on to the next row (or the result) after Called them, Mark paid back and Yes, stop AutoPay, and the
+  ticket's number in Call-backs waiting is a 48 px target (Ananya's review).
+- Scenario rows PR1–PR31 (renumbered from P1–P29 so every id is unique: the Privacy section keeps P1–P15), A1–A27, W27 (updated) and W28–W29.
 
 ### Unreleased — deleting one walk-in's number (M11, backend `feat/grow-pro`)
 
