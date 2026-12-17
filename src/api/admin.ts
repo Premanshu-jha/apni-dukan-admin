@@ -168,7 +168,10 @@ export const adminApi = {
   /** M13, step 2: deletes the account step 1 named (`userId`), closing the shop it owns first. Safe to send again. */
   deleteAccount: (ticketId: string, userId: string) =>
     write<AccountDeleted>('POST', `${A}/tickets/${encodeURIComponent(ticketId)}/account-deletion`, { userId }),
-  /** A page of tickets, newest activity first; `after` is the previous page's last row (null: the first page). */
+  /**
+   * A page of tickets: Pro salons' first, then newest activity (every view but TO_TELL, which is by when the 24 hours
+   * run out); `after` is the previous page's last row (null: the first page).
+   */
   tickets: (view: TicketView, assignee: string | null, after: TicketSummary | null, signal?: AbortSignal, pro = false) => {
     const params = new URLSearchParams({ view })
     if (assignee) params.set('assignee', assignee)
@@ -178,6 +181,9 @@ export const adminApi = {
       // Exactly as received: the backend reads the instant back to the microsecond
       params.set('before', after.lastMessageAt)
       params.set('beforeId', after.id)
+      // Pro salons' tickets come first on every page (backend #117): the cursor is (pro, lastMessageAt, id). An older
+      // backend sends no pro: then nothing is sent and the backend reads it from that ticket
+      if (after.pro !== undefined) params.set('beforePro', String(after.pro))
     }
     return api<TicketSummary[]>('GET', `${A}/tickets?${params}`, { signal })
   },
