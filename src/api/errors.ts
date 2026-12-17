@@ -71,6 +71,8 @@ export const ADMIN_MESSAGES: Record<string, string> = {
   STRIKE_NOT_FOUND: 'This strike was already removed, maybe by someone else. The list now shows what is left.',
   INVALID_PHONE: "That isn't a valid mobile number. Check the 10 digits.",
   SUPER_ADMIN_ONLY: 'Only a super admin can do this.',
+  SUPPORT_ONLY: "Only support people and super admins can delete a walk-in's number.",
+  SHOP_NOT_FOUND: "This salon isn't there any more. Nothing was deleted. Go back to the list and find the salon again.",
   RELEASE_NOT_LIVE: 'This release was already pulled back (maybe by another super admin). The list now shows what it is.',
   RELEASE_NOT_PULLED: 'This release is already live again (maybe put back by another super admin).',
   MIN_ABOVE_STORE: "The oldest allowed version can't be newer than the version on the Play Store: phones would be told to update to a version Google doesn't have.",

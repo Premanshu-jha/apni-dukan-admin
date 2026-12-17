@@ -392,6 +392,16 @@ export interface StrikeLookup {
   strikes: Strike[]
 }
 
+/**
+ * POST /admin/salon/walk-in-numbers/delete {shopId, phone} (SalonSupportService.NumberDeleted, M11): what support's
+ * delete of one walk-in number at one salon took. `walkIns`: that salon's walk-in visits that had the number (the
+ * visits stay, without it); `birthday`: whether a birthday was saved for it there. 0 and false: nothing was there.
+ */
+export interface WalkInNumberDeleted {
+  walkIns: number
+  birthday: boolean
+}
+
 // ---------- super admin ----------
 
 export interface TeamMember {

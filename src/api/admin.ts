@@ -28,6 +28,7 @@ import type {
   ShopGroup,
   ShopType,
   StrikeLookup,
+  WalkInNumberDeleted,
   TeamMember,
   TestModeState,
   TicketCounts,
@@ -142,6 +143,12 @@ export const adminApi = {
   lookupStrikes: (phone: string) => write<StrikeLookup>('POST', `${A}/salon/strikes/lookup`, { phone }),
   removeStrike: (appointmentId: string, reason: string) =>
     write<void>('POST', `${A}/salon/strikes/${encodeURIComponent(appointmentId)}/remove`, { reason }),
+  /**
+   * M11: a walk-in asked us to delete their number at one salon. Support people and super admins (403 SUPPORT_ONLY);
+   * 400 INVALID_PHONE; 404 SHOP_NOT_FOUND. Safe to send again: a second time finds nothing (0, false).
+   */
+  deleteWalkInNumber: (shopId: string, phone: string) =>
+    write<WalkInNumberDeleted>('POST', `${A}/salon/walk-in-numbers/delete`, { shopId, phone }),
 
   /** A page of tickets, newest activity first; `after` is the previous page's last row (null: the first page). */
   tickets: (view: TicketView, assignee: string | null, after: TicketSummary | null, signal?: AbortSignal) => {
