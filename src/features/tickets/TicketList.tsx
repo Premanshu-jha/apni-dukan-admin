@@ -11,7 +11,7 @@ import { isSuperAdmin, isSupport } from '../../lib/roles'
 import { MarkAway } from '../team/MarkAway'
 import { dateIst, dateTimeIst, howLong, timeIst } from '../../lib/time'
 import { useNow } from '../../lib/useNow'
-import { isTicketView, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES, VIEW_LABELS } from './labels'
+import { callbackWaiting, isTicketView, proFirst, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES, VIEW_LABELS } from './labels'
 
 const VIEWS: TicketView[] = ['OPEN', 'WAITING', 'RESOLVED', 'DUE_SOON', 'OVERDUE', 'TO_TELL']
 
@@ -30,11 +30,14 @@ export function TicketList() {
   const asked = params.get('view')
   const view: TicketView = isTicketView(asked) && (asked !== 'UNASSIGNED' || superAdmin) ? asked : 'OPEN'
   const who = superAdmin ? params.get('who') : null
-  const list = useTicketList(view, view === 'UNASSIGNED' ? null : who)
+  // "Pro only" (?pro=true): tickets from Pro salons (priority support)
+  const pro = params.get('pro') === 'true'
+  const list = useTicketList(view, view === 'UNASSIGNED' ? null : who, pro)
   const stats = useTicketStats(superAdmin)
   const counts = useTicketCounts(true)
   const now = useNow(60_000)
-  const rows = list.data?.pages.flat() ?? []
+  // Pro salons' tickets first (priority support); the next page still follows the backend's last row
+  const rows = proFirst(list.data?.pages.flat() ?? [])
   const whoName = who ? stats.data?.people.find((p) => p.userId === who)?.name ?? 'One person' : null
   const requester = params.get('requester')
   const [text, setText] = useState(params.get('q') ?? '')
@@ -69,9 +72,13 @@ export function TicketList() {
     setText(inAddress)
   }, [inAddress])
 
-  function go(next: { view?: TicketView; who?: string | null }) {
+  function go(next: { view?: TicketView; who?: string | null; pro?: boolean }) {
     const p = new URLSearchParams(params)
     if (next.view) p.set('view', next.view)
+    if (next.pro !== undefined) {
+      if (next.pro) p.set('pro', 'true')
+      else p.delete('pro')
+    }
     if (next.who !== undefined) {
       if (next.who) p.set('who', next.who)
       else p.delete('who')
@@ -204,6 +211,11 @@ export function TicketList() {
           </Chip>
         ))}
       </div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Which salons">
+        <Chip selected={pro} onClick={() => go({ pro: !pro })}>
+          Pro only
+        </Chip>
+      </div>
       {superAdmin && who && view !== 'UNASSIGNED' && (
         <p className="flex flex-wrap items-center gap-2 text-sm">
           <span>
@@ -221,9 +233,11 @@ export function TicketList() {
         <ErrorState message={explain(list.error)} onRetry={() => void list.refetch()} />
       ) : rows.length === 0 ? (
         <EmptyState
-          title={view === 'OPEN' ? 'Nothing waiting on you' : view === 'OVERDUE' ? 'Nothing overdue' : `No tickets here`}
+          title={pro ? 'No Pro tickets here' : view === 'OPEN' ? 'Nothing waiting on you' : view === 'OVERDUE' ? 'Nothing overdue' : `No tickets here`}
           body={
-            view === 'OPEN'
+            pro
+              ? 'Tickets from salons on the Pro plan show here. Tap Pro only again to see every ticket.'
+              : view === 'OPEN'
               ? 'New questions from customers and salons show up here.'
               : view === 'DUE_SOON' || view === 'OVERDUE'
                 ? 'Every ticket is due 15 days after it came in, or after they last wrote on it again (the promise on the Contact page). Due soon: 12 days or more.'
@@ -273,7 +287,9 @@ function Row({ t, now, showAssignee }: { t: TicketSummary; now: number; showAssi
       <span className="flex flex-wrap items-center gap-2 text-sm">
         <span className="font-semibold tabular-nums">{t.number}</span>
         <Pill tone={STATUS_TONES[t.status]}>{STATUS_LABELS[t.status]}</Pill>
+        {t.pro && <Pill tone="brand">Pro</Pill>}
         <span className="text-muted">{SOURCE_LABELS[t.source]}</span>
+        {callbackWaiting(t) && <Pill tone="warn">Call-back asked {dateTimeIst(t.callbackAt!)}</Pill>}
         {t.dueBy && <Due dueBy={t.dueBy} now={now} />}
         {t.notAcknowledged && <Pill tone="warn">Not acknowledged</Pill>}
         {t.notAcknowledged && t.tellBy && <TellBy tellBy={t.tellBy} now={now} />}

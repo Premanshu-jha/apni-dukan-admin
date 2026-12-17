@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { adminApi, keys, useTicket, useTicketStats, useAway, useWhatsAppHealth } from '../../api/admin'
-import { ApiError, explain, isNetwork } from '../../api/errors'
+import { ApiError, explain, isApiError, isNetwork } from '../../api/errors'
 import type { TicketDetail as Detail, WhatsAppDelivery } from '../../api/types'
 import { useAdmin } from '../../app/guards'
 import { Banner, Button, Card, EmptyState, ErrorState, Loading, Page, Pill, Sheet, TextArea } from '../../components/ui'
@@ -118,6 +118,9 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
   // Try again while offline: its own words (not the reply box's "your reply is kept here")
   const [retryOffline, setRetryOffline] = useState(false)
   const [forgetting, setForgetting] = useState(false)
+  const [calling, setCalling] = useState(false)
+  // The number a call-back goes to: their sign-in number, from the Account section
+  const signInPhone = d.profile.flatMap((x) => x.lines).find((l) => l.startsWith('Phone: '))?.slice(7) ?? null
   // M11: "Delete a walk-in's number" is open
   const [walkIn, setWalkIn] = useState(false)
   const [optBusy, setOptBusy] = useState(false)
@@ -209,6 +212,25 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
   useEffect(() => {
     if (!composing) setSeen(d.lastIncomingSeq)
   }, [d.lastIncomingSeq, composing])
+
+  /** A Pro owner's "Call me back" is done: "Called them" (409 WRONG_STATUS: someone marked it meanwhile). */
+  async function markCalled() {
+    if (calling) return
+    setCalling(true)
+    setError(null)
+    setNotice(null)
+    try {
+      took(await adminApi.calledBack(t.id))
+      setNotice('Marked as called back.')
+    } catch (e) {
+      if (isApiError(e, 'WRONG_STATUS')) {
+        setNotice('Someone already marked this call-back as done. The ticket now shows it.')
+        refetch()
+      } else setError(e)
+    } finally {
+      setCalling(false)
+    }
+  }
 
   function took(next: Detail) {
     qc.setQueryData(keys.ticket(t.id), next)
@@ -387,12 +409,22 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
       <Card className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <Pill tone={STATUS_TONES[t.status]}>{STATUS_LABELS[t.status]}</Pill>
+          {t.pro && <Pill tone="brand">Pro</Pill>}
           <span className="text-sm text-muted">
             {SOURCE_LABELS[t.source]} · {fromEmail ? `Came in ${dateTimeIst(t.createdAt)}` : dateTimeIst(t.createdAt)}
           </span>
         </div>
         <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{t.subject}</h2>
         {t.reopenedAt && <ReopenedLine reopenedAt={t.reopenedAt} createdAt={t.createdAt} />}
+        {t.callbackAt && (
+          <CallBack
+            askedAt={t.callbackAt}
+            doneAt={t.callbackDoneAt ?? null}
+            phone={signInPhone}
+            busy={calling}
+            onCalled={() => void markCalled()}
+          />
+        )}
         {(t.dueBy || t.notAcknowledged) && (
           <p className="flex flex-wrap items-center gap-2 text-sm">
             {t.dueBy && <Due dueBy={t.dueBy} now={Date.now()} />}
@@ -892,5 +924,38 @@ function MoveSheet({ d, onClose, onStale, onDone }: { d: Detail; onClose: () => 
         </Button>
       </div>
     </Sheet>
+  )
+}
+
+/** A Pro owner asked us to call them back: when, their number, and "Called them" until it is marked done. */
+function CallBack({ askedAt, doneAt, phone, busy, onCalled }: { askedAt: string; doneAt: string | null; phone: string | null; busy: boolean; onCalled: () => void }) {
+  if (doneAt) {
+    return (
+      <p className="text-sm text-muted">
+        Asked to be called back {dateTimeIst(askedAt)} · called back {dateTimeIst(doneAt)}
+      </p>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-warn/40 bg-warn/10 p-3 text-sm">
+      <p className="font-semibold text-warn">Call-back asked {dateTimeIst(askedAt)}</p>
+      <p>
+        Call them on their sign-in number
+        {phone ? (
+          <>
+            {': '}
+            <a className="text-link underline" href={`tel:+91${phone.replace(/\D/g, '')}`}>
+              {phone}
+            </a>
+          </>
+        ) : (
+          ' (under Who asked)'
+        )}
+        . Then tap Called them.
+      </p>
+      <Button variant="secondary" className="text-sm" busy={busy} onClick={onCalled}>
+        Called them
+      </Button>
+    </div>
   )
 }
