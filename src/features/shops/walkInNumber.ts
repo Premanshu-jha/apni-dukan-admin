@@ -1,4 +1,5 @@
-import type { WalkInNumberDeleted } from '../../api/types'
+import { ApiError, explain } from '../../api/errors'
+import type { WalkInHolder, WalkInNumberDeleted } from '../../api/types'
 import { formatPhone } from '../../lib/phone'
 
 /** "+91 98480 12345" for a normalised 10-digit number. */
@@ -15,6 +16,14 @@ export const WHAT_GOES = [
   'Their yes to WhatsApp messages from this salon',
   'Their birthday saved at this salon',
   'Come-back reminders, and WhatsApp messages from this salon still waiting to go',
+] as const
+
+/** The same, for a ticket's sheet where several salons may be chosen. */
+export const WHAT_GOES_EACH = [
+  'The number on their walk-in visits there (the visits stay, without the number)',
+  'Their yes to WhatsApp messages from that salon',
+  'Their birthday saved there',
+  'Come-back reminders, and WhatsApp messages from that salon still waiting to go',
 ] as const
 
 /** What the delete leaves (the backend keeps the STOP list: the number's own choice). */
@@ -61,4 +70,43 @@ export function resultText(r: WalkInNumberDeleted, phone: string, salon: string,
 
 function capitalise(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+/** "#1042 Sharma Hair", as the salon page's title names it. */
+export function salonLabel(shopCode: number | string, name: string): string {
+  return `#${shopCode} ${name}`
+}
+
+/** What the lookup found at one salon: "2 walk-in visits · birthday saved" (only a birthday: "Birthday saved"). */
+export function heldText(h: WalkInHolder): string {
+  const visits = h.walkIns === 0 ? null : h.walkIns === 1 ? '1 walk-in visit' : `${h.walkIns} walk-in visits`
+  if (visits && h.birthday) return `${visits} · birthday saved`
+  return visits ?? (h.birthday ? 'Birthday saved' : 'Nothing saved')
+}
+
+/** One salon's line after its delete answered (the ticket's sheet, one line per salon). */
+export function deletedText(r: WalkInNumberDeleted): string {
+  if (r.walkIns === 0 && !r.birthday) return 'Nothing left here: it was already deleted (by an earlier try, or someone else).'
+  const visits = r.walkIns === 1 ? '1 walk-in visit' : `${r.walkIns} walk-in visits`
+  const parts = [r.walkIns > 0 ? `gone from ${visits}` : null, r.birthday ? 'birthday deleted' : null].filter(Boolean)
+  return `Deleted: ${parts.join(', ')}.`
+}
+
+/** Why one salon's delete didn't go, on the ticket's sheet (no salon page to go back to there). */
+export function runErrorText(e: unknown): string {
+  if (e instanceof ApiError && e.code === 'SHOP_NOT_FOUND') return "this salon isn't there any more (removed meanwhile), so there is nothing to delete."
+  return explain(e)
+}
+
+/**
+ * The lookup's refusals in words. 429 TOO_MANY_REQUESTS (30 an hour per person) says when to try again, from
+ * Retry-After; 503 SERVICE_BUSY (the count can't be checked) asks for a short wait.
+ */
+export function lookupErrorText(e: unknown): string {
+  if (e instanceof ApiError && e.code === 'TOO_MANY_REQUESTS') {
+    const minutes = Math.max(1, Math.ceil((e.retryAfterSeconds ?? 60) / 60))
+    return `You've looked up 30 numbers in the last hour, the most allowed. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
+  }
+  if (e instanceof ApiError && e.code === 'SERVICE_BUSY') return "We're having a short problem. Try again in a few seconds."
+  return explain(e)
 }

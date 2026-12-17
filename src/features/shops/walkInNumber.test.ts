@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError, explain, phoneError } from '../../api/errors'
 import { normalizePhone } from '../../lib/phone'
-import { resultText, shownNumber, WHAT_GOES, WHAT_STAYS } from './walkInNumber'
+import { deletedText, heldText, lookupErrorText, resultText, runErrorText, salonLabel, shownNumber, WHAT_GOES, WHAT_GOES_EACH, WHAT_STAYS } from './walkInNumber'
 
 const SALON = '#1042 Sharma Hair'
 
@@ -49,5 +49,28 @@ describe('walk-in number delete (M11)', () => {
     expect(phoneError(new ApiError(400, { code: 'INVALID_PHONE', message: 'Enter a 10-digit Indian mobile number' }))).toBe(
       "That isn't a valid mobile number. Check the 10 digits.",
     )
+  })
+
+  it('the lookup: what each salon holds, its name as the salon page writes it', () => {
+    const h = { shopId: 's1', shopCode: 1042, salonName: 'Sharma Hair', walkIns: 2, birthday: true }
+    expect(salonLabel(h.shopCode, h.salonName)).toBe('#1042 Sharma Hair')
+    expect(heldText(h)).toBe('2 walk-in visits · birthday saved')
+    expect(heldText({ ...h, walkIns: 1, birthday: false })).toBe('1 walk-in visit')
+    expect(heldText({ ...h, walkIns: 0 })).toBe('Birthday saved')
+    expect(WHAT_GOES_EACH).toHaveLength(WHAT_GOES.length)
+  })
+
+  it("each salon's result on the ticket, and why one didn't go", () => {
+    expect(deletedText({ walkIns: 2, birthday: true })).toBe('Deleted: gone from 2 walk-in visits, birthday deleted.')
+    expect(deletedText({ walkIns: 0, birthday: true })).toBe('Deleted: birthday deleted.')
+    expect(deletedText({ walkIns: 0, birthday: false })).toMatch(/^Nothing left here/)
+    expect(runErrorText(new ApiError(404, { code: 'SHOP_NOT_FOUND', message: 'No salon has this id.' }))).toMatch(/isn't there any more/)
+  })
+
+  it('the lookup limit says when to try again (Retry-After), busy asks for a short wait', () => {
+    expect(lookupErrorText(new ApiError(429, { code: 'TOO_MANY_REQUESTS', message: 'x' }, 1500))).toMatch(/Try again in 25 minutes\.$/)
+    expect(lookupErrorText(new ApiError(429, { code: 'TOO_MANY_REQUESTS', message: 'x' }, 30))).toMatch(/Try again in 1 minute\.$/)
+    expect(lookupErrorText(new ApiError(503, { code: 'SERVICE_BUSY', message: 'x' }, 5))).toBe("We're having a short problem. Try again in a few seconds.")
+    expect(lookupErrorText(ApiError.network())).toBe("You're offline or the server can't be reached. Try again.")
   })
 })
