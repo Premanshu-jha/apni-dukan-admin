@@ -691,6 +691,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
         <AccountDeletionSheet
           ticketId={t.id}
           ticketNumber={t.number}
+          source={t.source}
           onClose={() => setDeletingAccount(false)}
           onDeleted={() => {
             // The ticket's history (ACCOUNT_DELETED), who asked and how replies reach them changed; the lists too

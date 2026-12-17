@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { adminApi } from '../../api/admin'
-import type { AccountDeleted, AccountToDelete } from '../../api/types'
+import { ApiError } from '../../api/errors'
+import type { AccountDeleted, AccountToDelete, DeletionCodeSent, DeletionCodeVerified, TicketSource } from '../../api/types'
+import { CodeInput } from '../../components/CodeInput'
 import { Banner, Button, Sheet } from '../../components/ui'
-import { deletedSummary, deletionErrorText, kindText, needsCheckAgain, shopLine, whatHappens, whoName } from './accountDeletion'
+import { timeIst } from '../../lib/time'
+import { useNow } from '../../lib/useNow'
+import { codeErrorText, codeSentText, deletedSummary, deletionErrorText, kindText, needsCheckAgain, needsCode, shopLine, verifiedLeft, whatHappens, whoName } from './accountDeletion'
 
 type Step =
+  | { at: 'code' }
   | { at: 'start' }
   | { at: 'checked'; account: AccountToDelete }
   | { at: 'confirm'; account: AccountToDelete }
@@ -16,12 +21,80 @@ type Step =
  * screen, a tick that they asked and were told, and the delete. Focus is never on the delete button, and the sheet
  * can't be closed while a call runs. `ticketNumber` names the ticket in the words; `onDeleted` re-reads the ticket.
  */
-export function AccountDeletionSheet({ ticketId, ticketNumber, onClose, onDeleted }: { ticketId: string; ticketNumber: string; onClose: () => void; onDeleted: () => void }) {
-  const [step, setStep] = useState<Step>({ at: 'start' })
-  const [busy, setBusy] = useState<'check' | 'delete' | null>(null)
+export function AccountDeletionSheet({
+  ticketId,
+  ticketNumber,
+  source,
+  onClose,
+  onDeleted,
+}: {
+  ticketId: string
+  ticketNumber: string
+  source: TicketSource
+  onClose: () => void
+  onDeleted: () => void
+}) {
+  // A ticket made by hand is verified only by a code read back (backend #126): that step comes first
+  const [step, setStep] = useState<Step>({ at: source === 'EMAIL_MANUAL' ? 'code' : 'start' })
+  const [busy, setBusy] = useState<'check' | 'delete' | 'send' | 'verify' | null>(null)
   const [error, setError] = useState<{ e: unknown; deleting: boolean } | null>(null)
+  const [codeError, setCodeError] = useState<{ e: unknown; step: 'send' | 'verify' } | null>(null)
+  const [sent, setSent] = useState<DeletionCodeSent | null>(null)
+  const [code, setCode] = useState('')
+  const [verified, setVerified] = useState<DeletionCodeVerified | null>(null)
   const [told, setTold] = useState(false)
   const sending = useRef(false)
+  const now = useNow(15_000)
+  // Re-drawn every 15 s (useNow); read the clock itself so a fresh code never shows 31 minutes
+  const left = verified ? verifiedLeft(verified.verifiedUntil, Math.max(now, Date.now())) : null
+
+  /** CODE_NEEDED from check or delete (the 30 minutes ran out, or an older start): back to the code step. */
+  function backToCode(e: ApiError | null) {
+    setVerified(null)
+    setSent(null)
+    setCode('')
+    setCodeError(null)
+    setError(e ? { e, deleting: false } : null)
+    setStep({ at: 'code' })
+  }
+
+  /** Sends the code by SMS to the account's phone (once per tap: each counts toward the login code's limits). */
+  async function sendCode() {
+    if (sending.current) return
+    sending.current = true
+    setBusy('send')
+    setError(null)
+    setCodeError(null)
+    // The old code is no use now: emptied before the send, so digits typed while it goes are kept
+    setCode('')
+    try {
+      setSent(await adminApi.sendDeletionCode(ticketId))
+    } catch (e) {
+      setCodeError({ e, step: 'send' })
+    } finally {
+      sending.current = false
+      setBusy(null)
+    }
+  }
+
+  /** The 6 digits they read out; right: check and delete work on this ticket for 30 minutes. */
+  async function verifyCode() {
+    if (sending.current || !sent || code.length !== 6) return
+    sending.current = true
+    setBusy('verify')
+    setCodeError(null)
+    try {
+      setVerified(await adminApi.verifyDeletionCode(ticketId, sent.userId, code))
+      setStep({ at: 'start' })
+    } catch (e) {
+      setCodeError({ e, step: 'verify' })
+      // This code can't be used again: a new one is needed
+      if (e instanceof ApiError && ['TOO_MANY_ATTEMPTS', 'CODE_EXPIRED', 'ACCOUNT_CHANGED'].includes(e.code)) setCode('')
+    } finally {
+      sending.current = false
+      setBusy(null)
+    }
+  }
 
   useEffect(() => {
     // The result is read out: focus moves to Done
@@ -38,8 +111,11 @@ export function AccountDeletionSheet({ ticketId, ticketNumber, onClose, onDelete
     try {
       setStep({ at: 'checked', account: await adminApi.checkAccountDeletion(ticketId) })
     } catch (e) {
-      setStep({ at: 'start' })
-      setError({ e, deleting: false })
+      if (needsCode(e)) backToCode(e as ApiError)
+      else {
+        setStep({ at: 'start' })
+        setError({ e, deleting: false })
+      }
     } finally {
       sending.current = false
       setBusy(null)
@@ -57,7 +133,8 @@ export function AccountDeletionSheet({ ticketId, ticketNumber, onClose, onDelete
       setStep({ at: 'done', account, result })
       onDeleted()
     } catch (e) {
-      setError({ e, deleting: true })
+      if (needsCode(e)) backToCode(e as ApiError)
+      else setError({ e, deleting: true })
     } finally {
       sending.current = false
       setBusy(null)
@@ -65,7 +142,9 @@ export function AccountDeletionSheet({ ticketId, ticketNumber, onClose, onDelete
   }
 
   const title =
-    step.at === 'start'
+    step.at === 'code'
+      ? 'First, a code to their phone'
+      : step.at === 'start'
       ? 'Delete their Clozest account'
       : step.at === 'checked'
         ? step.account.deleted
@@ -81,16 +160,79 @@ export function AccountDeletionSheet({ ticketId, ticketNumber, onClose, onDelete
     </Banner>
   )
 
+  // The code they read back counts for 30 minutes: how long is left, or that it is over
+  const verifiedBanner =
+    verified && step.at !== 'done' ? (
+      left ? (
+        <Banner tone="good">
+          Code checked: {left} to check and delete (until {timeIst(verified.verifiedUntil)}).
+        </Banner>
+      ) : (
+        <Banner tone="warn">
+          <span className="block">The code&apos;s 30 minutes are over. Send a new code to go on.</span>
+          <Button variant="secondary" className="mt-2 text-sm" onClick={() => backToCode(null)}>
+            Send a new code
+          </Button>
+        </Banner>
+      )
+    ) : null
+
   return (
     <Sheet open title={title} onClose={busy ? () => {} : onClose}>
       <div className="flex max-h-[75dvh] flex-col gap-4 overflow-y-auto text-sm *:shrink-0">
+        {step.at === 'code' && (
+          <>
+            <p>
+              {ticketNumber} was made by hand, so first we make sure it is really them: a code goes by SMS to the phone of their Clozest account, and they read
+              it out to you. Nothing is deleted yet.
+            </p>
+            {error && !codeError && errorBanner}
+            {sent && <Banner tone="info">{codeSentText(sent.sentTo)}</Banner>}
+            {sent && (
+              <form
+                noValidate
+                className="flex flex-col gap-3"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void verifyCode()
+                }}
+              >
+                <CodeInput id="deletion-code" label="The code they read out" value={code} onChange={(v) => { setCode(v); setCodeError(null) }} />
+                {codeError && <Banner tone="bad">{codeErrorText(codeError.e, codeError.step)}</Banner>}
+                <Button type="submit" busy={busy === 'verify'} disabled={code.length !== 6 || busy === 'send'}>
+                  Check the code
+                </Button>
+              </form>
+            )}
+            {!sent && codeError && <Banner tone="bad">{codeErrorText(codeError.e, codeError.step)}</Banner>}
+            <div className="flex gap-2">
+              <Button variant="secondary" className="flex-1" onClick={onClose} disabled={busy !== null}>
+                Cancel
+              </Button>
+              {sent ? (
+                <Button variant="secondary" className="flex-1" busy={busy === 'send'} disabled={busy === 'verify'} onClick={() => void sendCode()}>
+                  Send a new code
+                </Button>
+              ) : (
+                <Button className="flex-1" busy={busy === 'send'} onClick={() => void sendCode()}>
+                  Send code
+                </Button>
+              )}
+            </div>
+          </>
+        )}
+
         {step.at === 'start' && (
           <>
             <p>
               For someone who asked on this ticket to delete their whole Clozest account (they can&apos;t, or don&apos;t want to, use Delete account in the
               app). First check which account {ticketNumber} leads to. Nothing is deleted yet.
             </p>
-            <p className="text-muted">It is only for a request we can trust: from the app, from WhatsApp, or from an email we could prove.</p>
+            <p className="text-muted">
+              It is only for a request we can trust: from the app, from WhatsApp, from an email we could prove, or (a ticket made by hand) with the code they read
+              back.
+            </p>
+            {verifiedBanner}
             {errorBanner}
             <div className="flex gap-2">
               <Button variant="secondary" className="flex-1" onClick={onClose} disabled={busy !== null}>
@@ -106,7 +248,7 @@ export function AccountDeletionSheet({ ticketId, ticketNumber, onClose, onDelete
         {step.at === 'checked' && step.account.deleted && (
           <>
             <Banner tone="good">
-              <span className="block font-semibold">This account was deleted from this ticket already</span>
+              <span className="block font-semibold">Support deleted this account already</span>
               <span className="mt-1 block">Nothing more to do. You can tell them it&apos;s done.</span>
             </Banner>
             <Button autoFocus variant="secondary" onClick={onClose}>
@@ -118,6 +260,7 @@ export function AccountDeletionSheet({ ticketId, ticketNumber, onClose, onDelete
         {step.at === 'checked' && !step.account.deleted && (
           <>
             <Who account={step.account} />
+            {verifiedBanner}
             <p className="text-muted">Confirm with them that this is their account before you go on.</p>
             <div className="flex gap-2">
               <Button autoFocus variant="secondary" className="flex-1" onClick={onClose}>
@@ -151,6 +294,7 @@ export function AccountDeletionSheet({ ticketId, ticketNumber, onClose, onDelete
               />
               <span>They asked on this ticket to delete their account, and I&apos;ve told them what happens.</span>
             </label>
+            {verifiedBanner}
             {errorBanner}
             {error && needsCheckAgain(error.e) ? (
               <Button autoFocus variant="secondary" busy={busy === 'check'} onClick={() => void check()}>

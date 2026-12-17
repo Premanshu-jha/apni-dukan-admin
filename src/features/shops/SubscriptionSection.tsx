@@ -5,7 +5,7 @@ import { explain, fieldError, isApiError } from '../../api/errors'
 import type { SalonPlans, SalonSubscription } from '../../api/types'
 import { Banner, Button, Card, Sheet, TextArea } from '../../components/ui'
 import { dateIst, dateTimeIst } from '../../lib/time'
-import { canCheckPayment, canStopAutoPay, checkText, paymentToolError, stopReasonProblem } from './paymentTools'
+import { canCheckPayment, canStopAutoPay, checkText, paymentToolError, stoppedText, stopReasonProblem } from './paymentTools'
 
 /** The last day to pay: hiddenFrom is the midnight (India time) starting the day after. */
 function payBy(s: SalonSubscription): string {
@@ -232,7 +232,7 @@ function StopAutoPaySheet({ shopId, googlePlay, onClose, onDone }: { shopId: str
       const after = await adminApi.stopAutoPay(shopId, reason.trim())
       qc.setQueryData(keys.subscription(shopId), after)
       void qc.invalidateQueries({ queryKey: keys.shop(shopId), exact: true })
-      onDone('AutoPay stopped. Paid time stays and nothing more is charged. The owner can set AutoPay up again.', 'good')
+      onDone(stoppedText(after), 'good')
     } catch (e) {
       if (isApiError(e, 'NO_AUTOPAY') || isApiError(e, 'SUBSCRIPTION_NOT_STARTED')) {
         void qc.invalidateQueries({ queryKey: keys.subscription(shopId) })
