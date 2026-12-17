@@ -852,6 +852,40 @@ export interface SalonSubscription {
   plans?: SalonPlans | null
 }
 
+/**
+ * POST /admin/shops/{id}/subscription/check-payment (SubscriptionService.PaymentCheck, backend #117): the salon's paid
+ * invoices read back from Razorpay (the latest 100), those applied now (a lost webhook's), and the subscription after.
+ */
+export interface PaymentCheck {
+  paidInvoices: number
+  applied: AppliedPayment[]
+  subscription: SalonSubscription
+}
+
+/** One missed payment applied: its webhook's answer (UPDATED, CREDITED, REFUNDING, DUPLICATE…). */
+export interface AppliedPayment {
+  paymentId: string
+  periodEnd: string | null
+  result: string
+}
+
+/**
+ * GET /admin/subscriptions/refunds/failing (SubscriptionAdmin.FailingRefund, backend #117): a salon plan's refund not
+ * made yet that Razorpay failed at least once, or that was tried 3 times. Newest first, at most 200.
+ */
+export interface SubscriptionRefundFailing {
+  paymentId: string
+  shopId: string
+  shopName: string
+  amountPaise: number
+  /** SAME_MONTH (paid twice for one month) or LATE_DIFFERENCE (a plan change's difference paid too late) */
+  reason: string
+  attempts: number
+  failures: number
+  createdAt: string
+  lastTriedAt: string | null
+}
+
 /** A salon's plan (SubscriptionService.PlansView: the fields the admin shows). */
 export interface SalonPlans {
   /** The plan in effect now: START, GROW or PRO (the free trial is GROW) */

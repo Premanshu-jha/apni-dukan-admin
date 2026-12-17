@@ -5,6 +5,8 @@ import type {
   AccountDeleted,
   AccountToDelete,
   CallbackWaiting,
+  PaymentCheck,
+  SubscriptionRefundFailing,
   AnalyticsSalonLine,
   BookingsView,
   FeeSettings,
@@ -122,6 +124,21 @@ export const adminApi = {
   subscription: (id: string) => api<SalonSubscription>('GET', `${A}/shops/${encodeURIComponent(id)}/subscription`),
   /** Super admins: a test salon's free trial ends now (for Razorpay's reviewer). */
   endTestTrial: (id: string) => write<SalonSubscription>('POST', `${A}/shops/${encodeURIComponent(id)}/subscription/end-trial`),
+  /**
+   * Super admins (backend #117, D5): stops the salon's AutoPay (Razorpay's, and a Google Play renewal); paid time stays.
+   * `reason` 3 to 300 characters, on the salon's timeline. 409 SUBSCRIPTION_NOT_STARTED, NO_AUTOPAY.
+   */
+  stopAutoPay: (id: string, reason: string) =>
+    write<SalonSubscription>('POST', `${A}/shops/${encodeURIComponent(id)}/subscription/stop-autopay`, { reason }),
+  /** Super admins (D7): reads the salon's paid invoices back from Razorpay and applies one whose webhook was lost. */
+  checkPayment: (id: string) => write<PaymentCheck>('POST', `${A}/shops/${encodeURIComponent(id)}/subscription/check-payment`),
+  /** Super admins (D6): salon plans' refunds that aren't going through, newest first, at most 200. */
+  subscriptionRefundsFailing: () => api<SubscriptionRefundFailing[]>('GET', `${A}/subscriptions/refunds/failing`),
+  /** Super admins: the menu's alert, {failingRefunds}. */
+  subscriptionsWaiting: () => api<{ failingRefunds: number }>('GET', `${A}/subscriptions/waiting`),
+  /** Paid back by hand: off the list, never tried again (`note` 3 to 200 characters). 409 NOT_FAILING. */
+  settleSubscriptionRefund: (paymentId: string, note: string) =>
+    write<void>('POST', `${A}/subscriptions/refunds/${encodeURIComponent(paymentId)}/settled`, { note }),
   recheckLicence: (id: string, version: number) =>
     write<AdminShop>('POST', `${A}/shops/${encodeURIComponent(id)}/registration-document/recheck`, { version }),
   /** Super admins: salons whose licence wasn't accepted, or has waited over half an hour, longest first (≤ 100). */
@@ -341,6 +358,8 @@ export const keys = {
   ticketList: (view: TicketView, assignee: string | null, pro = false) => ['admin', 'tickets', 'list', view, assignee, pro] as const,
   ticketCounts: ['admin', 'tickets', 'counts'] as const,
   callbacks: ['admin', 'tickets', 'callbacks'] as const,
+  subscriptionRefundsFailing: ['admin', 'subscriptions', 'refunds', 'failing'] as const,
+  subscriptionsWaiting: ['admin', 'subscriptions', 'waiting'] as const,
   whatsAppHealth: ['admin', 'tickets', 'whatsapp'] as const,
   away: ['admin', 'tickets', 'away'] as const,
   ticketSearch: (q: string, requester: string | null) => ['admin', 'tickets', 'search', q, requester] as const,
@@ -514,6 +533,16 @@ export function useAway(enabled: boolean) {
 
 export function useTicketCounts(enabled: boolean) {
   return useQuery({ queryKey: keys.ticketCounts, queryFn: adminApi.ticketCounts, enabled, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
+}
+
+/** Salon plans' refunds failing (super admins), read again every 30 seconds while in front. */
+export function useSubscriptionRefundsFailing() {
+  return useQuery({ queryKey: keys.subscriptionRefundsFailing, queryFn: adminApi.subscriptionRefundsFailing, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
+}
+
+/** The More menu's alert for failing refunds (super admins only). */
+export function useSubscriptionsWaiting(enabled: boolean) {
+  return useQuery({ queryKey: keys.subscriptionsWaiting, queryFn: adminApi.subscriptionsWaiting, enabled, staleTime: 30_000, refetchInterval: 60_000 })
 }
 
 /** Call-backs waiting (the most the backend lists: CallbackService.WAITING_MAX). */
