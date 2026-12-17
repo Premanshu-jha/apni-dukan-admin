@@ -402,6 +402,19 @@ export interface WalkInNumberDeleted {
   birthday: boolean
 }
 
+/**
+ * POST /admin/salon/walk-in-numbers/lookup {phone} (SalonSupportService.SalonWithNumber, M11): a salon holding one
+ * walk-in number. The answer is a list by salon name, at most 50, [] when none.
+ */
+export interface WalkInHolder {
+  shopId: string
+  shopCode: number
+  salonName: string
+  /** Its walk-in visits with the number; 0 when only a birthday is kept there. */
+  walkIns: number
+  birthday: boolean
+}
+
 // ---------- super admin ----------
 
 export interface TeamMember {

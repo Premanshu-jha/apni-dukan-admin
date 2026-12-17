@@ -28,6 +28,7 @@ import type {
   ShopGroup,
   ShopType,
   StrikeLookup,
+  WalkInHolder,
   WalkInNumberDeleted,
   TeamMember,
   TestModeState,
@@ -147,6 +148,12 @@ export const adminApi = {
    * M11: a walk-in asked us to delete their number at one salon. Support people and super admins (403 SUPPORT_ONLY);
    * 400 INVALID_PHONE; 404 SHOP_NOT_FOUND. Safe to send again: a second time finds nothing (0, false).
    */
+  /**
+   * M11: the salons holding one walk-in number, by name, at most 50 ([] when none). Support people and super admins
+   * (403 SUPPORT_ONLY); 400 INVALID_PHONE; 429 TOO_MANY_REQUESTS past 30 an hour per person and 503 SERVICE_BUSY while
+   * that can't be counted, both with Retry-After. Not repeated on its own (each lookup counts).
+   */
+  lookupWalkInNumber: (phone: string) => write<WalkInHolder[]>('POST', `${A}/salon/walk-in-numbers/lookup`, { phone }),
   deleteWalkInNumber: (shopId: string, phone: string) =>
     write<WalkInNumberDeleted>('POST', `${A}/salon/walk-in-numbers/delete`, { shopId, phone }),
 
