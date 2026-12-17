@@ -5,6 +5,8 @@ import type {
   AccountDeleted,
   AccountToDelete,
   CallbackWaiting,
+  DeletionCodeSent,
+  DeletionCodeVerified,
   PaymentCheck,
   SubscriptionRefundFailing,
   AnalyticsSalonLine,
@@ -183,6 +185,15 @@ export const adminApi = {
    */
   checkAccountDeletion: (ticketId: string) =>
     write<AccountToDelete>('POST', `${A}/tickets/${encodeURIComponent(ticketId)}/account-deletion/check`),
+  /**
+   * M13 (backend #126), a ticket made by hand only: sends a one-time code by SMS to the phone of the account the
+   * ticket names. 409 CODE_NOT_NEEDED for other tickets.
+   */
+  sendDeletionCode: (ticketId: string) =>
+    write<DeletionCodeSent>('POST', `${A}/tickets/${encodeURIComponent(ticketId)}/account-deletion/send-code`),
+  /** The 6 digits the person read out: then check and delete work on this ticket for 30 minutes. */
+  verifyDeletionCode: (ticketId: string, userId: string, code: string) =>
+    write<DeletionCodeVerified>('POST', `${A}/tickets/${encodeURIComponent(ticketId)}/account-deletion/verify-code`, { userId, code }),
   /** M13, step 2: deletes the account step 1 named (`userId`), closing the shop it owns first. Safe to send again. */
   deleteAccount: (ticketId: string, userId: string) =>
     write<AccountDeleted>('POST', `${A}/tickets/${encodeURIComponent(ticketId)}/account-deletion`, { userId }),

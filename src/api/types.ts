@@ -457,8 +457,29 @@ export interface AccountDeleted {
   /** The shop closed first; null for a customer */
   shopClosed: string | null
   autoPayStopped: boolean
+  /**
+   * With autoPayStopped: the cancel was asked of Razorpay and it hasn't confirmed yet (tried again until it does).
+   * Missing from a backend before #126.
+   */
+  autoPayStopPending?: boolean
   googlePlayStopped: boolean
   alreadyDeleted: boolean
+}
+
+/**
+ * M13 (backend #126, api.md §7b): a ticket made by hand (EMAIL_MANUAL) is verified only by a code sent by SMS to the
+ * account's phone and read back by the person. POST …/account-deletion/send-code (no body) → 202 this.
+ */
+export interface DeletionCodeSent {
+  userId: string
+  /** "ending 45": the last two digits of the account's phone (never the number) */
+  sentTo: string
+}
+
+/** POST …/account-deletion/verify-code {userId, code} → 200: check and delete work on this ticket until then. */
+export interface DeletionCodeVerified {
+  userId: string
+  verifiedUntil: string
 }
 
 // ---------- super admin ----------
@@ -850,6 +871,11 @@ export interface SalonSubscription {
   googlePlay?: boolean
   /** The plans (Grow/Pro backend); missing from an older backend */
   plans?: SalonPlans | null
+  /**
+   * After Stop AutoPay: the cancel was asked of Razorpay and it hasn't confirmed yet (tried again until it does).
+   * Coming with Divya's change; missing until then.
+   */
+  autoPayStopPending?: boolean
 }
 
 /**
