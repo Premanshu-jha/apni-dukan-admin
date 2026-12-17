@@ -108,6 +108,7 @@ test('a phone call: their mobile number alone is enough, answered by hand by cal
   expect(api.tickets[0].requesterEmail).toBeNull()
   await expect(page.getByText('Nothing reaches them from here: answer them yourself (call +91 91234 56789), then keep your answer on the ticket.')).toBeVisible()
   await expect(page.getByLabel('Your reply (kept here: you send it yourself)')).toBeVisible()
+  await expect(page.getByTestId('reply-closed-note')).toHaveText('Nothing is sent from here: you send it yourself.')
 })
 
 test("a phone typed from an email isn't linked to that account unless confirmed: nothing of the email reaches it", async ({ page, context, api }) => {
@@ -141,6 +142,7 @@ test("a phone that is an account's links it, matched by the number only, and the
   api.whatsappOff = true
   await page.reload()
   await expect(page.getByLabel('Your reply (shown in their app)')).toBeVisible()
+  await expect(page.getByTestId('reply-closed-note')).toHaveText('Shown in their Clozest app; nothing is emailed.')
   await page.getByLabel('Your reply (shown in their app)').focus()
   await expect(page.getByText('Shown in their Clozest app (Need help, then My requests) with a notification. Nothing is emailed.')).toBeVisible()
 })

@@ -404,6 +404,11 @@ test.describe('a 360 px phone with 130% text (Ananya)', () => {
     })
     const width = () => page.evaluate(() => document.documentElement.scrollWidth)
     expect(await width()).toBeLessThanOrEqual(360)
+    // Closed, the box still names how the reply goes (made by hand, linked to an account: in their app), within 360 px
+    const note = page.getByTestId('reply-closed-note')
+    await expect(note).toHaveText('Shown in their Clozest app; nothing is emailed.')
+    const n = (await note.boundingBox())!
+    expect(n.x + n.width).toBeLessThanOrEqual(360)
     // Opened, the reply's buttons wrap rather than widening the page
     await page.locator('#ticket-reply').focus()
     await expect(page.getByRole('button', { name: 'Send & resolve' })).toBeVisible()
