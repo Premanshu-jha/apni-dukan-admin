@@ -1,0 +1,118 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import { Link } from 'react-router'
+import { adminApi, CALLBACKS_MAX, keys, useCallbacksWaiting } from '../../api/admin'
+import { explain, isApiError, isNetwork } from '../../api/errors'
+import type { CallbackWaiting } from '../../api/types'
+import { useAdmin } from '../../app/guards'
+import { Banner, Button, Card, EmptyState, ErrorState, Loading, Page, Pill } from '../../components/ui'
+import { telUrl } from '../../lib/links'
+import { isSuperAdmin } from '../../lib/roles'
+import { dateTimeIst } from '../../lib/time'
+import { useNow } from '../../lib/useNow'
+import { STATUS_LABELS, STATUS_TONES } from './labels'
+
+/** Due by now: as the backend said when it listed it, or since (the list is read again every 30 seconds). */
+export function callbackOverdue(c: Pick<CallbackWaiting, 'overdue' | 'dueAt'>, now: number): boolean {
+  return c.overdue || Date.parse(c.dueAt) <= now
+}
+
+/**
+ * /tickets/callbacks (backend #117): Pro salon owners who asked us to call them back and haven't been called yet,
+ * oldest due first, with their sign-in number and the salon. "Called them" marks one done (POST …/{id}/called), as on
+ * the ticket. A support person sees the ones they hold; a super admin all, with who holds each.
+ */
+export function CallbacksWaiting() {
+  const me = useAdmin()
+  const superAdmin = isSuperAdmin(me.adminRole)
+  const qc = useQueryClient()
+  const list = useCallbacksWaiting()
+  const now = useNow(60_000)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [notice, setNotice] = useState<{ tone: 'good' | 'bad' | 'warn'; text: string } | null>(null)
+  const sending = useRef(false)
+  const rows = list.data ?? []
+
+  async function called(c: CallbackWaiting) {
+    if (sending.current) return
+    sending.current = true
+    setBusy(c.ticketId)
+    setNotice(null)
+    try {
+      await adminApi.calledBack(c.ticketId)
+      qc.setQueryData<CallbackWaiting[]>(keys.callbacks, (old) => old?.filter((x) => x.ticketId !== c.ticketId))
+      setNotice({ tone: 'good', text: `Marked ${c.number} as called back.` })
+    } catch (e) {
+      if (isApiError(e, 'WRONG_STATUS')) setNotice({ tone: 'warn', text: `Someone already marked ${c.number} as called back. The list now shows what is left.` })
+      else if (isApiError(e, 'NOT_FOUND')) setNotice({ tone: 'warn', text: `${c.number} isn't yours any more (it was given to someone else). The list now shows yours.` })
+      else if (isNetwork(e)) setNotice({ tone: 'bad', text: `Not sure ${c.number} was marked: you're offline or the server can't be reached. Tap Called them again: it is safe.` })
+      else setNotice({ tone: 'bad', text: `${c.number}: ${explain(e)}` })
+    } finally {
+      sending.current = false
+      setBusy(null)
+      void qc.invalidateQueries({ queryKey: keys.tickets })
+    }
+  }
+
+  return (
+    <Page title="Call-backs waiting" back="/tickets">
+      <p className="text-sm text-muted">
+        Pro salon owners who asked us to call them back. Call each on their sign-in number, then tap Called them. Each is due by 10 am the morning after
+        they asked; the one due first is at the top.
+      </p>
+      {notice && <Banner tone={notice.tone}>{notice.text}</Banner>}
+      {list.isPending ? (
+        <Loading />
+      ) : list.isError ? (
+        <ErrorState message={explain(list.error)} onRetry={() => void list.refetch()} />
+      ) : rows.length === 0 ? (
+        <EmptyState title="No call-backs waiting" body="When a Pro salon owner taps Call me back in the app, it shows here and on their ticket." />
+      ) : (
+        <>
+          {rows.length >= CALLBACKS_MAX && <Banner tone="warn">Only the first {CALLBACKS_MAX} are shown, the ones due first. Call these, and the rest come up.</Banner>}
+          <ul aria-label="Call-backs waiting" className="flex flex-col gap-2">
+            {rows.map((c) => (
+              <li key={c.ticketId}>
+                <Card className="flex flex-col gap-1 text-sm">
+                  <p className="flex flex-wrap items-center gap-2">
+                    <Link to={`/tickets/${encodeURIComponent(c.ticketId)}`} className="font-semibold text-link underline tabular-nums">
+                      {c.number}
+                    </Link>
+                    <Pill tone={STATUS_TONES[c.status]}>{STATUS_LABELS[c.status]}</Pill>
+                    {callbackOverdue(c, now) ? <Pill tone="bad">Overdue: due {dateTimeIst(c.dueAt)}</Pill> : <Pill tone="warn">Call by {dateTimeIst(c.dueAt)}</Pill>}
+                  </p>
+                  <p className="font-semibold [overflow-wrap:anywhere]">{c.requester}</p>
+                  <p className="[overflow-wrap:anywhere]">{c.salonName ?? 'No salon now (they no longer own one)'}</p>
+                  {telUrl(c.phone) ? (
+                    <p>
+                      Sign-in number:{' '}
+                      <a className="text-link underline" href={telUrl(c.phone)!}>
+                        {c.phone}
+                      </a>
+                    </p>
+                  ) : (
+                    <p className="text-muted">No number: their account was deleted.</p>
+                  )}
+                  <p className="text-muted">
+                    Asked {dateTimeIst(c.askedAt)}
+                    {superAdmin && ` · With ${c.assigneeName ?? 'nobody (Unassigned)'}`}
+                  </p>
+                  <Button
+                    variant="secondary"
+                    className="mt-1 self-start text-sm"
+                    busy={busy === c.ticketId}
+                    disabled={busy !== null && busy !== c.ticketId}
+                    aria-label={`Called them: ${c.number}`}
+                    onClick={() => void called(c)}
+                  >
+                    Called them
+                  </Button>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Page>
+  )
+}

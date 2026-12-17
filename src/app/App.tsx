@@ -19,6 +19,7 @@ import { Analytics } from '../features/analytics/Analytics'
 import { AppReleases } from '../features/releases/AppReleases'
 import { TicketDetail } from '../features/tickets/TicketDetail'
 import { TicketList } from '../features/tickets/TicketList'
+import { CallbacksWaiting } from '../features/tickets/CallbacksWaiting'
 import { NewFromEmail } from '../features/tickets/NewFromEmail'
 import { Catalogue } from '../features/kirana/Catalogue'
 import { FailedRefunds } from '../features/kirana/FailedRefunds'
@@ -62,6 +63,7 @@ export function App() {
             <Route element={<TicketsOnly />}>
               <Route path="/tickets" element={<TicketList />} />
               <Route path="/tickets/new-from-email" element={<NewFromEmail />} />
+              <Route path="/tickets/callbacks" element={<CallbacksWaiting />} />
               <Route path="/tickets/:id" element={<TicketDetail />} />
             </Route>
             <Route path="/more" element={<More />} />

@@ -22,3 +22,13 @@ describe('Pro priority support', () => {
     expect(EVENT_LABELS.CALLED_BACK).toBe('Called them back')
   })
 })
+
+describe('Call-backs waiting', () => {
+  it('overdue when the backend said so, or once its due time has passed since', async () => {
+    const { callbackOverdue } = await import('./CallbacksWaiting')
+    const due = Date.parse('2026-12-18T04:30:00Z')
+    expect(callbackOverdue({ overdue: false, dueAt: '2026-12-18T04:30:00Z' }, due - 1)).toBe(false)
+    expect(callbackOverdue({ overdue: false, dueAt: '2026-12-18T04:30:00Z' }, due)).toBe(true)
+    expect(callbackOverdue({ overdue: true, dueAt: '2026-12-18T04:30:00Z' }, due - 60_000)).toBe(true)
+  })
+})

@@ -215,6 +215,9 @@ export function TicketList() {
         <Chip selected={pro} onClick={() => go({ pro: !pro })}>
           Pro only
         </Chip>
+        <Link to="/tickets/callbacks" className="inline-flex min-h-11 items-center rounded-full border border-line px-4 text-sm text-link underline">
+          Call-backs waiting ›
+        </Link>
       </div>
       {superAdmin && who && view !== 'UNASSIGNED' && (
         <p className="flex flex-wrap items-center gap-2 text-sm">
