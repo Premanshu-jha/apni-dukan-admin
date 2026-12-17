@@ -80,6 +80,11 @@ export interface MockTicket {
   /** A Pro owner's "Call me back" (callback_at) and when support marked it called (callback_done_at). */
   callbackAt?: string | null
   callbackDoneAt?: string | null
+  /** The tries nobody answered (No answer, backend e42a052) and the last one's time. */
+  callbackAttempts?: number
+  callbackLastAttemptAt?: string | null
+  /** GET …/shop-plan's answer (the person's salon plan); missing: they work in no salon (404 SALON_NOT_FOUND). */
+  shopPlan?: Json
   /** The salon a call-back's owner owns now (CallbackService.Waiting); missing: none. */
   callbackSalon?: { shopId: string; name: string } | null
 }
@@ -360,6 +365,9 @@ export class MockApi {
   walkInWhatsAppLive: boolean | null = false
   /** Stop AutoPay leaves the cancel unconfirmed by Razorpay: autoPayStopPending on its answer and the GET (backend #124). */
   stopAutoPayPending = false
+  /** Stop AutoPay leaves a Google Play stop unconfirmed by Google (googlePlayStopPending, backend e42a052). */
+  stopGooglePlayPending = false
+  playStopPendingShops = new Set<string>()
   /** Salons whose AutoPay cancel Razorpay hasn't confirmed yet (autoPayStopPending). */
   stopPendingShops = new Set<string>()
   /** AutoPay cancels Razorpay hasn't confirmed after 3 tries or an hour (the menu's cancelsStuck, M3). */
@@ -1341,6 +1349,7 @@ export class MockApi {
               ticketId: t.id, number: t.number, status: t.status, askedAt: t.callbackAt, dueAt: due, overdue: Date.parse(due) <= Date.now(),
               shopId: t.callbackSalon?.shopId ?? null, salonName: t.callbackSalon?.name ?? null, phone: phoneOf(t), requester: t.requester,
               assigneeId: t.assigneeId, assigneeName: names(t.assigneeId),
+              attempts: t.callbackAttempts ?? 0, lastAttemptAt: t.callbackLastAttemptAt ?? null,
             }
           })
           .sort((a, b) => a.dueAt.localeCompare(b.dueAt) || a.ticketId.localeCompare(b.ticketId))
@@ -1348,13 +1357,27 @@ export class MockApi {
           .slice(0, 200)
         return ok(200, rows)
       }
-      const m = p.match(/^\/admin\/tickets\/([^/]+)(\/messages\/\d+\/move|\/reply|\/close|\/assign|\/reopen|\/whatsapp\/[^/]+\/retry|\/whatsapp\/opt-out|\/whatsapp\/forget|\/from-email|\/acknowledged|\/called)?$/)
+      const m = p.match(/^\/admin\/tickets\/([^/]+)(\/messages\/\d+\/move|\/reply|\/close|\/assign|\/reopen|\/whatsapp\/[^/]+\/retry|\/whatsapp\/opt-out|\/whatsapp\/forget|\/from-email|\/acknowledged|\/called|\/no-answer|\/shop-plan)?$/)
       // The backend's ids are UUIDs (the fake's are t1001…): anything else is a 400 from the path's conversion
       if (m && !/^(t\d+|[0-9a-f-]{36})$/.test(decodeURIComponent(m[1]))) return fail(400, 'VALIDATION_FAILED', 'Some fields are not valid', { id: 'not valid' })
       const t = m ? this.tickets.find((x) => x.id === decodeURIComponent(m[1])) : undefined
       if (!m || !t) return fail(404, 'NOT_FOUND', 'Ticket not found.')
       // CallbackService.called: whoever may open it (404 otherwise, as TicketService.get), then 409 WRONG_STATUS when
       // it isn't a call-back waiting; CALLED_BACK in its history; the ticket
+      // CallbackService.noAnswer (backend e42a052): as /called, but it stays waiting with one more try
+      if (m[2] === '/no-answer' && method === 'POST') {
+        if (support && t.assigneeId !== this.user.id) return fail(404, 'NOT_FOUND', 'Ticket not found.')
+        if (!t.callbackAt || t.callbackDoneAt) return fail(409, 'WRONG_STATUS', "This isn't a call-back waiting.")
+        t.callbackAttempts = (t.callbackAttempts ?? 0) + 1
+        t.callbackLastAttemptAt = new Date().toISOString()
+        t.events.push({ event: 'CALLBACK_NO_ANSWER', actor: this.user.name, detail: null, at: t.callbackLastAttemptAt })
+        return ok(200, detail(t))
+      }
+      // TicketService.shopPlan (backend e42a052): read only; the ticket as it may be opened, then the person's salon
+      if (m[2] === '/shop-plan' && method === 'GET') {
+        if (support && t.assigneeId !== this.user.id) return fail(404, 'NOT_FOUND', 'Ticket not found.')
+        return t.shopPlan ? ok(200, t.shopPlan) : fail(404, 'SALON_NOT_FOUND', 'They work in no salon.')
+      }
       if (m[2] === '/called' && method === 'POST') {
         if (support && t.assigneeId !== this.user.id) return fail(404, 'NOT_FOUND', 'Ticket not found.')
         if (!t.callbackAt || t.callbackDoneAt) return fail(409, 'WRONG_STATUS', "This isn't a call-back waiting.")
@@ -1722,6 +1745,7 @@ export class MockApi {
         const base = {
           // M3 (backend #124): until Razorpay confirms the cancel
           autoPayStopPending: this.stopPendingShops.has(shop.id as string),
+          googlePlayStopPending: this.playStopPendingShops.has(shop.id as string),
           pricePerMonth: 500, enforced: this.subscriptionsEnforced, paymentsReady: this.subscriptionsEnforced, testMode: true, canPay: false,
           googlePlay: extra.googlePlay ?? false,
           plans: { plan: 'GROW', trialPlan: 'GROW', prices: { START: 499, GROW: 999, PRO: 1999 }, autoPayPlan: null, scheduledPlan: null, scheduledFrom: null,
@@ -1763,6 +1787,7 @@ export class MockApi {
         this.extra.get(shop.id as string)?.timeline.unshift({ at: new Date().toISOString(), event: 'NOTE', byName: this.user.name, byAdmin: true, reason: null, note: `AutoPay stopped by a super admin: ${why}`, checklist: [] })
         // Divya's coming change: autoPayStopPending while Razorpay hasn't confirmed the cancel (left out before it)
         if (this.stopAutoPayPending) this.stopPendingShops.add(shop.id as string)
+        if (this.stopGooglePlayPending && extra.googlePlay) this.playStopPendingShops.add(shop.id as string)
         return ok(200, view())
       }
       if (subPath[2] === '/check-payment' && method === 'POST') {
@@ -1773,7 +1798,7 @@ export class MockApi {
         const inv = this.razorpayInvoices.get(shop.id as string) ?? { paid: 0, missed: [] }
         const applied = inv.missed
         // Each applied once, exactly as its subscription.charged webhook would have been (paid time)
-        for (const a of applied) if (a.result === 'UPDATED' && (!s.paidUntil || a.periodEnd > s.paidUntil)) s.paidUntil = a.periodEnd
+        for (const a of applied) if ((a.result === 'CREDITED' || a.result === 'UPDATED') && (!s.paidUntil || a.periodEnd > s.paidUntil)) s.paidUntil = a.periodEnd
         this.razorpayInvoices.set(shop.id as string, { paid: inv.paid, missed: [] })
         const found = applied.length === 0 ? 'nothing missed' : `${applied.length} applied (${applied.map((a) => `${a.paymentId}: ${a.result}`).join(', ')})`
         this.extra.get(shop.id as string)?.timeline.unshift({ at: new Date().toISOString(), event: 'NOTE', byName: this.user.name, byAdmin: true, reason: null, note: `Payment checked again with Razorpay by a super admin: ${inv.paid} paid invoices, ${found}`, checklist: [] })

@@ -207,3 +207,54 @@ test('Call-backs waiting, two pages (backend #124): 200, then Show more with aft
   await expect(page.getByRole('status')).toContainText(`Marked ${made[200].number} as called back.`)
   await expect(items).toHaveCount(200)
 })
+
+test("No answer on a call-back (backend e42a052): from the list and the ticket, the tries shown, it stays waiting; Called them when done", async ({ page, context, api }) => {
+  await asSupport(context, api)
+  const t = api.addTicket({ subject: 'Call me', source: 'PARTNER', pro: true, requester: 'Ravi Owner', callbackAt: ago(0.001), profile: [{ order: 10, title: 'Account', lines: ['Phone: 9848012345'] }] })
+  await page.goto('/tickets/callbacks')
+  const item = page.getByRole('list', { name: 'Call-backs waiting' }).getByRole('listitem')
+  await expect(item).not.toContainText('Tried')
+  api.slow.set('/no-answer', 300)
+  const noAnswer = item.getByRole('button', { name: `No answer: ${t.number}` })
+  await noAnswer.dblclick()
+  await expect(page.getByRole('status').first()).toContainText(`Noted: no answer on ${t.number}. It stays here; try again later, then tap Called them.`)
+  expect(api.calledTimes('POST', `/api/v1/admin/tickets/${t.id}/no-answer`)).toBe(1)
+  await expect(item).toHaveCount(1)
+  await expect(item).toContainText(/Tried once, last \d{1,2}:\d{2} [AP]M/)
+  await expect(noAnswer).toBeFocused()
+
+  // On the ticket too; History names it
+  await page.goto(`/tickets/${t.id}`)
+  await page.getByRole('button', { name: 'No answer' }).click()
+  await expect(page.getByText("Noted: they didn't answer. The call-back stays waiting: try again later, then tap Called them.")).toBeVisible()
+  expect(t.callbackAttempts).toBe(2)
+  await expect(page.getByText(/^Call-back asked /)).toBeVisible()
+
+  // Someone marked it called meanwhile
+  t.callbackDoneAt = new Date().toISOString()
+  await page.getByRole('button', { name: 'No answer' }).click()
+  await expect(page.getByText('Someone already marked this call-back as done. The ticket now shows it.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'No answer' })).toHaveCount(0)
+})
+
+test("support's read-only plan summary on a ticket (backend e42a052); nothing for someone in no salon", async ({ page, context, api }) => {
+  await asSupport(context, api)
+  const t = api.addTicket({
+    subject: 'My AutoPay', source: 'PARTNER', requester: 'Ravi Owner',
+    shopPlan: { shopName: 'Sri Lakshmi Ladies Beauty Parlour and Bridal Studio, Hanamkonda', role: 'OWNER', plan: 'PRO', pricePerMonth: 1999, state: 'AUTOPAY', trialEndsAt: null,
+      paidUntil: '2027-01-12T06:00:00Z', autoPay: 'ON', paysWith: 'RAZORPAY', lastPayment: { paidAt: '2026-12-12T06:00:00Z', status: 'PAID', test: false } },
+  })
+  await page.goto(`/tickets/${t.id}`)
+  const plan = page.getByTestId('ticket-shop-plan')
+  await expect(plan).toContainText("Their salon's plan")
+  await expect(plan).toContainText('Sri Lakshmi Ladies Beauty Parlour and Bridal Studio, Hanamkonda: they are its owner.')
+  await expect(plan).toContainText('Pro · ₹1,999 a month · AutoPay on (Razorpay) · paid until 12 Jan 2027 · last payment 12 Dec 2026, paid')
+  await expect(plan).toContainText('Read only.')
+
+  const none = api.addTicket({ subject: 'A booking' })
+  await page.goto(`/tickets/${none.id}`)
+  await expect(page.getByRole('heading', { name: 'Who asked' })).toBeVisible()
+  await expect(page.getByTestId('ticket-shop-plan')).toHaveCount(0)
+  // A 404 isn't asked again
+  expect(api.calls.filter((c) => c.path === `/api/v1/admin/tickets/${none.id}/shop-plan`)).toHaveLength(1)
+})
