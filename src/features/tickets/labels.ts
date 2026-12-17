@@ -1,4 +1,4 @@
-import type { TicketSource, TicketStatus, TicketView } from '../../api/types'
+import type { TicketSource, TicketStatus, TicketSummary, TicketView } from '../../api/types'
 
 export const STATUS_LABELS: Record<TicketStatus, string> = {
   OPEN: 'Waiting on us',
@@ -67,6 +67,20 @@ export const EVENT_LABELS: Record<string, string> = {
   COPY_SENT: 'Copy sent to them',
   LATE_RETURN: 'Came back late',
   ACK_COVERED: 'Covered by the earlier acknowledgement',
+  CALLED_BACK: 'Called them back',
+}
+
+/**
+ * Pro salons' tickets first (priority support), each group in the backend's order (newest activity first). Only the
+ * rows on screen are reordered: the next page is still asked after the backend's last row (the caller keeps that).
+ */
+export function proFirst(rows: TicketSummary[]): TicketSummary[] {
+  return [...rows.filter((t) => t.pro), ...rows.filter((t) => !t.pro)]
+}
+
+/** A call-back waiting: asked, not marked done. */
+export function callbackWaiting(t: Pick<TicketSummary, 'callbackAt' | 'callbackDoneAt'>): boolean {
+  return Boolean(t.callbackAt) && !t.callbackDoneAt
 }
 
 /**
