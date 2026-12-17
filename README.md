@@ -78,6 +78,7 @@ reviews walk the list against the code.
 | Dashboard: Kirana / Salon, six counts | `/?type=SALON` | Admins |
 | Shop list for a type and group, with search, 50 at a time ("Show more shops"); All / Unassigned for waiting groups | `/shops?type=KIRANA&group=FIRST_VISIT&q=&who=UNASSIGNED` | Admins (a field agent: their own only) |
 | Shop page: what changed, photos, details (with "Reads: <language>" when the owner saved one), Navigate, Call owner, timeline, decisions; "Visit by" with Assign / Reassign | `/shops/:id` | Admins (Assign: super admin) |
+| A salon's page: "Walk-in's number", delete one walk-in's number at this salon when they ask (M11) | `/shops/:id` | Super admin |
 | Tickets: mine (Waiting on us / on them / Resolved); super admins: everyone's, Unassigned, by person | `/tickets?view=OPEN&who=` | Support people, super admin |
 | A ticket: who asked (account, business, latest bookings, "Reads: <language>"), the conversation, reply / Send & resolve, Close without reply, Give to someone else | `/tickets/:id` | Support people (their own), super admin |
 | Strikes: a customer's strikes | `/support` | Super admin |
@@ -288,6 +289,19 @@ time), `PHOTO_ORIGIN` (in production the account's exact `https://<account>.r2.c
 add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks search engines not to index it.
 
 ## Changelog
+
+### Unreleased — deleting one walk-in's number (M11, backend `feat/grow-pro`)
+
+- **A salon's page has "Walk-in's number"** (super admins; `src/features/shops/WalkInNumberSection.tsx`). When a
+  walk-in asks us to delete their number at a salon: type or paste it (+91, 0, spaces are fine), read what goes and
+  what stays, tap Next, then "Yes, delete +91 98480 12345" on a second step that names the number and the salon (focus
+  starts on Back). It sends `POST /admin/salon/walk-in-numbers/delete {shopId, phone}` and shows what went: how many
+  walk-in visits lost the number and whether a birthday was deleted, or that nothing was found there. Offline or a lost
+  answer says so; trying again is safe (a second delete finds nothing and says the first most likely did it). 400
+  `INVALID_PHONE` goes back to the number; 404 `SHOP_NOT_FOUND` and 403 `SUPPORT_ONLY` in words. A kirana has no such
+  section; a closed salon says its numbers already went. The number is kept only in the open sheet (not stored, not
+  logged). Support people can't open a business page, so they hand these tickets to a super admin for now
+  (`docs/support/walk-in-number-delete.md`); scenario rows W1–W15.
 
 ### Unreleased — round 3 of adding to open requests (backend V115, #103)
 
