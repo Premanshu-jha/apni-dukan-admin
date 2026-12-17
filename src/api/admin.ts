@@ -2,6 +2,8 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-qu
 import { api, apiFile } from './client'
 import { ApiError } from './errors'
 import type {
+  AccountDeleted,
+  AccountToDelete,
   AnalyticsSalonLine,
   BookingsView,
   FeeSettings,
@@ -157,6 +159,15 @@ export const adminApi = {
   deleteWalkInNumber: (shopId: string, phone: string) =>
     write<WalkInNumberDeleted>('POST', `${A}/salon/walk-in-numbers/delete`, { shopId, phone }),
 
+  /**
+   * M13 (api.md §7b), step 1: which account this ticket's verified request names (and the shop it owns). Counts toward
+   * the 30 checks and deletions an hour; written to the team's change log.
+   */
+  checkAccountDeletion: (ticketId: string) =>
+    write<AccountToDelete>('POST', `${A}/tickets/${encodeURIComponent(ticketId)}/account-deletion/check`),
+  /** M13, step 2: deletes the account step 1 named (`userId`), closing the shop it owns first. Safe to send again. */
+  deleteAccount: (ticketId: string, userId: string) =>
+    write<AccountDeleted>('POST', `${A}/tickets/${encodeURIComponent(ticketId)}/account-deletion`, { userId }),
   /** A page of tickets, newest activity first; `after` is the previous page's last row (null: the first page). */
   tickets: (view: TicketView, assignee: string | null, after: TicketSummary | null, signal?: AbortSignal, pro = false) => {
     const params = new URLSearchParams({ view })

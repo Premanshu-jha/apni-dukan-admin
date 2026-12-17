@@ -420,6 +420,47 @@ export interface WalkInHolder {
   loyalty?: boolean
 }
 
+/**
+ * M13 (backend #122, api.md §7b), step 1: POST /admin/tickets/{ticketId}/account-deletion/check (no body)
+ * (SupportAccountDeletion.AccountToDelete): the account this ticket's verified request names, for support to confirm
+ * with the person before deleting. `deleted`: deleted from this ticket already (then kind CUSTOMER, shop null).
+ */
+export interface AccountToDelete {
+  userId: string
+  /** CUSTOMER (a helper's or barber's place at a salon ends with it) or SHOP_OWNER (the shop is closed first) */
+  kind: 'CUSTOMER' | 'SHOP_OWNER'
+  /** The account's name; null when it has none */
+  name: string | null
+  shop: OwnedShop | null
+  deleted: boolean
+}
+
+/** OwnedShops.OwnedShop: the shop an owner has, and what closing it stops. */
+export interface OwnedShop {
+  shopId: string
+  shopCode: number
+  name: string
+  type: ShopType
+  status: ShopStatus
+  /** A Razorpay AutoPay is on: closing cancels it at Razorpay */
+  autoPay: boolean
+  /** A Google Play subscription renews by itself: closing stops it renewing */
+  googlePlay: boolean
+}
+
+/**
+ * M13, step 2: POST /admin/tickets/{ticketId}/account-deletion {userId} (SupportAccountDeletion.AccountDeleted).
+ * `alreadyDeleted`: deleted before (a second tap, or another support person); nothing done now.
+ */
+export interface AccountDeleted {
+  userId: string
+  /** The shop closed first; null for a customer */
+  shopClosed: string | null
+  autoPayStopped: boolean
+  googlePlayStopped: boolean
+  alreadyDeleted: boolean
+}
+
 // ---------- super admin ----------
 
 export interface TeamMember {
