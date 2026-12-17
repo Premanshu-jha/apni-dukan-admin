@@ -1,0 +1,105 @@
+import { ApiError, explain, isNetwork } from '../../api/errors'
+import type { PaymentCheck, SalonSubscription } from '../../api/types'
+import { dateIst } from '../../lib/time'
+
+/**
+ * Super admins' payment tools on a salon's page (backend #117, api.md §6a): Stop AutoPay (D5) and Check payment again
+ * (D7), and the words for what each found or why it was refused.
+ */
+
+/** Why AutoPay is stopped: 3 to 300 characters (SubscriptionAdmin.reason). */
+export function stopReasonProblem(reason: string): string | null {
+  const t = reason.trim()
+  if (t.length < 3) return 'Say why, in a few words (it goes on the salon\'s timeline)'
+  if (t.length > 300) return 'At most 300 characters'
+  return null
+}
+
+/** Stop AutoPay is offered while one runs: Razorpay's (state AUTOPAY) or a Google Play renewal. */
+export function canStopAutoPay(s: SalonSubscription): boolean {
+  return s.state === 'AUTOPAY' || s.googlePlay === true
+}
+
+/** Check payment again reads a Razorpay subscription's paid invoices: only when there is one. */
+export function canCheckPayment(s: SalonSubscription): boolean {
+  return s.state !== 'NONE' && Boolean(s.razorpayStatus)
+}
+
+/** What applying one missed payment did (its webhook's answer: SubscriptionService.handle). */
+const APPLIED: Record<string, string> = {
+  UPDATED: 'paid time added',
+  CREDITED: 'counted for this salon (from an older AutoPay of theirs)',
+  REFUNDING: 'a second payment for a month already paid: it is being refunded',
+  DUPLICATE: 'already counted',
+  OLD: 'older than what is already counted: nothing changed',
+}
+
+export function appliedText(result: string): string {
+  return APPLIED[result] ?? result.toLowerCase().replace(/_/g, ' ')
+}
+
+/** "Checked 3 paid payments at Razorpay: nothing was missed." or what was applied, and paid until when. */
+export function checkText(r: PaymentCheck): { title: string; lines: string[] } {
+  const paid = r.paidInvoices === 1 ? '1 paid payment' : `${r.paidInvoices} paid payments`
+  const until = r.subscription.paidUntil ? `Paid until ${dateIst(r.subscription.paidUntil)}.` : null
+  if (r.applied.length === 0) {
+    return { title: `Checked ${paid} at Razorpay: nothing was missed`, lines: [until ?? 'Nothing to change.'].filter(Boolean) as string[] }
+  }
+  const missed = r.applied.length === 1 ? '1 was missed and is applied now' : `${r.applied.length} were missed and are applied now`
+  return {
+    title: `Checked ${paid} at Razorpay: ${missed}`,
+    lines: [
+      ...r.applied.map((a) => `${a.paymentId}${a.periodEnd ? ` (to ${dateIst(a.periodEnd)})` : ''}: ${appliedText(a.result)}`),
+      ...(until ? [until] : []),
+    ],
+  }
+}
+
+/** The refusals of both tools, in words. `tool`: which one was tapped. */
+export function paymentToolError(e: unknown, tool: 'stop' | 'check'): string {
+  if (isNetwork(e)) {
+    return tool === 'stop'
+      ? "Not sure it went: you're offline or the server can't be reached. The section shows it once it loads again; stopping again is safe."
+      : "You're offline or the server can't be reached. Try again."
+  }
+  if (e instanceof ApiError) {
+    switch (e.code) {
+      case 'SUBSCRIPTION_NOT_STARTED':
+        return "This salon's subscription hasn't started yet (it starts at its first approval): nothing to do."
+      case 'NO_AUTOPAY':
+        return tool === 'stop'
+          ? 'This salon has no AutoPay to stop (it may have been stopped already). The section now shows it.'
+          : 'This salon has no Razorpay AutoPay to check. A Google Play payment is checked in the Play Console.'
+      case 'PAYMENTS_UNAVAILABLE':
+        return "Razorpay didn't answer, so nothing was changed. Try again in a minute."
+      case 'SUPER_ADMIN_ONLY':
+        return 'Only a super admin can do this.'
+    }
+  }
+  return explain(e)
+}
+
+// ---------- Refunds failing (salon plans, D6) ----------
+
+/** The most the backend lists (SubscriptionAdmin.LIST_MAX). */
+export const PLAN_REFUNDS_MAX = 200
+
+/** Why the refund is owed (PlanChanges' refund reasons). */
+export const PLAN_REFUND_REASONS: Record<string, string> = {
+  SAME_MONTH: 'Paid twice for the same month',
+  LATE_DIFFERENCE: 'A plan change paid too late: the difference goes back',
+}
+
+/** "₹1,999" (or "₹333.50") from paise. */
+export function rupeesOf(paise: number): string {
+  const r = paise / 100
+  return `₹${r.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(r) ? 0 : 2, maximumFractionDigits: 2 })}`
+}
+
+/** How it was paid back: 3 to 200 characters (SubscriptionAdmin.settled). */
+export function settledNoteProblem(note: string): string | null {
+  const t = note.trim()
+  if (t.length < 3) return 'Say how it was paid back (e.g. "Refunded by hand in Razorpay, 17 Dec")'
+  if (t.length > 200) return 'At most 200 characters'
+  return null
+}

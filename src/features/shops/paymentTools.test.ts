@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest'
+import { ApiError } from '../../api/errors'
+import type { SalonSubscription } from '../../api/types'
+import { appliedText, canCheckPayment, canStopAutoPay, checkText, paymentToolError, PLAN_REFUND_REASONS, rupeesOf, settledNoteProblem, stopReasonProblem } from './paymentTools'
+
+const sub = (over: Partial<SalonSubscription>) => ({ state: 'AUTOPAY', razorpayStatus: 'ACTIVE', paidUntil: '2027-01-17T18:30:00Z', ...over }) as SalonSubscription
+
+describe("super admins' payment tools (backend #117)", () => {
+  it('Stop AutoPay while one runs (Razorpay or Google Play); Check payment again with a Razorpay subscription', () => {
+    expect(canStopAutoPay(sub({}))).toBe(true)
+    expect(canStopAutoPay(sub({ state: 'PAID', googlePlay: true }))).toBe(true)
+    expect(canStopAutoPay(sub({ state: 'PAID', googlePlay: false }))).toBe(false)
+    expect(canCheckPayment(sub({ state: 'PAID' }))).toBe(true)
+    expect(canCheckPayment(sub({ razorpayStatus: null }))).toBe(false)
+    expect(canCheckPayment(sub({ state: 'NONE' }))).toBe(false)
+  })
+
+  it('the reason is 3 to 300 characters, as the backend checks it', () => {
+    expect(stopReasonProblem('  ab ')).toMatch(/^Say why/)
+    expect(stopReasonProblem('Owner asked on CLZ-1042')).toBeNull()
+    expect(stopReasonProblem('x'.repeat(301))).toBe('At most 300 characters')
+    expect(settledNoteProblem('ok')).toMatch(/^Say how/)
+    expect(settledNoteProblem('x'.repeat(201))).toBe('At most 200 characters')
+    expect(settledNoteProblem('Refunded in Razorpay')).toBeNull()
+  })
+
+  it('what Check payment again found: nothing missed, or each applied with its result', () => {
+    const none = checkText({ paidInvoices: 3, applied: [], subscription: sub({}) })
+    expect(none.title).toBe('Checked 3 paid payments at Razorpay: nothing was missed')
+    expect(none.lines[0]).toMatch(/^Paid until \d{1,2} \w{3} 2027\.$/)
+    const one = checkText({ paidInvoices: 1, applied: [{ paymentId: 'pay_A1', periodEnd: '2027-01-17T18:30:00Z', result: 'UPDATED' }], subscription: sub({}) })
+    expect(one.title).toBe('Checked 1 paid payment at Razorpay: 1 was missed and is applied now')
+    expect(one.lines[0]).toMatch(/^pay_A1 \(to \d{1,2} \w{3} 2027\): paid time added$/)
+    expect(appliedText('REFUNDING')).toMatch(/being refunded/)
+    expect(appliedText('SOMETHING_NEW')).toBe('something new')
+  })
+
+  it('the refusals in words', () => {
+    const e = (code: string) => new ApiError(409, { code, message: 'x' })
+    expect(paymentToolError(e('NO_AUTOPAY'), 'stop')).toMatch(/no AutoPay to stop/)
+    expect(paymentToolError(e('NO_AUTOPAY'), 'check')).toMatch(/no Razorpay AutoPay to check/)
+    expect(paymentToolError(e('SUBSCRIPTION_NOT_STARTED'), 'stop')).toMatch(/hasn't started yet/)
+    expect(paymentToolError(new ApiError(503, { code: 'PAYMENTS_UNAVAILABLE', message: 'x' }), 'check')).toBe("Razorpay didn't answer, so nothing was changed. Try again in a minute.")
+    expect(paymentToolError(ApiError.network(), 'stop')).toMatch(/^Not sure it went/)
+  })
+
+  it('failing refunds: rupees, and why each is owed', () => {
+    expect(rupeesOf(199900)).toBe('₹1,999')
+    expect(rupeesOf(33350)).toBe('₹333.50')
+    expect(PLAN_REFUND_REASONS.SAME_MONTH).toBe('Paid twice for the same month')
+  })
+})
