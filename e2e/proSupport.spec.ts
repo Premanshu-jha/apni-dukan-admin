@@ -242,13 +242,14 @@ test("support's read-only plan summary on a ticket (backend e42a052); nothing fo
   const t = api.addTicket({
     subject: 'My AutoPay', source: 'PARTNER', requester: 'Ravi Owner',
     shopPlan: { shopName: 'Sri Lakshmi Ladies Beauty Parlour and Bridal Studio, Hanamkonda', role: 'OWNER', plan: 'PRO', pricePerMonth: 1999, state: 'AUTOPAY', trialEndsAt: null,
-      paidUntil: '2027-01-12T06:00:00Z', autoPay: 'ON', paysWith: 'RAZORPAY', lastPayment: { paidAt: '2026-12-12T06:00:00Z', status: 'PAID', test: false } },
+      paidUntil: '2027-01-12T06:00:00Z', autoPay: 'ON', paysWith: 'RAZORPAY', autoPayMethod: 'UPI', planChangeWaiting: { to: 'START', from: '2027-01-12T06:00:00Z' },
+      lastPayment: { paidAt: '2026-12-12T06:00:00Z', status: 'PAID', test: false } },
   })
   await page.goto(`/tickets/${t.id}`)
   const plan = page.getByTestId('ticket-shop-plan')
   await expect(plan).toContainText("Their salon's plan")
   await expect(plan).toContainText('Sri Lakshmi Ladies Beauty Parlour and Bridal Studio, Hanamkonda: they are its owner.')
-  await expect(plan).toContainText('Pro · ₹1,999 a month · AutoPay on (Razorpay) · paid until 12 Jan 2027 · last payment 12 Dec 2026, paid')
+  await expect(plan).toContainText('Pro · ₹1,999 a month · AutoPay on (UPI, Razorpay) · changing to Start from 12 Jan 2027 · paid until 12 Jan 2027 · last payment 12 Dec 2026, paid')
   await expect(plan).toContainText('Read only.')
 
   const none = api.addTicket({ subject: 'A booking' })

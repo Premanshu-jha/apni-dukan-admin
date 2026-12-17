@@ -68,7 +68,7 @@ test('Check payment again (D7): a missed payment applied once, then nothing miss
   const until = new Date(Date.now() + 2 * DAY).toISOString()
   const next = new Date(Date.now() + 32 * DAY).toISOString()
   api.subscriptions.set(shop.id as string, { trialEndsAt: new Date(Date.now() - 40 * DAY).toISOString(), paidUntil: until, status: 'ACTIVE' })
-  api.razorpayInvoices.set(shop.id as string, { paid: 2, missed: [{ paymentId: 'pay_N1x2y3z4', periodEnd: next, result: 'CREDITED' }, { paymentId: 'pay_D0ub1e', periodEnd: next, result: 'REFUNDING_DOUBLE' }] })
+  api.razorpayInvoices.set(shop.id as string, { paid: 3, missed: [{ paymentId: 'pay_N1x2y3z4', periodEnd: next, result: 'CREDITED' }, { paymentId: 'pay_D0ub1e', periodEnd: next, result: 'REFUNDING_DOUBLE' }, { paymentId: 'pay_St0p', periodEnd: next, result: 'REFUNDING_AFTER_STOP' }] })
   await signedIn(context, api)
   await page.goto(`/shops/${shop.id}`)
   const section = page.getByRole('region', { name: 'Subscription' })
@@ -80,7 +80,8 @@ test('Check payment again (D7): a missed payment applied once, then nothing miss
   api.slow.set('/check-payment', 300)
   await section.getByRole('button', { name: 'Check payment again' }).dblclick()
   const found = section.getByRole('status')
-  await expect(found).toContainText('Checked 2 paid payments at Razorpay: 2 were missed and are applied now')
+  await expect(found).toContainText('Checked 3 paid payments at Razorpay: 3 were missed and are applied now')
+  await expect(found).toContainText(/pay_St0p \(to \d{1,2} \w{3} \d{4}\): charged after AutoPay was stopped: it is going back in full/)
   await expect(found).toContainText(/pay_N1x2y3z4 \(to \d{1,2} \w{3} \d{4}\): counted: it pays its month/)
   await expect(found).toContainText(/pay_D0ub1e \(to \d{1,2} \w{3} \d{4}\): a second charge for a month already paid: it is going back in full/)
   await expect(found).not.toContainText('nothing changed')
@@ -89,8 +90,8 @@ test('Check payment again (D7): a missed payment applied once, then nothing miss
   expect(api.subscriptions.get(shop.id as string)?.paidUntil).toBe(next)
 
   await section.getByRole('button', { name: 'Check payment again' }).click()
-  await expect(found).toContainText('Checked 2 paid payments at Razorpay: nothing was missed')
-  await expect(page.getByText(/Payment checked again with Razorpay by a super admin: 2 paid invoices, nothing missed/)).toBeVisible()
+  await expect(found).toContainText('Checked 3 paid payments at Razorpay: nothing was missed')
+  await expect(page.getByText(/Payment checked again with Razorpay by a super admin: 3 paid invoices, nothing missed/)).toBeVisible()
 })
 
 test('Refunds failing (D6): the More alert, the list with what to do, Paid back by hand with how; someone else did it; empty', async ({ page, context, api }) => {
@@ -197,7 +198,10 @@ test('Stop AutoPay with Google Play not confirmed yet (googlePlayStopPending, ba
   api.subscriptions.set(shop.id as string, { trialEndsAt: new Date(Date.now() - 40 * DAY).toISOString(), paidUntil: new Date(Date.now() + 10 * DAY).toISOString(), status: 'ACTIVE' })
   api.subscriptionPlans.set(shop.id as string, { googlePlay: true })
   api.stopGooglePlayPending = true
-  api.planRefundsFailing = [{ paymentId: 'pay_C1', shopId: shop.id, shopName: shop.name, amountPaise: 199900, reason: 'SHOP_CLOSED', attempts: 1, failures: 1, createdAt: new Date().toISOString(), lastTriedAt: null }]
+  api.planRefundsFailing = [
+    { paymentId: 'pay_C1', shopId: shop.id, shopName: shop.name, amountPaise: 199900, reason: 'SHOP_CLOSED', attempts: 1, failures: 1, createdAt: new Date().toISOString(), lastTriedAt: null },
+    { paymentId: 'pay_S1', shopId: shop.id, shopName: shop.name, amountPaise: 99900, reason: 'AFTER_STOP', attempts: 1, failures: 1, createdAt: new Date(Date.now() - 1000).toISOString(), lastTriedAt: null },
+  ]
   await signedIn(context, api)
   await page.goto(`/shops/${shop.id}`)
   const section = page.getByRole('region', { name: 'Subscription' })
@@ -209,4 +213,5 @@ test('Stop AutoPay with Google Play not confirmed yet (googlePlayStopPending, ba
   await expect(section).toContainText("Google Play stop pending: Google hasn't confirmed the renewal is stopped yet. It's tried again automatically until it does.")
   await page.goto('/payments/refunds')
   await expect(page.getByRole('list', { name: 'Refunds failing' })).toContainText('Charged after the salon closed: it all goes back')
+  await expect(page.getByRole('list', { name: 'Refunds failing' })).toContainText('Charged after AutoPay was stopped: it all goes back')
 })
