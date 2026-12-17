@@ -6,6 +6,7 @@ import { useAdmin } from '../../app/guards'
 import { isSuperAdmin } from '../../lib/roles'
 import { AssignSheet } from './AssignSheet'
 import { SubscriptionSection } from './SubscriptionSection'
+import { WalkInNumberSection } from './WalkInNumberSection'
 import { AddressRequestCard, ChangeAddress } from './AddressSection'
 import { ADMIN_MESSAGES, explain, isApiError, isNetwork, wrongStatusText } from '../../api/errors'
 import type {
@@ -348,6 +349,9 @@ export function ShopDetail() {
       </section>
 
       {data.salon && <SalonSetup facts={data.salon} />}
+
+      {/* M11: a field agent is refused (403 SUPPORT_ONLY) and a support person can't open a business page, so super admins only */}
+      {shop.type === 'SALON' && superAdmin && <WalkInNumberSection shop={shop} />}
 
       <Timeline id={id} first={data.timeline} next={data.timelineNext} />
 

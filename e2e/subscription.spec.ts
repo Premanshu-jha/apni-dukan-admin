@@ -45,7 +45,7 @@ test('a super admin ends a test salon’s trial for the payment review; a real s
   const section = page.getByRole('region', { name: 'Subscription' })
   await section.getByRole('button', { name: 'End trial now (test salon)' }).click()
   await expect(section).toContainText('Trial ended: the test number now sees the payment screen.')
-  await expect(section).toContainText(/Not paid: would be hidden after \d{1,2} [A-Z][a-z]{2} \d{4}/)
+  await expect(section).toContainText("Not paid: not hidden while payments aren't set up")
   await expect(section.getByRole('button', { name: 'End trial now (test salon)' })).toHaveCount(0)
 
   // A real salon: no such button at all
@@ -61,7 +61,10 @@ test('the subscription failing to load says so, with Try again', async ({ page, 
   await page.route('**/subscription', (route) => route.abort('internetdisconnected'))
   await page.goto(`/shops/${shop.id}`)
   const section = page.getByRole('region', { name: 'Subscription' })
-  await expect(section).toContainText("Couldn't load the subscription")
+  // A read that fails on the network is tried twice more, 1 s and then 2 s later (main.tsx retry, retryDelay), so
+  // the error shows only after 3 s of waiting plus three tries: within the default 5 s only on an idle machine (as
+  // the other offline reads in shops.spec, 15 s)
+  await expect(section).toContainText("Couldn't load the subscription", { timeout: 15_000 })
   await page.unroute('**/subscription')
   await section.getByRole('button', { name: 'Try again' }).click()
   await expect(section).toContainText('Free trial · ₹500 a month')

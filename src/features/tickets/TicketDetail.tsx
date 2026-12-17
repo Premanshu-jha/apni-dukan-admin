@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { adminApi, keys, useTicket, useTicketStats, useAway, useWhatsAppHealth } from '../../api/admin'
-import { ApiError, explain, isNetwork } from '../../api/errors'
+import { adminApi, keys, useTicket, useTicketShopPlan, useTicketStats, useAway, useWhatsAppHealth } from '../../api/admin'
+import { ApiError, explain, isApiError, isNetwork } from '../../api/errors'
 import type { TicketDetail as Detail, WhatsAppDelivery } from '../../api/types'
 import { useAdmin } from '../../app/guards'
 import { Banner, Button, Card, EmptyState, ErrorState, Loading, Page, Pill, Sheet, TextArea } from '../../components/ui'
@@ -14,6 +14,9 @@ import { AttachIconButton, AttachmentPicker, MessageFiles, useAttachments } from
 import { DELIVERY_LABELS, deliveryProblem, draftKey, EVENT_LABELS, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES } from './labels'
 import { Due, ReopenedLine } from './TicketList'
 import { screenName } from './screens'
+import { WalkInNumberSheet } from './WalkInNumbers'
+import { AccountDeletionSheet } from './AccountDeletion'
+import { planSummary, shopRoleText } from './shopPlan'
 
 /** The manual acknowledgement's languages, on its Copy buttons. */
 const ACK_LANGUAGE_NAMES: Record<string, string> = { en: 'English', hi: 'Hindi', te: 'Telugu', kn: 'Kannada', mr: 'Marathi', ta: 'Tamil' }
@@ -117,6 +120,17 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
   // Try again while offline: its own words (not the reply box's "your reply is kept here")
   const [retryOffline, setRetryOffline] = useState(false)
   const [forgetting, setForgetting] = useState(false)
+  const [calling, setCalling] = useState<'called' | 'no-answer' | null>(null)
+  // Support's read-only summary of the person's salon plan (backend e42a052); nothing when they work in no salon
+  const shopPlan = useTicketShopPlan(t.id)
+  // The number a call-back goes to: their sign-in number, from the Account section
+  const signInPhone = d.profile.flatMap((x) => x.lines).find((l) => l.startsWith('Phone: '))?.slice(7) ?? null
+  // M11: "Delete a walk-in's number" is open
+  const [walkIn, setWalkIn] = useState(false)
+  // M13: "Delete their account" is open
+  const [deletingAccount, setDeletingAccount] = useState(false)
+  // The reply box in use: focused (or typed in, or files added). Until then it is one line, without its notes
+  const [composeOpen, setComposeOpen] = useState(false)
   const [optBusy, setOptBusy] = useState(false)
   const health = useWhatsAppHealth()
 
@@ -203,9 +217,33 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
   // Nothing typed or attached yet: there is nothing to have missed, so the latest message counts as seen (a reply of
   // files alone is a reply too: their new message must be read first)
   const composing = text.trim() !== '' || files.items.length > 0
+  const replyOpen = composeOpen || composing || unread
   useEffect(() => {
     if (!composing) setSeen(d.lastIncomingSeq)
   }, [d.lastIncomingSeq, composing])
+
+  /**
+   * A Pro owner's "Call me back": "Called them" (done), or "No answer" (a try nobody answered: it stays waiting). 409
+   * WRONG_STATUS: someone marked it meanwhile.
+   */
+  async function markCalled(how: 'called' | 'no-answer' = 'called') {
+    if (calling) return
+    setCalling(how)
+    setError(null)
+    setNotice(null)
+    try {
+      took(await (how === 'called' ? adminApi.calledBack(t.id) : adminApi.noAnswer(t.id)))
+      setNotice(how === 'called' ? 'Marked as called back.' : "Noted: they didn't answer. The call-back stays waiting: try again later, then tap Called them.")
+      void qc.invalidateQueries({ queryKey: keys.callbacks })
+    } catch (e) {
+      if (isApiError(e, 'WRONG_STATUS')) {
+        setNotice('Someone already marked this call-back as done. The ticket now shows it.')
+        refetch()
+      } else setError(e)
+    } finally {
+      setCalling(null)
+    }
+  }
 
   function took(next: Detail) {
     qc.setQueryData(keys.ticket(t.id), next)
@@ -256,6 +294,17 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
   const guestNumber = wa?.phone && d.requesterId === null
   const hasPhone = d.profile.some((s) => s.lines.some((l) => l.startsWith('Phone: ')))
   const fromEmail = t.source === 'EMAIL_MANUAL'
+  // While the box is one line, how a reply will reach them when that isn't the usual (the full notes show when open)
+  const closedNote =
+    via === 'BY_HAND'
+      ? 'Nothing is sent from here: you send it yourself.'
+      : via === 'APP' && fromEmail
+        ? 'Shown in their Clozest app; nothing is emailed.'
+        : via === 'WHATSAPP' && wa && !wa.windowOpenUntil
+          ? wa.templateReady
+            ? `No WhatsApp from them in 24 hours: it sends "We replied to ${t.number}" first.`
+            : 'No WhatsApp from them in 24 hours: your reply waits until they write again.'
+          : null
   const ackBy = dateTimeIst(new Date(new Date(t.createdAt).getTime() + 24 * 60 * 60 * 1000).toISOString())
   // BY_HAND: how support reaches them themselves (the address, and the phone the email gave)
   const byHandWays = [d.requesterEmail ? `email ${d.requesterEmail}` : null, wa?.phone ? `call ${wa.phone}` : null].filter(Boolean).join(' or ') || 'email or call them'
@@ -277,8 +326,16 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
       title={t.number}
       footer={
         canReply ? (
-          // A short phone keeps the reply box compact: tighter gaps, a smaller box, the paperclip beside Send
-          <div className="flex flex-col gap-2 short:gap-1.5">
+          // A short phone keeps the reply box compact: tighter gaps, a smaller box, the paperclip beside Send. Until it is
+          // used (focused, typed in, files added) the box is one line and its notes are hidden, so the pinned reply and
+          // the tab bar don't take half a small screen (Ananya)
+          <div
+            className="flex flex-col gap-2 short:gap-1.5"
+            onFocus={() => setComposeOpen(true)}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setComposeOpen(false)
+            }}
+          >
             {feedback}
             {unread && (
               <Banner tone="warn">
@@ -293,20 +350,26 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
               label={`${t.status === 'RESOLVED' ? 'Reply' : 'Your reply'} (${
                 via === 'WHATSAPP' ? 'sent on WhatsApp' : via === 'APP' ? 'shown in their app' : via === 'BY_HAND' ? 'kept here: you send it yourself' : 'emailed to them'
               }${t.status === 'RESOLVED' ? '; opens it again' : ''})`}
-              rows={text.trim() ? 4 : 2}
+              rows={replyOpen ? (text.trim() ? 4 : 2) : 1}
               inputClassName="short:max-h-[5.5rem] short:py-1.5"
               value={text}
               onChange={(e) => setText(e.target.value)}
               error={tooLong ? `At most ${REPLY_MAX} characters (now ${length}).` : undefined}
-              placeholder="Hi, we've checked this and…"
+              placeholder={replyOpen ? "Hi, we've checked this and…" : 'Tap to write a reply'}
             />
-            {via === 'BY_HAND' && (
+            {/* Closed: the one delivery note that changes what support should expect, in a short line */}
+            {!replyOpen && closedNote && (
+              <p className="text-xs text-muted [overflow-wrap:anywhere]" data-testid="reply-closed-note">
+                {closedNote}
+              </p>
+            )}
+            {replyOpen && via === 'BY_HAND' && (
               <p className="text-xs text-muted [overflow-wrap:anywhere]">Nothing is sent from here: {byHandWays} yourself, and keep what you told them here.</p>
             )}
-            {via === 'APP' && fromEmail && (
+            {replyOpen && via === 'APP' && fromEmail && (
               <p className="text-xs text-muted">Shown in their Clozest app (Need help, then My requests) with a notification. Nothing is emailed.</p>
             )}
-            {via === 'WHATSAPP' && wa && (
+            {replyOpen && via === 'WHATSAPP' && wa && (
               <p className="text-xs text-muted">
                 {wa.windowOpenUntil
                   ? `Goes on WhatsApp as a normal message (until ${dateTimeIst(wa.windowOpenUntil)}). Photos up to 5 MB and MP4 videos up to 16 MB go as WhatsApp photos and videos, other files (up to 10 MB) as documents; bigger ones as ${d.requesterId ? '"open it in the app"' : 'a link that works for an hour'}.`
@@ -316,8 +379,11 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
               </p>
             )}
             {d.requesterId !== null || via === 'WHATSAPP' ? (
-              <AttachmentPicker a={files} id="reply-files" disabled={busy !== null} iconWhenShort />
-            ) : (
+              // Kept mounted while the box is one line (its file input is the paperclip's), only out of sight
+              <div className={replyOpen ? '' : 'hidden'}>
+                <AttachmentPicker a={files} id="reply-files" disabled={busy !== null} iconWhenShort />
+              </div>
+            ) : !replyOpen ? null : (
               <p className="text-xs text-muted">
                 {fromEmail
                   ? "Files can't be sent from here: attach them to your own email to them."
@@ -326,7 +392,8 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             )}
             {files.sending && <p className="text-sm text-muted">Send works once the files have finished uploading.</p>}
             {files.failed && <p className="text-sm text-bad">A file didn't go up: try it again or remove it.</p>}
-            <div className="flex gap-2">
+            {/* Wraps rather than widening the page (360 px with large text); shown once the box is in use */}
+            <div className={`flex-wrap gap-2 ${replyOpen ? 'flex' : 'hidden'}`}>
               {(d.requesterId !== null || via === 'WHATSAPP') && <AttachIconButton a={files} id="reply-files" disabled={busy !== null} />}
               <Button variant="secondary" className="flex-1 whitespace-nowrap short:px-2" busy={busy === 'reply'} disabled={!replyReady || unread || busy !== null} onClick={() => void send(false)}>
                 Send reply
@@ -384,12 +451,23 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
       <Card className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <Pill tone={STATUS_TONES[t.status]}>{STATUS_LABELS[t.status]}</Pill>
+          {t.pro && <Pill tone="brand">Pro</Pill>}
           <span className="text-sm text-muted">
             {SOURCE_LABELS[t.source]} · {fromEmail ? `Came in ${dateTimeIst(t.createdAt)}` : dateTimeIst(t.createdAt)}
           </span>
         </div>
         <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{t.subject}</h2>
         {t.reopenedAt && <ReopenedLine reopenedAt={t.reopenedAt} createdAt={t.createdAt} />}
+        {t.callbackAt && (
+          <CallBack
+            askedAt={t.callbackAt}
+            doneAt={t.callbackDoneAt ?? null}
+            phone={signInPhone}
+            busy={calling}
+            onCalled={() => void markCalled('called')}
+            onNoAnswer={() => void markCalled('no-answer')}
+          />
+        )}
         {(t.dueBy || t.notAcknowledged) && (
           <p className="flex flex-wrap items-center gap-2 text-sm">
             {t.dueBy && <Due dueBy={t.dueBy} now={Date.now()} />}
@@ -499,6 +577,14 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             {d.earlierTickets} other {d.earlierTickets === 1 ? 'ticket' : 'tickets'} from them
           </Link>
         )}
+        {shopPlan.data && (
+          <div className="flex flex-col gap-1 border-t border-line pt-2" data-testid="ticket-shop-plan">
+            <h3 className="text-sm font-semibold text-muted">Their salon&apos;s plan</h3>
+            <p className="text-sm [overflow-wrap:anywhere]">{shopRoleText(shopPlan.data)}</p>
+            <p className="text-sm [overflow-wrap:anywhere]">{planSummary(shopPlan.data)}</p>
+            <p className="text-xs text-muted">Read only. Payment questions you can't answer from this: give the ticket to a super admin.</p>
+          </div>
+        )}
         {d.profile.map((s) => (
           <div key={s.title} className="flex flex-col gap-1 border-t border-line pt-2">
             <h3 className="text-sm font-semibold text-muted">{s.title}</h3>
@@ -520,6 +606,18 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             </ul>
           </div>
         ))}
+        <div className="flex flex-col gap-2 border-t border-line pt-2">
+          <p className="text-sm text-muted">Visited a salon as a walk-in and want their number deleted there?</p>
+          <Button variant="secondary" className="text-sm" onClick={() => setWalkIn(true)}>
+            Delete a walk-in&apos;s number
+          </Button>
+        </div>
+        <div className="flex flex-col gap-2 border-t border-line pt-2">
+          <p className="text-sm text-muted">Asked us to delete their whole Clozest account, without the app?</p>
+          <Button variant="secondary" className="text-sm" onClick={() => setDeletingAccount(true)}>
+            Delete their account
+          </Button>
+        </div>
       </Card>
 
       <section aria-label="Conversation" className="flex flex-col gap-2">
@@ -633,6 +731,20 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             took(next)
             setForgetting(false)
             setNotice('Their number, words and files are removed. The ticket number and dates stay.')
+          }}
+        />
+      )}
+      {walkIn && <WalkInNumberSheet prefill={wa?.phone ?? null} onClose={() => setWalkIn(false)} />}
+      {deletingAccount && (
+        <AccountDeletionSheet
+          ticketId={t.id}
+          ticketNumber={t.number}
+          source={t.source}
+          onClose={() => setDeletingAccount(false)}
+          onDeleted={() => {
+            // The ticket's history (ACCOUNT_DELETED), who asked and how replies reach them changed; the lists too
+            refetch()
+            void qc.invalidateQueries({ queryKey: keys.tickets })
           }}
         />
       )}
@@ -882,5 +994,57 @@ function MoveSheet({ d, onClose, onStale, onDone }: { d: Detail; onClose: () => 
         </Button>
       </div>
     </Sheet>
+  )
+}
+
+/** A Pro owner asked us to call them back: when, their number, and "Called them" until it is marked done. */
+function CallBack({
+  askedAt,
+  doneAt,
+  phone,
+  busy,
+  onCalled,
+  onNoAnswer,
+}: {
+  askedAt: string
+  doneAt: string | null
+  phone: string | null
+  busy: 'called' | 'no-answer' | null
+  onCalled: () => void
+  onNoAnswer: () => void
+}) {
+  if (doneAt) {
+    return (
+      <p className="text-sm text-muted">
+        Asked to be called back {dateTimeIst(askedAt)} · called back {dateTimeIst(doneAt)}
+      </p>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-warn/40 bg-warn/10 p-3 text-sm">
+      <p className="font-semibold text-warn">Call-back asked {dateTimeIst(askedAt)}</p>
+      <p>
+        Call them on their sign-in number
+        {phone ? (
+          <>
+            {': '}
+            <a className="text-link underline" href={`tel:+91${phone.replace(/\D/g, '')}`}>
+              {phone}
+            </a>
+          </>
+        ) : (
+          ' (under Who asked)'
+        )}
+        . Then tap Called them. Nobody picked up? Tap No answer and try again later.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" className="flex-1 text-sm" busy={busy === 'called'} disabled={busy === 'no-answer'} onClick={onCalled}>
+          Called them
+        </Button>
+        <Button variant="secondary" className="flex-1 text-sm" busy={busy === 'no-answer'} disabled={busy === 'called'} onClick={onNoAnswer}>
+          No answer
+        </Button>
+      </div>
+    </div>
   )
 }
