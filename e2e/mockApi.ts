@@ -926,6 +926,74 @@ export class MockApi {
 
     // ---------- support tickets (TicketService) ----------
     const support = this.user.adminRole === 'ADMIN' && this.user.designation === 'SUPPORT'
+    // M13 (TicketAdminController / SupportAccountDeletion, backend #122): support deletes an account on a verified
+    // request, from its ticket, in two steps. The body's bean validation first (400 VALIDATION_FAILED userId), then
+    // support people and super admins only (403 SUPPORT_ONLY, field agents too), the ticket (404 NOT_FOUND; a support
+    // person's only when it is theirs), the hour's 30 (429 with Retry-After; 503 SERVICE_BUSY: `busy`), then the account
+    const deletion = p.match(/^\/admin\/tickets\/([^/]+)\/account-deletion(\/check)?$/)
+    if (deletion && method === 'POST') {
+      const checking = deletion[2] === '/check'
+      if (!checking && (typeof body?.userId !== 'string' || !body.userId)) return invalid({ userId: 'must not be null' })
+      if (!support && !isSuper) return fail(403, 'SUPPORT_ONLY', 'Only support can do this.')
+      const t = this.tickets.find((x) => x.id === decodeURIComponent(deletion[1]))
+      if (!t || (support && t.assigneeId !== this.user.id)) return fail(404, 'NOT_FOUND', 'Ticket not found')
+      const made = (this.accountDeletionCalls.get(this.user.id) ?? 0) + 1
+      if (made > 30) {
+        return ok(429, { code: 'TOO_MANY_REQUESTS', message: 'Too many account deletions in the last hour. Please try again a little later.', details: {} },
+          { 'Retry-After': String(this.accountDeletionRetryAfter) })
+      }
+      this.accountDeletionCalls.set(this.user.id, made)
+      const accountOf = this.accountOfTicket(t)
+      if ('refused' in accountOf) return fail(409, 'REQUEST_NOT_VERIFIED', "We can't be sure this request came from the account's owner. Ask them to write from the app, from WhatsApp on the account's number, or from the account's email.")
+      const notFound = () => fail(404, 'ACCOUNT_NOT_FOUND', "This ticket doesn't name a Clozest account (or it was deleted already).")
+      const canDelete = (id: string) => {
+        const a = this.deletionAccounts.get(id)
+        if (a?.team) return fail(409, 'TEAM_MEMBER', 'This account is on the Apni Dukan team. Take it off the team first.')
+        if (a?.refusal) return fail(409, a.refusal.code, a.refusal.message, a.refusal.details ?? {})
+        return null
+      }
+      if (checking) {
+        if (accountOf.id === null) {
+          // Deleted from this ticket already: a second check says so (AccountDeletionLog.deletedFrom)
+          if (t.requesterId && this.deletedFromTickets.has(`${t.number}:${t.requesterId}`)) return ok(200, { userId: t.requesterId, kind: 'CUSTOMER', name: null, shop: null, deleted: true })
+          return notFound()
+        }
+        const refused = canDelete(accountOf.id)
+        if (refused) return refused
+        const a = this.deletionAccounts.get(accountOf.id)
+        const shop = a?.shop ?? null
+        return ok(200, { userId: accountOf.id, kind: shop ? 'SHOP_OWNER' : 'CUSTOMER', name: a ? a.name : t.requester, shop, deleted: false })
+      }
+      const userId = String(body.userId)
+      // Under the account's lock: deleted before (a second tap, two people at once) answers alreadyDeleted
+      if (!this.accountLive(userId)) {
+        if (this.deletedFromTickets.has(`${t.number}:${userId}`)) return ok(200, { userId, shopClosed: null, autoPayStopped: false, googlePlayStopped: false, alreadyDeleted: true })
+        return notFound()
+      }
+      if (accountOf.id === null) return notFound()
+      if (accountOf.id !== userId) return fail(409, 'ACCOUNT_CHANGED', 'This ticket now names another account. Check it again.')
+      const refused = canDelete(userId)
+      if (refused) return refused
+      const a = this.deletionAccounts.get(userId) ?? { name: t.requester }
+      const shop = (a.shop ?? null) as Json | null
+      // The owner's own close first (OwnedShops.closeForAccountDeletion), then the app's own deletion
+      if (shop) {
+        const mine = this.shops.find((x) => x.id === shop.shopId)
+        if (mine) mine.status = 'CLOSED'
+      }
+      this.deletionAccounts.set(userId, { ...a, active: false, shop: null })
+      this.deletedFromTickets.add(`${t.number}:${userId}`)
+      const now = new Date().toISOString()
+      t.events.push({ event: 'ACCOUNT_DELETED', actor: this.user.name, detail: shop ? 'Their account was deleted on their request, after their shop was closed' : 'Their account was deleted on their request', at: now })
+      if (t.requesterId === userId) {
+        // As the ticket reads once the account is anonymised: no account to reply to in the app or by its email
+        t.requester = 'Deleted account'
+        t.requesterEmail = null
+        t.profile = []
+      }
+      return ok(200, { userId, shopClosed: shop ? shop.shopId : null, autoPayStopped: shop ? shop.autoPay === true : false, googlePlayStopped: shop ? shop.googlePlay === true : false, alreadyDeleted: false })
+    }
+
     if (p.startsWith('/admin/tickets')) {
       if (!support && !isSuper) return fail(404, 'NOT_FOUND', 'Not found.')
       const names = (id: string | null) => (id === null ? null : (this.team.find((m) => m.userId === id)?.name as string | undefined) ?? 'Someone')
@@ -2904,6 +2972,45 @@ export class MockApi {
     })
     t.messages[0].whatsapp = true
     return t
+  }
+
+  /**
+   * M13 (SupportAccountDeletion): the accounts a ticket can lead to, by user id. Missing: a live customer named as the
+   * ticket's requester. `active` false: deleted; `team`: on the Apni Dukan team (409 TEAM_MEMBER); `refusal`: the app's
+   * own 409 (a booking about to start, BOOKING_SOON); `shop`: the shop they own (OwnedShops.OwnedShop).
+   */
+  deletionAccounts = new Map<string, { name: string | null; active?: boolean; team?: boolean; refusal?: { code: string; message: string; details?: Json }; shop?: Json | null }>()
+  /** Accounts support deleted, as `${ticketNumber}:${userId}` (AccountDeletionLog.deletedFrom). */
+  deletedFromTickets = new Set<string>()
+  /** Account checks and deletions per person this hour (SupportAccountDeletion.PER_HOUR: 30, then 429). */
+  accountDeletionCalls = new Map<string, number>()
+  accountDeletionRetryAfter = 1500
+  /** Live accounts by verified email (UserDirectory.findByVerifiedEmail): an emailed ticket's account. */
+  accountsByEmail: Record<string, string> = {}
+
+  /** Whether an account is live (UserDirectory.isActive): any id not marked deleted. */
+  private accountLive(id: string): boolean {
+    return this.deletionAccounts.get(id)?.active !== false
+  }
+
+  /**
+   * SupportAccountDeletion.accountOf: a verified request (the app, WhatsApp, an email whose sender was proven, a ticket
+   * made by hand whose phone was confirmed), then the account it came from, else the number's, else the proven email's.
+   */
+  private accountOfTicket(t: MockTicket): { id: string | null } | { refused: true } {
+    const verified = t.source === 'EMAIL' ? (t.senderVerified ?? true) : t.source === 'EMAIL_MANUAL' ? t.phoneConfirmed === true : true
+    if (!verified) return { refused: true }
+    if (t.requesterId !== null) return { id: this.accountLive(t.requesterId) ? t.requesterId : null }
+    const digits = (t.whatsapp?.wa ?? '').replace(/^91(?=\d{10}$)/, '')
+    if (digits) {
+      const id = this.accountsByPhone[digits]?.id ?? null
+      return { id: id && this.accountLive(id) ? id : null }
+    }
+    if (t.source === 'EMAIL' && t.requesterEmail) {
+      const id = this.accountsByEmail[t.requesterEmail.toLowerCase()] ?? null
+      return { id: id && this.accountLive(id) ? id : null }
+    }
+    return { id: null }
   }
 
   /** Live accounts by phone (UserDirectory.findByPhone): a ticket made by hand with this phone is theirs. */
