@@ -345,8 +345,8 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 - Focus goes on to the next row (or the result) after Called them, Mark paid back and Yes, stop AutoPay, and the
   ticket's number in Call-backs waiting is a 48 px target (Ananya's review).
 - **Walk-ins' WhatsApp status** (backend `fix/panel2-kiran` `964f2c0`, `GET /admin/system/whatsapp {live}`): "WhatsApp
-  messages: not live yet" (or "live") in More, Call-backs waiting and the walk-in number tools, so support knows whether
-  reminders really go. The M13 result reads **Google Play stop pending** from `googlePlayStopPending`.
+  reminders 1 hour before: not live yet" (or "live") in More, Call-backs waiting and the walk-in number tools, so
+  support knows whether that reminder really goes (birthday wishes and come-back messages start separately). The M13 result reads **Google Play stop pending** from `googlePlayStopPending`.
 - **Backend `feat/grow-pro` e42a052 (Divya):** **No answer** on a call-back (list and ticket; "Tried 2 times, last
   4:10 PM"), support's read-only **Their salon's plan** on a ticket (`GET …/shop-plan`), Google Play stop pending on
   the salon page and Stop AutoPay, Check payment again's new results in words, and `SHOP_CLOSED` refunds.

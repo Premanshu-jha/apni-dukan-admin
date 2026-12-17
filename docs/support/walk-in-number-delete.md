@@ -16,8 +16,10 @@ can't.
 
 ## Steps (from the ticket)
 
-The sheet (and More, and Call-backs waiting) also says whether **WhatsApp messages** to walk-ins are **live** or **not
-live yet**. While not live, no reminder or birthday wish to walk-ins goes out on WhatsApp from Clozest.
+The sheet (and More, and Call-backs waiting) also says whether **WhatsApp reminders 1 hour before** are **live** or
+**not live yet**. That is only the reminder an hour before a walk-in's visit: while not live, no walk-in gets one from
+Clozest. Birthday wishes and come-back messages start separately, when their messages are set up, so "live" doesn't
+mean those go yet.
 
 1. Open the ticket. Under **Who asked**, tap **Delete a walk-in's number**.
 2. The number they wrote from on WhatsApp is already filled in. If they asked about another number, change it (any
