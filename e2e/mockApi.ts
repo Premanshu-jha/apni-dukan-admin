@@ -464,9 +464,10 @@ export class MockApi {
   customers = new Map<string, { customerId: string; blockedUntil: string | null; strikes: Json[] }>()
   /**
    * Walk-in numbers a salon holds (M11), by `${shopId}:${phone}`: how many of its walk-in visits have the number and
-   * whether a birthday is saved for it. The delete takes them (SalonSupportService.deleteWalkInNumber).
+   * whether a birthday is saved for it; `loyalty`: Pro loyalty visits or rewards kept for it (backend #120). The delete
+   * takes them all (SalonSupportService.deleteWalkInNumber) and answers only {walkIns, birthday}.
    */
-  walkInNumbers = new Map<string, { walkIns: number; birthday: boolean }>()
+  walkInNumbers = new Map<string, { walkIns: number; birthday: boolean; loyalty?: boolean }>()
   /** Walk-in number lookups made per person this hour (SalonSupportService.LOOKUPS_PER_HOUR: 30, then 429). */
   walkInLookups = new Map<string, number>()
   /** Seconds left in the hour, sent as Retry-After with the 429 (RateLimiter.secondsLeft). */
@@ -1763,7 +1764,8 @@ export class MockApi {
     // nothing there: 0 and false (so a second delete answers that too)
     // M11 lookup (SalonSupportController.lookUpWalkInNumber): VALIDATION_FAILED, then 403 SUPPORT_ONLY, 400
     // INVALID_PHONE, then the hour's count (429 TOO_MANY_REQUESTS with Retry-After past 30; 503 SERVICE_BUSY: `busy`).
-    // 200: the salons holding the number (walk-in rows or a birthday), by lower(name) then id, at most 50; [] if none
+    // 200: the salons holding the number (walk-in rows, a birthday or Pro loyalty: CustomerStore.salonsWithNumber,
+    // backend #120), by lower(name) then id, at most 50; [] if none
     if (p === '/admin/salon/walk-in-numbers/lookup' && method === 'POST') {
       if (typeof body?.phone !== 'string' || !body.phone.trim()) return invalid({ phone: 'must not be blank' })
       if (body.phone.length > 20) return invalid({ phone: 'size must be between 0 and 20' })
@@ -1779,10 +1781,10 @@ export class MockApi {
       }
       this.walkInLookups.set(this.user.id, made)
       const held = [...this.walkInNumbers.entries()]
-        .filter(([key, v]) => key.endsWith(`:${digits}`) && (v.walkIns > 0 || v.birthday))
+        .filter(([key, v]) => key.endsWith(`:${digits}`) && (v.walkIns > 0 || v.birthday || v.loyalty === true))
         .map(([key, v]) => {
           const shop = this.shops.find((x) => x.id === key.slice(0, key.lastIndexOf(':')))
-          return shop ? { shopId: shop.id as string, shopCode: Number(shop.shopCode), salonName: shop.name as string, walkIns: v.walkIns, birthday: v.birthday } : null
+          return shop ? { shopId: shop.id as string, shopCode: Number(shop.shopCode), salonName: shop.name as string, walkIns: v.walkIns, birthday: v.birthday, loyalty: v.loyalty ?? false } : null
         })
         .filter((x): x is NonNullable<typeof x> => x !== null)
         .sort((a, b) => a.salonName.toLowerCase().localeCompare(b.salonName.toLowerCase()) || a.shopId.localeCompare(b.shopId))
@@ -1805,7 +1807,8 @@ export class MockApi {
       const key = `${body.shopId}:${digits}`
       const had = this.walkInNumbers.get(key) ?? { walkIns: 0, birthday: false }
       this.walkInNumbers.delete(key)
-      return ok(200, had)
+      // SalonSupportService.NumberDeleted: the loyalty goes too, but the answer doesn't count it
+      return ok(200, { walkIns: had.walkIns, birthday: had.birthday })
     }
     if (p.startsWith('/admin/salon/strikes') && !isSuper) return superOnly()
     if (p === '/admin/salon/strikes/lookup' && method === 'POST') {
