@@ -376,3 +376,18 @@ test("M13: an owner's AutoPay whose cancel Razorpay hasn't confirmed yet reads A
   await expect(status).toContainText("AutoPay stop pending: we asked Razorpay to cancel it and it hasn't confirmed yet. It's tried again automatically until Razorpay confirms")
   await expect(status).not.toContainText('AutoPay is stopped')
 })
+
+test("M13: an owner's Google Play renewal Google hasn't confirmed stopping reads Google Play stop pending", async ({ page, context, api }) => {
+  await asSupport(context, api)
+  const salon = api.addShop({ name: 'Shine Salon', type: 'SALON', status: 'APPROVED' }, { approvedBefore: true })
+  api.deletionAccounts.set('o1', { name: 'Ramesh', googlePlayStopPending: true, shop: { shopId: salon.id, shopCode: Number(salon.shopCode), name: salon.name, type: 'SALON', status: 'APPROVED', autoPay: false, googlePlay: true } })
+  const t = api.addTicket({ subject: 'Delete me', source: 'PARTNER', requester: 'Ramesh', requesterId: 'o1' })
+  const sheet = await openSheet(page, t.id)
+  await sheet.getByRole('button', { name: 'Check who it is' }).click()
+  await sheet.getByRole('button', { name: 'Next' }).click()
+  await sheet.getByRole('checkbox').check()
+  await sheet.getByRole('button', { name: "Yes, delete Ramesh's account" }).click()
+  const status = page.getByRole('dialog', { name: 'Account deleted' }).getByRole('status')
+  await expect(status).toContainText("Google Play stop pending: we asked Google to stop the renewal and it hasn't confirmed yet. It's tried again automatically until Google confirms")
+  await expect(status).not.toContainText('Google Play is stopped from renewing')
+})

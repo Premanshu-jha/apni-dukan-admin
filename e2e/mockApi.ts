@@ -356,6 +356,8 @@ export class MockApi {
    * the ones whose webhook was lost (applied once, then gone).
    */
   razorpayInvoices = new Map<string, { paid: number; missed: Array<{ paymentId: string; periodEnd: string; result: string }> }>()
+  /** Walk-ins' WhatsApp set up (GET /admin/system/whatsapp {live}); null: a backend without it (404). */
+  walkInWhatsAppLive: boolean | null = false
   /** Stop AutoPay leaves the cancel unconfirmed by Razorpay: autoPayStopPending on its answer and the GET (backend #124). */
   stopAutoPayPending = false
   /** Salons whose AutoPay cancel Razorpay hasn't confirmed yet (autoPayStopPending). */
@@ -939,6 +941,12 @@ export class MockApi {
       })
     }
 
+    // AdminSystemController (backend fix/panel2-kiran): walk-ins' WhatsApp live, for anyone on the team; 404 on an
+    // older backend (`walkInWhatsAppLive` null)
+    if (p === '/admin/system/whatsapp' && method === 'GET') {
+      return this.walkInWhatsAppLive === null ? fail(404, 'NOT_FOUND', 'Not found.') : ok(200, { live: this.walkInWhatsAppLive })
+    }
+
     // ---------- support tickets (TicketService) ----------
     const support = this.user.adminRole === 'ADMIN' && this.user.designation === 'SUPPORT'
     // M13 (TicketAdminController / SupportAccountDeletion, backend #122): support deletes an account on a verified
@@ -1021,7 +1029,7 @@ export class MockApi {
       const userId = String(body.userId)
       // Under the account's lock: deleted before (a second tap, two people at once) answers alreadyDeleted
       if (!this.accountLive(userId)) {
-        if (this.deletedBySupport(userId)) return ok(200, { userId, shopClosed: null, autoPayStopped: false, autoPayStopPending: false, googlePlayStopped: false, alreadyDeleted: true })
+        if (this.deletedBySupport(userId)) return ok(200, { userId, shopClosed: null, autoPayStopped: false, autoPayStopPending: false, googlePlayStopped: false, googlePlayStopPending: false, alreadyDeleted: true })
         return notFound()
       }
       if (accountOf.id === null) return notFound()
@@ -1047,7 +1055,8 @@ export class MockApi {
       }
       // autoPayStopPending: the cancel was asked of Razorpay and it hasn't confirmed yet (retried by the hourly job)
       const autoPayStopped = shop ? shop.autoPay === true : false
-      return ok(200, { userId, shopClosed: shop ? shop.shopId : null, autoPayStopped, autoPayStopPending: autoPayStopped && a.autoPayStopPending === true, googlePlayStopped: shop ? shop.googlePlay === true : false, alreadyDeleted: false })
+      const googlePlayStopped = shop ? shop.googlePlay === true : false
+      return ok(200, { userId, shopClosed: shop ? shop.shopId : null, autoPayStopped, autoPayStopPending: autoPayStopped && a.autoPayStopPending === true, googlePlayStopped, googlePlayStopPending: googlePlayStopped && a.googlePlayStopPending === true, alreadyDeleted: false })
     }
 
     if (p.startsWith('/admin/tickets')) {
@@ -3121,7 +3130,7 @@ export class MockApi {
    * ticket's requester. `active` false: deleted; `team`: on the Apni Dukan team (409 TEAM_MEMBER); `refusal`: the app's
    * own 409 (a booking about to start, BOOKING_SOON); `shop`: the shop they own (OwnedShops.OwnedShop).
    */
-  deletionAccounts = new Map<string, { name: string | null; active?: boolean; team?: boolean; refusal?: { code: string; message: string; details?: Json }; shop?: Json | null; phone?: string; autoPayStopPending?: boolean }>()
+  deletionAccounts = new Map<string, { name: string | null; active?: boolean; team?: boolean; refusal?: { code: string; message: string; details?: Json }; shop?: Json | null; phone?: string; autoPayStopPending?: boolean; googlePlayStopPending?: boolean }>()
   /** Accounts support deleted, as `${ticketNumber}:${userId}` (AccountDeletionLog.deletedFrom). */
   deletedFromTickets = new Set<string>()
   /** Account checks and deletions per person this hour (SupportAccountDeletion.PER_HOUR: 30, then 429). */
