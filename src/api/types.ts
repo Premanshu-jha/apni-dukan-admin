@@ -663,6 +663,10 @@ export interface TicketShopPlan {
   paidUntil: string | null
   autoPay: 'ON' | 'STOP_PENDING' | 'OFF'
   paysWith: 'RAZORPAY' | 'GOOGLE_PLAY' | null
+  /** How that AutoPay is paid (backend 10963e6); null when not known or no AutoPay; missing from an older backend */
+  autoPayMethod?: 'CARD' | 'UPI' | 'NETBANKING' | 'GOOGLE_PLAY' | null
+  /** A plan change waiting: to which plan and from when (null: at the next payment); missing from an older backend */
+  planChangeWaiting?: { to: string; from: string | null } | null
   lastPayment: { paidAt: string; status: 'PAID' | 'REFUNDING' | 'REFUNDED'; test: boolean } | null
 }
 
