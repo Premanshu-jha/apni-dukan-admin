@@ -110,8 +110,11 @@ confirmed their number is not enough.
 
 1. Open the ticket. Under **Who asked**, tap **Delete their account**. Nothing is deleted yet.
    - **A ticket made by hand starts with "First, a code to their phone".** Tap **Send code**. Tell them: *"We've
-     sent a code to the number ending 45. Please read it to me."* (The sheet shows the last two digits; it never
-     shows the number.) Type the 6 digits and tap **Check the code**. When it says **"Code checked: 30 minutes left
+     sent a code to the number ending 45."* (The sheet shows the last two digits; it never shows the number.)
+     **Then, before asking for the code, always say:** *"This code is to DELETE your Clozest account. Only read it
+     to me if you asked us to delete it."* The SMS is the ordinary sign-in code and doesn't say it is for deleting,
+     so they must hear it from you. If they hesitate or say they didn't ask, stop: don't take the code.
+     Then ask them to read it out. Type the 6 digits and tap **Check the code**. When it says **"Code checked: 30 minutes left
      to check and delete"**, go on below. If the 30 minutes run out, the sheet asks for a new code.
 2. Tap **Check who it is**. You see the name, and either "A customer's account" or "Owner of #1042 {salon}" with
    the salon's status. Under **If you delete it** it says exactly what happens.

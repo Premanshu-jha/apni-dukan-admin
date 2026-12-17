@@ -328,7 +328,8 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
   `docs/support/walk-in-number-delete.md`.
 - **M13 for a ticket made by hand** (backend #126 `cf62656`): the sheet starts with **Send code** (`POST …/account-
   deletion/send-code`: "We've sent a code to the number ending 45. Ask them to read it to you."), the 6-digit box and
-  **Check the code** (`…/verify-code {userId, code}`), then the time left ("30 minutes left to check and delete")
+  **Check the code** (`…/verify-code {userId, code}`), with the line support must say first ("This code is to DELETE
+  your Clozest account. Only read it to me if you asked us to delete it.": the SMS is the generic sign-in code), then the time left ("30 minutes left to check and delete")
   on every step; 409 `CODE_NEEDED` sends support back to it. Refusals in words: `CODE_NOT_NEEDED`, `WRONG_CODE` (tries
   left), `TOO_MANY_ATTEMPTS`, `CODE_EXPIRED`, `TOO_MANY_CODES`/`TRY_LATER`, `SMS_PAUSED`/`SMS_BUDGET`, `SMS_FAILED`,
   and the rest as above. The delete's `autoPayStopPending` reads **AutoPay stop pending** (retried automatically),
@@ -341,7 +342,7 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
   and status: don't pay by hand) in words.
 - **Walk-in lookup lists loyalty-only salons** (backend #120): "Loyalty only" (or "… · loyalty"), why deleting there
   is right, and "Deleted: their loyalty here" after.
-- Scenario rows P1–P29, A1–A26, W27 (updated) and W28–W29.
+- Scenario rows P1–P29, A1–A27, W27 (updated) and W28–W29.
 
 ### Unreleased — deleting one walk-in's number (M11, backend `feat/grow-pro`)
 
