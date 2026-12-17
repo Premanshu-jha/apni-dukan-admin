@@ -84,6 +84,7 @@ const APPLIED: Record<string, string> = {
   CREDITED: 'counted: it pays its month (another charge for that month goes back, if there was one)',
   REFUNDING_DOUBLE: 'a second charge for a month already paid: it is going back in full',
   REFUNDING_CLOSED: 'charged after the salon closed (or its owner deleted the account): it is going back in full',
+  REFUNDING_AFTER_STOP: 'charged after AutoPay was stopped: it is going back in full',
   NOTHING: 'nothing changed for the salon',
   // An older backend's
   UPDATED: 'paid time added',
@@ -147,6 +148,7 @@ export const PLAN_REFUND_REASONS: Record<string, string> = {
   SAME_MONTH: 'Paid twice for the same month',
   LATE_DIFFERENCE: 'A plan change paid too late: the difference goes back',
   SHOP_CLOSED: 'Charged after the salon closed: it all goes back',
+  AFTER_STOP: 'Charged after AutoPay was stopped: it all goes back',
 }
 
 /** "₹1,999" (or "₹333.50") from paise. */

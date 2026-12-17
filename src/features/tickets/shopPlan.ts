@@ -33,25 +33,42 @@ function stateText(p: TicketShopPlan): string | null {
 
 const PAYS_WITH: Record<string, string> = { RAZORPAY: 'Razorpay', GOOGLE_PLAY: 'Google Play' }
 
+/** How the AutoPay is paid (autoPayMethod): it decides where the owner stops it. */
+const METHOD: Record<string, string> = { CARD: 'card', UPI: 'UPI', NETBANKING: 'net banking', GOOGLE_PLAY: 'Google Play' }
+
+/** "UPI, Razorpay", "Google Play" (never twice), or just the one known. */
+function howPaid(p: TicketShopPlan): string | null {
+  const via = p.paysWith ? PAYS_WITH[p.paysWith] ?? p.paysWith : null
+  const method = p.autoPayMethod ? METHOD[p.autoPayMethod] ?? p.autoPayMethod.toLowerCase() : null
+  const parts = [method, via].filter((x, i, all): x is string => x !== null && all.indexOf(x) === i)
+  return parts.length ? parts.join(', ') : null
+}
+
 const LAST_PAYMENT: Record<string, string> = { PAID: 'paid', REFUNDING: 'being refunded', REFUNDED: 'refunded' }
 
 /**
  * Support's one line about the salon's plan and payments (GET …/shop-plan), in plain words:
- * "Pro · ₹1,999 a month · AutoPay on (Razorpay) · paid until 12 Jan 2027 · last payment 12 Dec 2026, paid".
+ * "Pro · ₹1,999 a month · AutoPay on (UPI, Razorpay) · changing to Start from 12 Jan 2027 · paid until 12 Jan 2027 ·
+ * last payment 12 Dec 2026, paid".
  */
 export function planSummary(p: TicketShopPlan): string {
   const parts = [`${PLAN_LABELS[p.plan] ?? p.plan} · ${rupees(p.pricePerMonth)} a month`]
   const state = stateText(p)
   if (state) parts.push(state)
   if (p.state !== 'NONE') {
+    const how = howPaid(p)
     const via = p.paysWith ? PAYS_WITH[p.paysWith] ?? p.paysWith : null
     parts.push(
       p.autoPay === 'ON'
-        ? `AutoPay on${via ? ` (${via})` : ''}`
+        ? `AutoPay on${how ? ` (${how})` : ''}`
         : p.autoPay === 'STOP_PENDING'
           ? `AutoPay stop pending (${via ?? 'Razorpay or Google Play'} hasn't confirmed yet)`
           : 'AutoPay off',
     )
+  }
+  if (p.planChangeWaiting) {
+    const to = PLAN_LABELS[p.planChangeWaiting.to] ?? p.planChangeWaiting.to
+    parts.push(`changing to ${to} ${p.planChangeWaiting.from ? `from ${dateIst(p.planChangeWaiting.from)}` : 'at the next payment'}`)
   }
   if (p.paidUntil) parts.push(`paid until ${dateIst(p.paidUntil)}`)
   if (p.lastPayment) {

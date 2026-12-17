@@ -80,7 +80,9 @@ describe('backend e42a052: what each applied charge did, a closed salon, Google 
     expect(appliedText('REFUNDING_DOUBLE')).toBe('a second charge for a month already paid: it is going back in full')
     expect(appliedText('REFUNDING_CLOSED')).toMatch(/^charged after the salon closed .* going back in full$/)
     expect(appliedText('NOTHING')).toBe('nothing changed for the salon')
-    for (const r of ['CREDITED', 'REFUNDING_DOUBLE', 'REFUNDING_CLOSED', 'UPDATED', 'REFUNDING', 'DUPLICATE', 'OLD']) expect(appliedText(r), r).not.toMatch(/nothing changed/)
+    expect(appliedText('REFUNDING_AFTER_STOP')).toBe('charged after AutoPay was stopped: it is going back in full')
+    expect(PLAN_REFUND_REASONS.AFTER_STOP).toBe('Charged after AutoPay was stopped: it all goes back')
+    for (const r of ['CREDITED', 'REFUNDING_DOUBLE', 'REFUNDING_CLOSED', 'REFUNDING_AFTER_STOP', 'UPDATED', 'REFUNDING', 'DUPLICATE', 'OLD']) expect(appliedText(r), r).not.toMatch(/nothing changed/)
     expect(PLAN_REFUND_REASONS.SHOP_CLOSED).toBe('Charged after the salon closed: it all goes back')
   })
   it('Stop AutoPay with Google Play not confirmed yet', () => {

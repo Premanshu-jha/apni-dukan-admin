@@ -38,3 +38,15 @@ describe("support's plan summary on a ticket (backend e42a052)", () => {
     expect(attemptsText(1, '2026-12-17T10:40:00Z', now)).toBe('Tried once, last Thu 17 Dec, 4:10 PM')
   })
 })
+
+describe('backend 10963e6: how the AutoPay is paid, and a plan change waiting', () => {
+  it('"AutoPay on (UPI, Razorpay)", Google Play once, and "changing to Start from …"', () => {
+    expect(planSummary({ ...pro, autoPayMethod: 'UPI' })).toBe('Pro · ₹1,999 a month · AutoPay on (UPI, Razorpay) · paid until 12 Jan 2027 · last payment 12 Dec 2026, paid')
+    expect(planSummary({ ...pro, autoPayMethod: 'CARD' })).toMatch(/AutoPay on \(card, Razorpay\)/)
+    expect(planSummary({ ...pro, autoPayMethod: 'NETBANKING' })).toMatch(/AutoPay on \(net banking, Razorpay\)/)
+    expect(planSummary({ ...pro, paysWith: 'GOOGLE_PLAY', autoPayMethod: 'GOOGLE_PLAY' })).toMatch(/AutoPay on \(Google Play\) ·/)
+    expect(planSummary({ ...pro, autoPayMethod: null })).toMatch(/AutoPay on \(Razorpay\) ·/)
+    expect(planSummary({ ...pro, planChangeWaiting: { to: 'START', from: '2027-01-12T06:00:00Z' } })).toMatch(/· changing to Start from 12 Jan 2027 ·/)
+    expect(planSummary({ ...pro, planChangeWaiting: { to: 'PRO', from: null } })).toMatch(/· changing to Pro at the next payment ·/)
+  })
+})
