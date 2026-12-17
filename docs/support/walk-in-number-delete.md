@@ -1,4 +1,4 @@
-# Deleting a walk-in's number, or someone's account (for support)
+# Deleting a walk-in's number or someone's account; Pro call-backs and a salon's plan (for support)
 
 For Deepak (support operations) to review. Policy must-dos M11 (a walk-in's number) and M13 (a whole account, at the
 end).
@@ -169,3 +169,22 @@ confirmed their number is not enough.
   owner closes it in the partner app (it runs in the background, so it can take a few minutes).
 - *"I only want my salon closed, not my account."* Don't delete the account: the owner closes the salon in the
   partner app, or ask a super admin.
+
+## Pro call-backs and a salon's plan
+
+**Call-backs waiting** (Tickets → **Call-backs waiting ›**): Pro salon owners who tapped "Call me back", the one due
+first at the top (due by 10 am the morning after they asked).
+
+1. Call them on the **sign-in number** shown.
+2. They answered and it's sorted: tap **Called them**. It leaves the list.
+3. Nobody picked up: tap **No answer**. It stays in the list with **"Tried 2 times, last 4:10 PM"**; try again later.
+   If they ask for a call-back again, the count starts from 0.
+
+The same two buttons are on the ticket itself.
+
+**Their salon's plan** (on the ticket, under **Who asked**, when the person works in a salon): one plain line, for
+example "Pro · ₹1,999 a month · AutoPay on (Razorpay) · paid until 12 Jan 2027 · last payment 12 Dec 2026, paid",
+and whether they are its owner, a helper or a barber. Use it to answer "am I paid up?", "is my AutoPay on?" and "did
+my payment go through?". It is read only: you can't change a plan or a payment from it. "AutoPay stop pending" means
+Razorpay or Google Play hasn't confirmed the stop yet (it is tried again by itself). "(a test payment)" is a test,
+not real money. Anything else about money (a refund, a double charge): give the ticket to a super admin.

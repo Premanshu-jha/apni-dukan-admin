@@ -347,7 +347,10 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 - **Walk-ins' WhatsApp status** (backend `fix/panel2-kiran` `964f2c0`, `GET /admin/system/whatsapp {live}`): "WhatsApp
   messages: not live yet" (or "live") in More, Call-backs waiting and the walk-in number tools, so support knows whether
   reminders really go. The M13 result reads **Google Play stop pending** from `googlePlayStopPending`.
-- Scenario rows PR1–PR32 (renumbered from P1–P29 so every id is unique: the Privacy section keeps P1–P15), A1–A28, W27 (updated) and W28–W29.
+- **Backend `feat/grow-pro` e42a052 (Divya):** **No answer** on a call-back (list and ticket; "Tried 2 times, last
+  4:10 PM"), support's read-only **Their salon's plan** on a ticket (`GET …/shop-plan`), Google Play stop pending on
+  the salon page and Stop AutoPay, Check payment again's new results in words, and `SHOP_CLOSED` refunds.
+- Scenario rows PR1–PR37 (renumbered from P1–P29 so every id is unique: the Privacy section keeps P1–P15), A1–A28, W27 (updated) and W28–W29.
 
 ### Unreleased — deleting one walk-in's number (M11, backend `feat/grow-pro`)
 
