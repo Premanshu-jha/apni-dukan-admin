@@ -70,7 +70,7 @@ test("M13: a customer's account is deleted from their ticket: check who it is, a
   // Checked again: deleted already, nothing more to do
   await page.getByRole('button', { name: 'Delete their account' }).click()
   await sheet.getByRole('button', { name: 'Check who it is' }).click()
-  await expect(page.getByRole('dialog', { name: 'Already deleted' })).toContainText('This account was deleted from this ticket already')
+  await expect(page.getByRole('dialog', { name: 'Already deleted' })).toContainText('Support deleted this account already')
   await expect(sheet.getByRole('button', { name: /Yes, delete/ })).toHaveCount(0)
 })
 
@@ -235,4 +235,139 @@ test('M13: a super admin can delete from any ticket too; the sheet stays open wh
   await page.keyboard.press('Escape')
   await page.mouse.click(5, 5)
   await expect(page.getByRole('dialog', { name: 'Account deleted' })).toBeVisible()
+})
+
+const SEND = (id: string) => `/api/v1/admin/tickets/${id}/account-deletion/send-code`
+const VERIFY = (id: string) => `/api/v1/admin/tickets/${id}/account-deletion/verify-code`
+
+/** A ticket made by hand from an email, its phone linked to Ravi's account (9811122233). */
+function handMade(api: MockApi) {
+  return api.addTicket({ subject: 'Delete my account', source: 'EMAIL_MANUAL', requesterEmail: 'ravi@gmail.com', phoneConfirmed: true })
+}
+
+test('M13, a ticket made by hand (backend #126): a code to their phone first, wrong once, right; the time left; then check and delete', async ({ page, context, api }) => {
+  await asSupport(context, api)
+  const t = handMade(api)
+  const sheet = await openSheet(page, t.id)
+  // The code comes first: no Check yet, and support's "confirmed" tick isn't enough
+  await expect(page.getByRole('dialog', { name: 'First, a code to their phone' })).toContainText(`${t.number} was made by hand`)
+  await expect(sheet.getByRole('button', { name: 'Check who it is' })).toHaveCount(0)
+  api.slow.set('/send-code', 300)
+  await sheet.getByRole('button', { name: 'Send code' }).dblclick()
+  await expect(sheet.getByRole('status')).toHaveText("We've sent a code to the number ending 33. Ask them to read it to you.")
+  expect(api.calls.filter((c) => c.path === SEND(t.id))).toHaveLength(1)
+
+  const box = sheet.getByLabel('The code they read out')
+  await expect(box).toBeFocused()
+  await expect(sheet.getByRole('button', { name: 'Check the code' })).toBeDisabled()
+  await box.fill('111111')
+  await sheet.getByRole('button', { name: 'Check the code' }).click()
+  await expect(sheet.getByRole('alert')).toHaveText('That code is not right. Ask them to read it again: 4 tries left.')
+  await box.fill(MockApi.DELETION_CODE)
+  await box.press('Enter')
+  expect(api.calls.filter((c) => c.path === VERIFY(t.id)).map((c) => c.body)).toEqual([
+    { userId: 'c1', code: '111111' },
+    { userId: 'c1', code: MockApi.DELETION_CODE },
+  ])
+
+  await expect(page.getByRole('dialog', { name: 'Delete their Clozest account' })).toContainText(/Code checked: 30 minutes left to check and delete \(until \d{1,2}:\d{2} [AP]M\)\./)
+  await sheet.getByRole('button', { name: 'Check who it is' }).click()
+  await expect(page.getByRole('dialog', { name: 'Account: Ravi Customer' })).toContainText('Code checked')
+  await sheet.getByRole('button', { name: 'Next' }).click()
+  await sheet.getByRole('checkbox').check()
+  await sheet.getByRole('button', { name: "Yes, delete Ravi Customer's account" }).click()
+  await expect(page.getByRole('dialog', { name: 'Account deleted' })).toBeVisible()
+  // Its history names the code steps
+  await page.getByRole('button', { name: 'Done' }).click()
+  await page.getByText('History').click()
+  await expect(page.getByText('Account deleted on their request')).toBeVisible()
+})
+
+test("M13 code refusals: a wrong code 5 times, it ran out, too many codes, SMS paused, not needed; the code's 30 minutes over sends you back", async ({ page, context, api }) => {
+  await asSupport(context, api)
+  const t = handMade(api)
+  const sheet = await openSheet(page, t.id)
+  const send = sheet.getByRole('button', { name: /^(Send code|Send a new code)$/ })
+  await send.click()
+  const box = sheet.getByLabel('The code they read out')
+  for (let i = 0; i < 4; i++) {
+    await box.fill('999999')
+    await sheet.getByRole('button', { name: 'Check the code' }).click()
+    await expect(sheet.getByRole('alert')).toContainText('That code is not right')
+  }
+  await box.fill('999999')
+  await sheet.getByRole('button', { name: 'Check the code' }).click()
+  await expect(sheet.getByRole('alert')).toHaveText('Too many wrong codes, so this code no longer works. Send a new code.')
+  await expect(box).toHaveValue('')
+
+  // A code used or past its 10 minutes
+  await send.click()
+  api.failOnce.set('/verify-code', { status: 400, code: 'CODE_EXPIRED', message: 'This code has expired. Ask for a new one.' })
+  await box.fill(MockApi.DELETION_CODE)
+  await sheet.getByRole('button', { name: 'Check the code' }).click()
+  await expect(sheet.getByRole('alert')).toContainText('This code has run out (codes last 10 minutes, and work once). Send a new code.')
+
+  // 3 codes to a phone in 10 minutes: the 4th waits (Retry-After)
+  api.deletionCodesSent.set('9811122233', [Date.now(), Date.now(), Date.now()])
+  await send.click()
+  await expect(sheet.getByRole('alert')).toHaveText('Too many codes were sent to this number just now. Try again in 7 minutes.')
+  api.deletionCodesSent.clear()
+  api.smsPaused = true
+  await send.click()
+  await expect(sheet.getByRole('alert')).toContainText("We can't send codes right now (today's SMS limit was reached).")
+  api.smsPaused = false
+  api.failOnce.set('/send-code', { status: 409, code: 'CODE_NOT_NEEDED', message: 'No code is needed.' })
+  await send.click()
+  await expect(sheet.getByRole('alert')).toContainText('so no code is needed')
+
+  // Right code; then the 30 minutes run out before the delete: back to the code step, nothing deleted. A slow send:
+  // digits typed while it goes are kept
+  api.slow.set('/send-code', 400)
+  await send.click()
+  await box.fill(MockApi.DELETION_CODE)
+  await expect(sheet.getByRole('button', { name: 'Send a new code' })).toBeEnabled()
+  await expect(box).toHaveValue(MockApi.DELETION_CODE)
+  await sheet.getByRole('button', { name: 'Check the code' }).click()
+  await sheet.getByRole('button', { name: 'Check who it is' }).click()
+  await sheet.getByRole('button', { name: 'Next' }).click()
+  await sheet.getByRole('checkbox').check()
+  api.deletionCodeVerified.set(t.id, { userId: 'c1', until: new Date(Date.now() - 1000).toISOString() })
+  await sheet.getByRole('button', { name: "Yes, delete Ravi Customer's account" }).click()
+  await expect(page.getByRole('dialog', { name: 'First, a code to their phone' })).toContainText(
+    "This ticket was made by hand, so first send a code to their account's phone and type in the code they read out to you. Nothing was deleted.",
+  )
+  await expect(sheet.getByRole('button', { name: 'Send code' })).toBeVisible()
+  expect(api.deletionAccounts.get('c1')?.active).not.toBe(false)
+})
+
+test('M13: the ticket leads to another account than the code went to (409 ACCOUNT_CHANGED); no account behind a hand-made ticket', async ({ page, context, api }) => {
+  await asSupport(context, api)
+  const t = handMade(api)
+  const sheet = await openSheet(page, t.id)
+  await sheet.getByRole('button', { name: 'Send code' }).click()
+  api.deletionAccounts.set('c2', { name: 'Ravi Kumar' })
+  t.requesterId = 'c2'
+  await sheet.getByLabel('The code they read out').fill(MockApi.DELETION_CODE)
+  await sheet.getByRole('button', { name: 'Check the code' }).click()
+  await expect(sheet.getByRole('alert')).toContainText('This ticket now leads to a different account than the one the code went to. Nothing was deleted. Send a new code.')
+
+  const none = api.addTicket({ subject: 'Delete me', source: 'EMAIL_MANUAL', requesterId: null, requesterEmail: 'x@gmail.com' })
+  await openSheet(page, none.id)
+  await sheet.getByRole('button', { name: 'Send code' }).click()
+  await expect(sheet.getByRole('alert')).toContainText("This ticket doesn't lead to a Clozest account")
+})
+
+test("M13: an owner's AutoPay whose cancel Razorpay hasn't confirmed yet reads AutoPay stop pending, never stopped", async ({ page, context, api }) => {
+  await asSupport(context, api)
+  const salon = api.addShop({ name: 'Shine Salon', type: 'SALON', status: 'APPROVED' }, { approvedBefore: true })
+  api.deletionAccounts.set('o1', { name: 'Ramesh', autoPayStopPending: true, shop: { shopId: salon.id, shopCode: Number(salon.shopCode), name: salon.name, type: 'SALON', status: 'APPROVED', autoPay: true, googlePlay: false } })
+  const t = api.addTicket({ subject: 'Delete me', source: 'PARTNER', requester: 'Ramesh', requesterId: 'o1' })
+  const sheet = await openSheet(page, t.id)
+  await sheet.getByRole('button', { name: 'Check who it is' }).click()
+  await sheet.getByRole('button', { name: 'Next' }).click()
+  await sheet.getByRole('checkbox').check()
+  await sheet.getByRole('button', { name: "Yes, delete Ramesh's account" }).click()
+  const status = page.getByRole('dialog', { name: 'Account deleted' }).getByRole('status')
+  await expect(status).toContainText("AutoPay stop pending: we asked Razorpay to cancel it and it hasn't confirmed yet. It's tried again automatically until Razorpay confirms")
+  await expect(status).not.toContainText('AutoPay is stopped')
 })

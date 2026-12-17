@@ -356,6 +356,8 @@ export class MockApi {
    * the ones whose webhook was lost (applied once, then gone).
    */
   razorpayInvoices = new Map<string, { paid: number; missed: Array<{ paymentId: string; periodEnd: string; result: string }> }>()
+  /** Stop AutoPay answers autoPayStopPending: true (Razorpay hasn't confirmed the cancel yet; Divya's change). */
+  stopAutoPayPending = false
   /** Salon plans' refunds that aren't going through (SubscriptionAdmin.failingRefunds), newest first. */
   planRefundsFailing: Json[] = []
   extra = new Map<string, ShopExtra>()
@@ -939,10 +941,13 @@ export class MockApi {
     // request, from its ticket, in two steps. The body's bean validation first (400 VALIDATION_FAILED userId), then
     // support people and super admins only (403 SUPPORT_ONLY, field agents too), the ticket (404 NOT_FOUND; a support
     // person's only when it is theirs), the hour's 30 (429 with Retry-After; 503 SERVICE_BUSY: `busy`), then the account
-    const deletion = p.match(/^\/admin\/tickets\/([^/]+)\/account-deletion(\/check)?$/)
+    const deletion = p.match(/^\/admin\/tickets\/([^/]+)\/account-deletion(\/check|\/send-code|\/verify-code)?$/)
     if (deletion && method === 'POST') {
       const checking = deletion[2] === '/check'
-      if (!checking && (typeof body?.userId !== 'string' || !body.userId)) return invalid({ userId: 'must not be null' })
+      const sendingCode = deletion[2] === '/send-code'
+      const verifying = deletion[2] === '/verify-code'
+      if (!checking && !sendingCode && (typeof body?.userId !== 'string' || !body.userId)) return invalid({ userId: 'must not be null' })
+      if (verifying && !/^\d{6}$/.test(String(body?.code ?? ''))) return invalid({ code: 'must match "\\d{6}"' })
       if (!support && !isSuper) return fail(403, 'SUPPORT_ONLY', 'Only support can do this.')
       const t = this.tickets.find((x) => x.id === decodeURIComponent(deletion[1]))
       if (!t || (support && t.assigneeId !== this.user.id)) return fail(404, 'NOT_FOUND', 'Ticket not found')
@@ -952,7 +957,43 @@ export class MockApi {
           { 'Retry-After': String(this.accountDeletionRetryAfter) })
       }
       this.accountDeletionCalls.set(this.user.id, made)
+      // N1 (backend #126): send-code and verify-code, for a ticket made by hand only
+      if (sendingCode || verifying) {
+        if (t.source !== 'EMAIL_MANUAL') return fail(409, 'CODE_NOT_NEEDED', 'This request came from the app, WhatsApp or the account\'s email: no code is needed.')
+        const named = this.namedAccount(t)
+        if (named === null) return fail(404, 'ACCOUNT_NOT_FOUND', "This ticket doesn't name a Clozest account (or it was deleted already).")
+        if (sendingCode) {
+          const a = this.deletionAccounts.get(named)
+          if (a?.team) return fail(409, 'TEAM_MEMBER', 'This account is on the Apni Dukan team. Take it off the team first.')
+          if (a?.refusal) return fail(409, a.refusal.code, a.refusal.message, a.refusal.details ?? {})
+          const phone = a?.phone ?? Object.entries(this.accountsByPhone).find(([, v]) => v.id === named)?.[0] ?? '9811122233'
+          const recent = (this.deletionCodesSent.get(phone) ?? []).filter((at) => at > Date.now() - 600_000)
+          if (recent.length >= 3) return ok(429, { code: 'TOO_MANY_CODES', message: 'Too many codes. Try again later.', details: {} }, { 'Retry-After': '420' })
+          if (this.smsPaused) return ok(503, { code: 'SMS_PAUSED', message: "We can't send codes right now. Please try again later.", details: {} }, { 'Retry-After': '3600' })
+          this.deletionCodesSent.set(phone, [...recent, Date.now()])
+          this.deletionCodes.set(t.id, { userId: named, code: MockApi.DELETION_CODE, tries: 0, sentAt: Date.now() })
+          t.events.push({ event: 'ACCOUNT_CODE_SENT', actor: this.user.name, detail: 'A code was sent by SMS to the account\'s phone, to confirm the deletion request', at: new Date().toISOString() })
+          return ok(202, { userId: named, sentTo: `ending ${phone.slice(-2)}` })
+        }
+        if (named !== body.userId) return fail(409, 'ACCOUNT_CHANGED', 'This ticket now names another account. Check it again.')
+        const c = this.deletionCodes.get(t.id)
+        if (!c || c.userId !== named || Date.now() - c.sentAt > 600_000) return fail(400, 'CODE_EXPIRED', 'This code has expired. Ask for a new one.')
+        if (body.code !== c.code) {
+          c.tries += 1
+          if (c.tries >= 5) {
+            this.deletionCodes.delete(t.id)
+            return ok(429, { code: 'TOO_MANY_ATTEMPTS', message: 'Too many wrong codes. Ask for a new one.', details: {} }, { 'Retry-After': '1' })
+          }
+          return fail(400, 'WRONG_CODE', 'That code is not correct', { attemptsLeft: 5 - c.tries })
+        }
+        this.deletionCodes.delete(t.id)
+        const until = new Date(Date.now() + 30 * 60_000).toISOString()
+        this.deletionCodeVerified.set(t.id, { userId: named, until })
+        t.events.push({ event: 'ACCOUNT_CODE_VERIFIED', actor: this.user.name, detail: "The account's owner read back the code sent to the account's phone", at: new Date().toISOString() })
+        return ok(200, { userId: named, verifiedUntil: until })
+      }
       const accountOf = this.accountOfTicket(t)
+      if ('codeNeeded' in accountOf) return fail(409, 'CODE_NEEDED', "Send a code to the account's phone and enter the code the person reads out to you.")
       if ('refused' in accountOf) return fail(409, 'REQUEST_NOT_VERIFIED', "We can't be sure this request came from the account's owner. Ask them to write from the app, from WhatsApp on the account's number, or from the account's email.")
       const notFound = () => fail(404, 'ACCOUNT_NOT_FOUND', "This ticket doesn't name a Clozest account (or it was deleted already).")
       const canDelete = (id: string) => {
@@ -964,7 +1005,7 @@ export class MockApi {
       if (checking) {
         if (accountOf.id === null) {
           // Deleted from this ticket already: a second check says so (AccountDeletionLog.deletedFrom)
-          if (t.requesterId && this.deletedFromTickets.has(`${t.number}:${t.requesterId}`)) return ok(200, { userId: t.requesterId, kind: 'CUSTOMER', name: null, shop: null, deleted: true })
+          if (t.requesterId && this.deletedBySupport(t.requesterId)) return ok(200, { userId: t.requesterId, kind: 'CUSTOMER', name: null, shop: null, deleted: true })
           return notFound()
         }
         const refused = canDelete(accountOf.id)
@@ -976,7 +1017,7 @@ export class MockApi {
       const userId = String(body.userId)
       // Under the account's lock: deleted before (a second tap, two people at once) answers alreadyDeleted
       if (!this.accountLive(userId)) {
-        if (this.deletedFromTickets.has(`${t.number}:${userId}`)) return ok(200, { userId, shopClosed: null, autoPayStopped: false, googlePlayStopped: false, alreadyDeleted: true })
+        if (this.deletedBySupport(userId)) return ok(200, { userId, shopClosed: null, autoPayStopped: false, autoPayStopPending: false, googlePlayStopped: false, alreadyDeleted: true })
         return notFound()
       }
       if (accountOf.id === null) return notFound()
@@ -1000,7 +1041,9 @@ export class MockApi {
         t.requesterEmail = null
         t.profile = []
       }
-      return ok(200, { userId, shopClosed: shop ? shop.shopId : null, autoPayStopped: shop ? shop.autoPay === true : false, googlePlayStopped: shop ? shop.googlePlay === true : false, alreadyDeleted: false })
+      // autoPayStopPending: the cancel was asked of Razorpay and it hasn't confirmed yet (retried by the hourly job)
+      const autoPayStopped = shop ? shop.autoPay === true : false
+      return ok(200, { userId, shopClosed: shop ? shop.shopId : null, autoPayStopped, autoPayStopPending: autoPayStopped && a.autoPayStopPending === true, googlePlayStopped: shop ? shop.googlePlay === true : false, alreadyDeleted: false })
     }
 
     if (p.startsWith('/admin/tickets')) {
@@ -1698,7 +1741,8 @@ export class MockApi {
         s.status = 'CANCELLED'
         this.subscriptionPlans.set(shop.id as string, { ...extra, googlePlay: false })
         this.extra.get(shop.id as string)?.timeline.unshift({ at: new Date().toISOString(), event: 'NOTE', byName: this.user.name, byAdmin: true, reason: null, note: `AutoPay stopped by a super admin: ${why}`, checklist: [] })
-        return ok(200, view())
+        // Divya's coming change: autoPayStopPending while Razorpay hasn't confirmed the cancel (left out before it)
+        return ok(200, this.stopAutoPayPending ? { ...view(), autoPayStopPending: true } : view())
       }
       if (subPath[2] === '/check-payment' && method === 'POST') {
         if (!isSuper) return superOnly()
@@ -3065,12 +3109,22 @@ export class MockApi {
    * ticket's requester. `active` false: deleted; `team`: on the Apni Dukan team (409 TEAM_MEMBER); `refusal`: the app's
    * own 409 (a booking about to start, BOOKING_SOON); `shop`: the shop they own (OwnedShops.OwnedShop).
    */
-  deletionAccounts = new Map<string, { name: string | null; active?: boolean; team?: boolean; refusal?: { code: string; message: string; details?: Json }; shop?: Json | null }>()
+  deletionAccounts = new Map<string, { name: string | null; active?: boolean; team?: boolean; refusal?: { code: string; message: string; details?: Json }; shop?: Json | null; phone?: string; autoPayStopPending?: boolean }>()
   /** Accounts support deleted, as `${ticketNumber}:${userId}` (AccountDeletionLog.deletedFrom). */
   deletedFromTickets = new Set<string>()
   /** Account checks and deletions per person this hour (SupportAccountDeletion.PER_HOUR: 30, then 429). */
   accountDeletionCalls = new Map<string, number>()
   accountDeletionRetryAfter = 1500
+  /** N1 (backend #126): a ticket made by hand's code read back: for which account, and until when (30 minutes). */
+  deletionCodeVerified = new Map<string, { userId: string; until: string }>()
+  /** The code sent for a ticket (the login code's rules: 10 minutes, 5 tries), as the fake knows it. */
+  deletionCodes = new Map<string, { userId: string; code: string; tries: number; sentAt: number }>()
+  /** Codes sent per phone in the last 10 minutes (the login code's limit: 3, then 429 TOO_MANY_CODES). */
+  deletionCodesSent = new Map<string, number[]>()
+  /** The day's SMS budget is used up: 503 SMS_PAUSED. */
+  smsPaused = false
+  /** The code the fake sends. */
+  static readonly DELETION_CODE = '246810'
   /** Live accounts by verified email (UserDirectory.findByVerifiedEmail): an emailed ticket's account. */
   accountsByEmail: Record<string, string> = {}
 
@@ -3083,20 +3137,40 @@ export class MockApi {
    * SupportAccountDeletion.accountOf: a verified request (the app, WhatsApp, an email whose sender was proven, a ticket
    * made by hand whose phone was confirmed), then the account it came from, else the number's, else the proven email's.
    */
-  private accountOfTicket(t: MockTicket): { id: string | null } | { refused: true } {
-    const verified = t.source === 'EMAIL' ? (t.senderVerified ?? true) : t.source === 'EMAIL_MANUAL' ? t.phoneConfirmed === true : true
+  private accountOfTicket(t: MockTicket): { id: string | null } | { refused: true } | { codeNeeded: true } {
+    // A ticket made by hand (backend #126, N1): only the code read back for the account it names, in the last 30
+    // minutes; support's "confirmed" tick is never enough
+    if (t.source === 'EMAIL_MANUAL') {
+      const id = this.namedAccount(t)
+      if (id !== null) {
+        const v = this.deletionCodeVerified.get(t.id)
+        if (!v || v.userId !== id || Date.parse(v.until) <= Date.now()) return { codeNeeded: true }
+      }
+      return { id }
+    }
+    const verified = t.source === 'EMAIL' ? (t.senderVerified ?? true) : true
     if (!verified) return { refused: true }
-    if (t.requesterId !== null) return { id: this.accountLive(t.requesterId) ? t.requesterId : null }
+    return { id: this.namedAccount(t) }
+  }
+
+  /** SupportAccountDeletion.named: the live account a ticket names (the one it came from, else its phone's, else the proven email's). */
+  private namedAccount(t: MockTicket): string | null {
+    if (t.requesterId !== null) return this.accountLive(t.requesterId) ? t.requesterId : null
     const digits = (t.whatsapp?.wa ?? '').replace(/^91(?=\d{10}$)/, '')
     if (digits) {
       const id = this.accountsByPhone[digits]?.id ?? null
-      return { id: id && this.accountLive(id) ? id : null }
+      return id && this.accountLive(id) ? id : null
     }
     if (t.source === 'EMAIL' && t.requesterEmail) {
       const id = this.accountsByEmail[t.requesterEmail.toLowerCase()] ?? null
-      return { id: id && this.accountLive(id) ? id : null }
+      return id && this.accountLive(id) ? id : null
     }
-    return { id: null }
+    return null
+  }
+
+  /** Deleted by support, from any ticket (AccountDeletionLog.deletedBySupport). */
+  private deletedBySupport(userId: string): boolean {
+    return [...this.deletedFromTickets].some((k) => k.endsWith(`:${userId}`))
   }
 
   /** Live accounts by phone (UserDirectory.findByPhone): a ticket made by hand with this phone is theirs. */

@@ -140,3 +140,17 @@ test('an ordinary admin has no Payments in More', async ({ page, context, api })
   await expect(page.getByRole('link', { name: /Payments/ })).toHaveCount(0)
   expect(api.calls.some((c) => c.path.includes('/admin/subscriptions/'))).toBe(false)
 })
+
+test('Stop AutoPay answering autoPayStopPending (Divya, coming): "AutoPay stop pending", retried automatically', async ({ page, context, api }) => {
+  const shop = api.addShop({ name: 'Shine Salon', type: 'SALON', status: 'APPROVED' })
+  api.subscriptions.set(shop.id as string, { trialEndsAt: new Date(Date.now() - 40 * DAY).toISOString(), paidUntil: new Date(Date.now() + 10 * DAY).toISOString(), status: 'ACTIVE' })
+  api.stopAutoPayPending = true
+  await signedIn(context, api)
+  await page.goto(`/shops/${shop.id}`)
+  const section = page.getByRole('region', { name: 'Subscription' })
+  await section.getByRole('button', { name: 'Stop AutoPay' }).click()
+  await page.getByRole('dialog').getByLabel("Why (goes on the salon's timeline)").fill('Owner asked')
+  await page.getByRole('dialog').getByRole('button', { name: 'Yes, stop AutoPay' }).click()
+  await expect(section.getByRole('status')).toContainText("AutoPay stop pending: we asked Razorpay to cancel it and it hasn't confirmed yet. It's tried again automatically")
+  await expect(section.getByRole('status')).not.toContainText('AutoPay stopped.')
+})
