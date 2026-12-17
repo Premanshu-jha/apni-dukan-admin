@@ -20,6 +20,7 @@ import { AppReleases } from '../features/releases/AppReleases'
 import { TicketDetail } from '../features/tickets/TicketDetail'
 import { TicketList } from '../features/tickets/TicketList'
 import { CallbacksWaiting } from '../features/tickets/CallbacksWaiting'
+import { PlanRefunds } from '../features/shops/PlanRefunds'
 import { NewFromEmail } from '../features/tickets/NewFromEmail'
 import { Catalogue } from '../features/kirana/Catalogue'
 import { FailedRefunds } from '../features/kirana/FailedRefunds'
@@ -75,6 +76,7 @@ export function App() {
               <Route path="/test-mode" element={<TestMode />} />
               <Route path="/app-releases" element={<AppReleases />} />
               <Route path="/analytics" element={<Analytics />} />
+              <Route path="/payments/refunds" element={<PlanRefunds />} />
             </Route>
             {/* Kirana (VITE_KIRANA_ENABLED): each address only for the roles the backend allows (features/kirana/menu.ts) */}
             <Route element={<KiranaOnly />}>

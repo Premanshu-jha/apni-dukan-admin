@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { adminApi, keys } from '../../api/admin'
-import { explain, isApiError } from '../../api/errors'
+import { explain, fieldError, isApiError } from '../../api/errors'
 import type { SalonPlans, SalonSubscription } from '../../api/types'
-import { Banner, Button, Card } from '../../components/ui'
+import { Banner, Button, Card, Sheet, TextArea } from '../../components/ui'
 import { dateIst, dateTimeIst } from '../../lib/time'
+import { canCheckPayment, canStopAutoPay, checkText, paymentToolError, stopReasonProblem } from './paymentTools'
 
 /** The last day to pay: hiddenFrom is the midnight (India time) starting the day after. */
 function payBy(s: SalonSubscription): string {
@@ -83,6 +84,33 @@ export function SubscriptionSection({ shopId, superAdmin }: { shopId: string; su
   const sub = useQuery({ queryKey: keys.subscription(shopId), queryFn: () => adminApi.subscription(shopId) })
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null)
+  // Super admins' payment tools (backend #117): Stop AutoPay's sheet, and Check payment again's answer
+  const [stopping, setStopping] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [checked, setChecked] = useState<{ title: string; lines: string[] } | null>(null)
+  const checkSent = useRef(false)
+
+  /** Check payment again: once per tap (it calls Razorpay); what it found, and the subscription after. */
+  async function checkPayment() {
+    if (checkSent.current) return
+    checkSent.current = true
+    setChecking(true)
+    setMessage(null)
+    setChecked(null)
+    try {
+      const r = await adminApi.checkPayment(shopId)
+      qc.setQueryData(keys.subscription(shopId), r.subscription)
+      setChecked(checkText(r))
+      // Its note on the salon's timeline (the shop page's first entries)
+      void qc.invalidateQueries({ queryKey: keys.shop(shopId), exact: true })
+    } catch (e) {
+      setMessage({ tone: 'bad', text: paymentToolError(e, 'check') })
+      if (isApiError(e, 'NO_AUTOPAY')) void sub.refetch()
+    } finally {
+      checkSent.current = false
+      setChecking(false)
+    }
+  }
 
   async function endTrial() {
     if (!window.confirm('End this test salon’s free trial now? Its owner (the test number) will see the payment screen.')) return
@@ -134,7 +162,31 @@ export function SubscriptionSection({ shopId, superAdmin }: { shopId: string; su
           {sub.data.razorpayStatus && (
             <p className="text-muted">Razorpay: {RAZORPAY[sub.data.razorpayStatus] ?? sub.data.razorpayStatus.toLowerCase()}</p>
           )}
+          {checked && (
+            <Banner tone="good">
+              <span className="block font-semibold">{checked.title}</span>
+              {checked.lines.map((l) => (
+                <span key={l} className="mt-1 block [overflow-wrap:anywhere]">
+                  {l}
+                </span>
+              ))}
+            </Banner>
+          )}
           {message && <Banner tone={message.tone}>{message.text}</Banner>}
+          {superAdmin && (canCheckPayment(sub.data) || canStopAutoPay(sub.data)) && (
+            <div className="mt-1 flex flex-wrap gap-2">
+              {canCheckPayment(sub.data) && (
+                <Button variant="secondary" className="flex-1 text-sm" busy={checking} onClick={() => void checkPayment()}>
+                  Check payment again
+                </Button>
+              )}
+              {canStopAutoPay(sub.data) && (
+                <Button variant="danger" className="flex-1 text-sm" disabled={checking} onClick={() => setStopping(true)}>
+                  Stop AutoPay
+                </Button>
+              )}
+            </div>
+          )}
           {superAdmin && sub.data.testSalon && sub.data.state === 'TRIAL' && (
             <Button variant="secondary" busy={busy} onClick={() => void endTrial()}>
               End trial now (test salon)
@@ -142,6 +194,91 @@ export function SubscriptionSection({ shopId, superAdmin }: { shopId: string; su
           )}
         </Card>
       )}
+      {stopping && sub.data && (
+        <StopAutoPaySheet
+          shopId={shopId}
+          googlePlay={sub.data.googlePlay === true}
+          onClose={() => setStopping(false)}
+          onDone={(text, tone) => {
+            setStopping(false)
+            setChecked(null)
+            setMessage({ tone, text })
+          }}
+        />
+      )}
     </section>
+  )
+}
+
+/**
+ * Stop AutoPay (D5): why (3 to 300 characters, on the salon's timeline), what it does, and a second tap. Focus starts
+ * on the reason, never on the stop.
+ */
+function StopAutoPaySheet({ shopId, googlePlay, onClose, onDone }: { shopId: string; googlePlay: boolean; onClose: () => void; onDone: (text: string, tone: 'good' | 'bad') => void }) {
+  const qc = useQueryClient()
+  const [reason, setReason] = useState('')
+  const [tried, setTried] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const problem = stopReasonProblem(reason)
+
+  async function stop() {
+    if (busy) return
+    setTried(true)
+    if (problem) return
+    setBusy(true)
+    setError(null)
+    try {
+      const after = await adminApi.stopAutoPay(shopId, reason.trim())
+      qc.setQueryData(keys.subscription(shopId), after)
+      void qc.invalidateQueries({ queryKey: keys.shop(shopId), exact: true })
+      onDone('AutoPay stopped. Paid time stays and nothing more is charged. The owner can set AutoPay up again.', 'good')
+    } catch (e) {
+      if (isApiError(e, 'NO_AUTOPAY') || isApiError(e, 'SUBSCRIPTION_NOT_STARTED')) {
+        void qc.invalidateQueries({ queryKey: keys.subscription(shopId) })
+        onDone(paymentToolError(e, 'stop'), 'bad')
+        return
+      }
+      setError(e)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Sheet open title="Stop this salon's AutoPay?" onClose={busy ? () => {} : onClose}>
+      <form
+        className="flex flex-col gap-3 text-sm"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault()
+          void stop()
+        }}
+      >
+        <ul className="flex list-disc flex-col gap-1 pl-5" aria-label="What happens">
+          <li>Its AutoPay at Razorpay is cancelled{googlePlay ? ', and its Google Play subscription stops renewing' : ''}: nothing more is charged.</li>
+          <li>Days already paid for stay. Nothing is refunded.</li>
+          <li>The owner can set AutoPay up again in the app.</li>
+        </ul>
+        <TextArea
+          id="stop-autopay-reason"
+          autoFocus
+          label="Why (goes on the salon's timeline)"
+          maxLength={300}
+          value={reason}
+          onChange={(e) => {
+            setReason(e.target.value)
+            setError(null)
+          }}
+          error={(tried && problem) || fieldError(error, 'reason') || undefined}
+        />
+        {error !== null && !fieldError(error, 'reason') && <Banner tone="bad">{paymentToolError(error, 'stop')}</Banner>}
+        <Button variant="danger" type="submit" busy={busy}>
+          Yes, stop AutoPay
+        </Button>
+        <Button variant="secondary" disabled={busy} onClick={onClose}>
+          Keep AutoPay
+        </Button>
+      </form>
+    </Sheet>
   )
 }
