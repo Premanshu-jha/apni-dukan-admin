@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../api/errors'
 import type { SalonSubscription } from '../../api/types'
-import { appliedText, stoppedText, canCheckPayment, canStopAutoPay, checkText, paymentToolError, PLAN_REFUND_REASONS, rupeesOf, settledNoteProblem, stopReasonProblem } from './paymentTools'
+import { appliedText, cancelsStuckText, settleErrorText, STOP_PENDING_LINE, stoppedText, canCheckPayment, canStopAutoPay, checkText, paymentToolError, PLAN_REFUND_REASONS, rupeesOf, settledNoteProblem, stopReasonProblem } from './paymentTools'
 
 const sub = (over: Partial<SalonSubscription>) => ({ state: 'AUTOPAY', razorpayStatus: 'ACTIVE', paidUntil: '2027-01-17T18:30:00Z', ...over }) as SalonSubscription
 
@@ -56,5 +56,21 @@ describe('Stop AutoPay answering autoPayStopPending (Divya, coming)', () => {
     expect(stoppedText({ autoPayStopPending: true })).toMatch(/^AutoPay stop pending: .*tried again automatically/)
     expect(stoppedText({})).toMatch(/^AutoPay stopped\./)
     expect(stoppedText({ autoPayStopPending: false })).toMatch(/^AutoPay stopped\./)
+  })
+})
+
+describe('backend #124: cancels not confirmed, and Paid back by hand refused', () => {
+  it('says cancels Razorpay has not confirmed may still charge; the salon page line', () => {
+    expect(cancelsStuckText(1)).toBe("1 AutoPay cancel Razorpay hasn't confirmed: they may still charge.")
+    expect(cancelsStuckText(3)).toBe("3 AutoPay cancels Razorpay hasn't confirmed: they may still charge.")
+    expect(STOP_PENDING_LINE).toMatch(/^AutoPay stop pending: .*tried again automatically/)
+  })
+  it('a try on its way: check again in 10 minutes; Razorpay has one: its id and status, and not by hand', () => {
+    expect(settleErrorText(new ApiError(409, { code: 'REFUND_IN_PROGRESS', message: 'x' }))).toMatch(/check again in 10 minutes\.$/)
+    expect(settleErrorText(new ApiError(409, { code: 'REFUND_AT_RAZORPAY', message: 'x', details: { refundId: 'rfnd_9Q', status: 'processed' } }))).toBe(
+      "Razorpay already has a refund of this payment (rfnd_9Q): processed: the money is on its way back. Don't pay it back by hand: they would get the money twice.",
+    )
+    expect(settleErrorText(new ApiError(409, { code: 'REFUND_AT_RAZORPAY', message: 'x', details: { refundId: 'rfnd_1', status: 'pending' } }))).toMatch(/\(rfnd_1\): pending at Razorpay\./)
+    expect(settleErrorText(new ApiError(409, { code: 'REFUND_AT_RAZORPAY', message: 'x', details: {} }))).toMatch(/^Razorpay already has a refund of this payment\. Don't pay it back by hand/)
   })
 })
