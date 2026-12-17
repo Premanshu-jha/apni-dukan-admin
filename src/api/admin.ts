@@ -6,6 +6,7 @@ import type {
   AccountToDelete,
   CallbackWaiting,
   SubscriptionsWaiting,
+  TicketShopPlan,
   DeletionCodeSent,
   DeletionCodeVerified,
   PaymentCheck,
@@ -227,6 +228,10 @@ export const adminApi = {
    * WRONG_STATUS when it isn't a call-back waiting (someone marked it already).
    */
   calledBack: (id: string) => write<TicketDetail>('POST', `${A}/tickets/${encodeURIComponent(id)}/called`),
+  /** A call-back try nobody answered (backend e42a052): the ticket; it stays waiting. 409 WRONG_STATUS; 404. */
+  noAnswer: (id: string) => write<TicketDetail>('POST', `${A}/tickets/${encodeURIComponent(id)}/no-answer`),
+  /** The salon the ticket's person works in: its plan and payments, read only. 404 (SALON_NOT_FOUND: none). */
+  ticketShopPlan: (id: string) => api<TicketShopPlan>('GET', `${A}/tickets/${encodeURIComponent(id)}/shop-plan`),
   /**
    * Call-backs waiting (CallbackService.waitingList): oldest due first, 200 a page; `after`: the previous page's last
    * row (backend #124: `afterDue` and `afterId`, both or neither). 404 for anyone not in support.
@@ -395,6 +400,7 @@ export const keys = {
   ticketSearch: (q: string, requester: string | null) => ['admin', 'tickets', 'search', q, requester] as const,
   ticketStats: ['admin', 'tickets', 'stats'] as const,
   ticket: (id: string) => ['admin', 'tickets', 'one', id] as const,
+  ticketShopPlan: (id: string) => ['admin', 'tickets', 'one', id, 'shop-plan'] as const,
 }
 
 /**
@@ -614,6 +620,14 @@ export function useTicketStats(enabled: boolean) {
  * A ticket, re-read every 30 seconds while open so a new message from them shows up. A resolved one isn't polled; it
  * is read again on coming back to the tab (a reply that reopens it shows then).
  */
+/**
+ * The ticket person's salon plan (support's read-only summary). Not tried again on a 404 (the person works in no
+ * salon, or an older backend): nothing is shown then.
+ */
+export function useTicketShopPlan(id: string) {
+  return useQuery({ queryKey: keys.ticketShopPlan(id), queryFn: () => adminApi.ticketShopPlan(id), staleTime: 60_000, retry: (n, e) => !(e instanceof ApiError && e.status === 404) && n < 2 })
+}
+
 export function useTicket(id: string) {
   return useQuery({
     queryKey: keys.ticket(id),

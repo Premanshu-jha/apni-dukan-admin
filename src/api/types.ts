@@ -640,6 +640,30 @@ export interface CallbackWaiting {
   requester: string
   assigneeId: string | null
   assigneeName: string | null
+  /** The tries nobody answered, each marked No answer (0 / null); missing from an older backend */
+  attempts?: number
+  lastAttemptAt?: string | null
+}
+
+/**
+ * GET /admin/tickets/{id}/shop-plan (backend e42a052, Deepak's 1): the salon the ticket's person works in, its plan
+ * and payments, read only, for support. 404 when the ticket isn't theirs, 404 SALON_NOT_FOUND when the person works in
+ * no salon.
+ */
+export interface TicketShopPlan {
+  shopName: string
+  /** The ticket person's role there */
+  role: 'OWNER' | 'HELPER' | 'BARBER'
+  /** In effect now: START, GROW or PRO */
+  plan: string
+  /** That plan's, in rupees */
+  pricePerMonth: number
+  state: 'NONE' | 'TRIAL' | 'PAID' | 'AUTOPAY' | 'GRACE' | 'HIDDEN'
+  trialEndsAt: string | null
+  paidUntil: string | null
+  autoPay: 'ON' | 'STOP_PENDING' | 'OFF'
+  paysWith: 'RAZORPAY' | 'GOOGLE_PLAY' | null
+  lastPayment: { paidAt: string; status: 'PAID' | 'REFUNDING' | 'REFUNDED'; test: boolean } | null
 }
 
 /** One WhatsApp message we sent or will send (TicketService.Delivery). */
@@ -881,6 +905,8 @@ export interface SalonSubscription {
    * answer and on GET …/subscription (backend #124, M3; also after a closing). Missing from an older backend.
    */
   autoPayStopPending?: boolean
+  /** Until Google confirms a Google Play stop (backend e42a052, A2). Missing from an older backend. */
+  googlePlayStopPending?: boolean
 }
 
 /**
