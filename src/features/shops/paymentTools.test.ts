@@ -28,9 +28,9 @@ describe("super admins' payment tools (backend #117)", () => {
     const none = checkText({ paidInvoices: 3, applied: [], subscription: sub({}) })
     expect(none.title).toBe('Checked 3 paid payments at Razorpay: nothing was missed')
     expect(none.lines[0]).toMatch(/^Paid until \d{1,2} \w{3} 2027\.$/)
-    const one = checkText({ paidInvoices: 1, applied: [{ paymentId: 'pay_A1', periodEnd: '2027-01-17T18:30:00Z', result: 'UPDATED' }], subscription: sub({}) })
+    const one = checkText({ paidInvoices: 1, applied: [{ paymentId: 'pay_A1', periodEnd: '2027-01-17T18:30:00Z', result: 'CREDITED' }], subscription: sub({}) })
     expect(one.title).toBe('Checked 1 paid payment at Razorpay: 1 was missed and is applied now')
-    expect(one.lines[0]).toMatch(/^pay_A1 \(to \d{1,2} \w{3} 2027\): paid time added$/)
+    expect(one.lines[0]).toMatch(/^pay_A1 \(to \d{1,2} \w{3} 2027\): counted: it pays its month/)
     expect(appliedText('REFUNDING')).toMatch(/being refunded/)
     expect(appliedText('SOMETHING_NEW')).toBe('something new')
   })
@@ -72,5 +72,19 @@ describe('backend #124: cancels not confirmed, and Paid back by hand refused', (
     )
     expect(settleErrorText(new ApiError(409, { code: 'REFUND_AT_RAZORPAY', message: 'x', details: { refundId: 'rfnd_1', status: 'pending' } }))).toMatch(/\(rfnd_1\): pending at Razorpay\./)
     expect(settleErrorText(new ApiError(409, { code: 'REFUND_AT_RAZORPAY', message: 'x', details: {} }))).toMatch(/^Razorpay already has a refund of this payment\. Don't pay it back by hand/)
+  })
+})
+
+describe('backend e42a052: what each applied charge did, a closed salon, Google Play stop pending', () => {
+  it('each result in plain words; "nothing changed" only for NOTHING', () => {
+    expect(appliedText('REFUNDING_DOUBLE')).toBe('a second charge for a month already paid: it is going back in full')
+    expect(appliedText('REFUNDING_CLOSED')).toMatch(/^charged after the salon closed .* going back in full$/)
+    expect(appliedText('NOTHING')).toBe('nothing changed for the salon')
+    for (const r of ['CREDITED', 'REFUNDING_DOUBLE', 'REFUNDING_CLOSED', 'UPDATED', 'REFUNDING', 'DUPLICATE', 'OLD']) expect(appliedText(r), r).not.toMatch(/nothing changed/)
+    expect(PLAN_REFUND_REASONS.SHOP_CLOSED).toBe('Charged after the salon closed: it all goes back')
+  })
+  it('Stop AutoPay with Google Play not confirmed yet', () => {
+    expect(stoppedText({ googlePlayStopPending: true })).toMatch(/^Google Play stop pending: .*tried again automatically/)
+    expect(stoppedText({ googlePlayStopPending: true, autoPayStopPending: true })).toMatch(/^AutoPay and Google Play stop pending/)
   })
 })

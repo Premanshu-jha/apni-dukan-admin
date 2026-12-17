@@ -24,7 +24,13 @@ export function canStopAutoPay(s: SalonSubscription): boolean {
  * After Stop AutoPay: stopped, or (autoPayStopPending, Divya's change; missing until then) asked of Razorpay and not
  * confirmed yet, which the backend tries again by itself. Never "stopped" before Razorpay confirms.
  */
-export function stoppedText(after: Pick<SalonSubscription, 'autoPayStopPending'>): string {
+export function stoppedText(after: Pick<SalonSubscription, 'autoPayStopPending' | 'googlePlayStopPending'>): string {
+  if (after.googlePlayStopPending && !after.autoPayStopPending) {
+    return "Google Play stop pending: we asked Google to stop the renewal and it hasn't confirmed yet. It's tried again automatically until Google confirms. Paid time stays; the owner can set AutoPay up again."
+  }
+  if (after.googlePlayStopPending && after.autoPayStopPending) {
+    return "AutoPay and Google Play stop pending: we asked Razorpay and Google and they haven't confirmed yet. It's tried again automatically until they confirm. Paid time stays; the owner can set AutoPay up again."
+  }
   return after.autoPayStopPending
     ? "AutoPay stop pending: we asked Razorpay to cancel it and it hasn't confirmed yet. It's tried again automatically until Razorpay confirms. Paid time stays; the owner can set AutoPay up again."
     : 'AutoPay stopped. Paid time stays and nothing more is charged. The owner can set AutoPay up again.'
@@ -33,6 +39,10 @@ export function stoppedText(after: Pick<SalonSubscription, 'autoPayStopPending'>
 /** On a salon's page while Razorpay hasn't confirmed a cancel (GET …/subscription's autoPayStopPending, backend #124). */
 export const STOP_PENDING_LINE =
   "AutoPay stop pending: Razorpay hasn't confirmed the cancel yet. It's tried again automatically until it does."
+
+/** The same for a Google Play renewal (googlePlayStopPending, backend e42a052). */
+export const PLAY_STOP_PENDING_LINE =
+  "Google Play stop pending: Google hasn't confirmed the renewal is stopped yet. It's tried again automatically until it does."
 
 /** The More menu's line for AutoPay cancels Razorpay hasn't confirmed (cancelsStuck, backend #124 M3). */
 export function cancelsStuckText(n: number): string {
@@ -70,11 +80,16 @@ export function canCheckPayment(s: SalonSubscription): boolean {
 
 /** What applying one missed payment did (its webhook's answer: SubscriptionService.handle). */
 const APPLIED: Record<string, string> = {
+  // backend e42a052 (A1): what the charge did
+  CREDITED: 'counted: it pays its month (another charge for that month goes back, if there was one)',
+  REFUNDING_DOUBLE: 'a second charge for a month already paid: it is going back in full',
+  REFUNDING_CLOSED: 'charged after the salon closed (or its owner deleted the account): it is going back in full',
+  NOTHING: 'nothing changed for the salon',
+  // An older backend's
   UPDATED: 'paid time added',
-  CREDITED: 'counted for this salon (from an older AutoPay of theirs)',
   REFUNDING: 'a second payment for a month already paid: it is being refunded',
   DUPLICATE: 'already counted',
-  OLD: 'older than what is already counted: nothing changed',
+  OLD: 'older than what is already counted',
 }
 
 export function appliedText(result: string): string {
@@ -131,6 +146,7 @@ export const PLAN_REFUNDS_MAX = 200
 export const PLAN_REFUND_REASONS: Record<string, string> = {
   SAME_MONTH: 'Paid twice for the same month',
   LATE_DIFFERENCE: 'A plan change paid too late: the difference goes back',
+  SHOP_CLOSED: 'Charged after the salon closed: it all goes back',
 }
 
 /** "₹1,999" (or "₹333.50") from paise. */
