@@ -1,13 +1,12 @@
 import { useWalkInWhatsAppLive } from '../api/admin'
 
-/** The words for walk-ins' WhatsApp being live or not (GET /admin/system/whatsapp). */
+/** The words for walk-ins' 1-hour WhatsApp reminder being live or not (GET /admin/system/whatsapp). */
 export function walkInWhatsAppText(live: boolean): { title: string; body: string } {
+  // `live` covers the 1-hour reminder only (Deepak): birthday wishes and come-back messages start on their own
+  const later = 'Birthday wishes and come-back messages start separately, when their messages are set up.'
   return live
-    ? { title: 'WhatsApp messages: live', body: "Salons' reminders and birthday wishes to walk-ins go out on WhatsApp." }
-    : {
-        title: 'WhatsApp messages: not live yet',
-        body: "Salons' reminders and birthday wishes to walk-ins don't go out yet, so no walk-in has had one from us.",
-      }
+    ? { title: 'WhatsApp reminders 1 hour before: live', body: `Walk-ins get the salon's reminder on WhatsApp an hour before their visit. ${later}` }
+    : { title: 'WhatsApp reminders 1 hour before: not live yet', body: `No walk-in gets a reminder from us on WhatsApp yet. ${later}` }
 }
 
 /**
