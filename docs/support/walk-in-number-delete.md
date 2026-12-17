@@ -185,8 +185,10 @@ first at the top (due by 10 am the morning after they asked).
 The same two buttons are on the ticket itself.
 
 **Their salon's plan** (on the ticket, under **Who asked**, when the person works in a salon): one plain line, for
-example "Pro · ₹1,999 a month · AutoPay on (Razorpay) · paid until 12 Jan 2027 · last payment 12 Dec 2026, paid",
+example "Pro · ₹1,999 a month · AutoPay on (UPI, Razorpay) · changing to Start from 12 Jan 2027 · paid until 12 Jan 2027
+· last payment 12 Dec 2026, paid",
 and whether they are its owner, a helper or a barber. Use it to answer "am I paid up?", "is my AutoPay on?" and "did
-my payment go through?". It is read only: you can't change a plan or a payment from it. "AutoPay stop pending" means
+my payment go through?". How AutoPay is paid tells them where to stop it themselves: a card in their bank's app, UPI in
+their UPI app, Google Play in the Play Store. It is read only: you can't change a plan or a payment from it. "AutoPay stop pending" means
 Razorpay or Google Play hasn't confirmed the stop yet (it is tried again by itself). "(a test payment)" is a test,
 not real money. Anything else about money (a refund, a double charge): give the ticket to a super admin.

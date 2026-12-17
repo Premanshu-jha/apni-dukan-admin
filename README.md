@@ -349,7 +349,9 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
   support knows whether that reminder really goes (birthday wishes and come-back messages start separately). The M13 result reads **Google Play stop pending** from `googlePlayStopPending`.
 - **Backend `feat/grow-pro` e42a052 (Divya):** **No answer** on a call-back (list and ticket; "Tried 2 times, last
   4:10 PM"), support's read-only **Their salon's plan** on a ticket (`GET …/shop-plan`), Google Play stop pending on
-  the salon page and Stop AutoPay, Check payment again's new results in words, and `SHOP_CLOSED` refunds.
+  the salon page and Stop AutoPay, Check payment again's new results in words, and `SHOP_CLOSED` refunds. Backend 10963e6: the plan line names how
+  AutoPay is paid ("AutoPay on (UPI, Razorpay)") and a plan change waiting ("changing to Start from 12 Jan 2027");
+  `REFUNDING_AFTER_STOP` and `AFTER_STOP` in words.
 - **A ticket on a small phone with large text** (Ananya): the reply row wraps instead of widening the page past 360
   px, and the pinned reply box is one line ("Tap to write a reply") until it is used; its notes and buttons show when it
   is focused.
