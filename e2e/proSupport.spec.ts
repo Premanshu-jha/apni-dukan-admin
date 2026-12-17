@@ -126,3 +126,55 @@ test("the salon page names the plan, what's about to change, Google Play AutoPay
   await page.reload()
   await expect(section).toContainText("Not paid: not hidden while payments aren't set up")
 })
+
+test('Call-backs waiting (backend #117): oldest due first with the number and salon, Overdue, Called them once, someone else marked one, empty', async ({ page, context, api }) => {
+  await asSupport(context, api)
+  const owner = (phone: string) => [{ order: 10, title: 'Account', lines: ['Name: Owner', `Phone: ${phone}`] }]
+  // Asked 30 hours ago: overdue; asked just now: due by the next 10 am (a few seconds ago, so never due already)
+  const late = api.addTicket({ subject: 'Call me', source: 'PARTNER', pro: true, requester: 'Lakshmi Owner', callbackAt: ago(30), profile: owner('9848012345'), callbackSalon: { shopId: 's1', name: 'Lakshmi Beauty Parlour and Bridal Studio, Hanamkonda' } })
+  const soon = api.addTicket({ subject: 'Call me', source: 'PARTNER', pro: true, requester: 'Ravi Owner', callbackAt: ago(0.001), profile: owner('9000011111') })
+  api.addTicket({ subject: 'Not mine', source: 'PARTNER', pro: true, callbackAt: ago(5), assigneeId: 'someone-else' })
+  api.addTicket({ subject: 'Done', source: 'PARTNER', pro: true, callbackAt: ago(5), callbackDoneAt: ago(4) })
+  await page.goto('/tickets')
+  await page.getByRole('link', { name: 'Call-backs waiting ›' }).click()
+  await expect(page).toHaveURL(/\/tickets\/callbacks$/)
+  const items = page.getByRole('list', { name: 'Call-backs waiting' }).getByRole('listitem')
+  await expect(items).toHaveCount(2)
+  await expect(items.nth(0)).toContainText(late.number)
+  await expect(items.nth(0)).toContainText(/Overdue: due \w{3} \d{1,2} \w{3}, 10:00 AM/)
+  await expect(items.nth(0)).toContainText('Lakshmi Beauty Parlour and Bridal Studio, Hanamkonda')
+  await expect(items.nth(0).getByRole('link', { name: '98480 12345' })).toHaveAttribute('href', 'tel:+919848012345')
+  await expect(items.nth(1)).toContainText(soon.number)
+  await expect(items.nth(1)).toContainText(/Call by \w{3} \d{1,2} \w{3}, 10:00 AM/)
+  await expect(items.nth(1)).toContainText('No salon now')
+  // A support person doesn't see who holds each (they're all theirs)
+  await expect(items.nth(0)).not.toContainText('With ')
+
+  api.slow.set('/called', 300)
+  await items.nth(0).getByRole('button', { name: `Called them: ${late.number}` }).dblclick()
+  await expect(page.getByRole('status')).toContainText(`Marked ${late.number} as called back.`)
+  expect(api.calledTimes('POST', `/api/v1/admin/tickets/${late.id}/called`)).toBe(1)
+  await expect(items).toHaveCount(1)
+
+  // Someone else marked the other meanwhile
+  soon.callbackDoneAt = new Date().toISOString()
+  await items.nth(0).getByRole('button', { name: `Called them: ${soon.number}` }).click()
+  await expect(page.getByText(`Someone already marked ${soon.number} as called back. The list now shows what is left.`)).toBeVisible()
+  await expect(page.getByText('No call-backs waiting')).toBeVisible()
+
+  // The ticket opens from the list; Back returns to the tickets
+  await page.getByRole('button', { name: 'Back' }).click()
+  await expect(page).toHaveURL(/\/tickets$/)
+})
+
+test('Call-backs waiting for a super admin: everyone\'s, with who holds each; the ticket opens from it', async ({ page, context, api }) => {
+  await signedIn(context, api)
+  const t = api.addTicket({ subject: 'Call me', source: 'PARTNER', pro: true, callbackAt: ago(2), assigneeId: null, requester: 'Ravi Owner', profile: [] })
+  await page.goto('/tickets/callbacks')
+  const item = page.getByRole('list', { name: 'Call-backs waiting' }).getByRole('listitem')
+  await expect(item).toContainText('With nobody (Unassigned)')
+  await expect(item).toContainText('No number: their account was deleted.')
+  await item.getByRole('link', { name: t.number }).click()
+  await expect(page).toHaveURL(new RegExp(`/tickets/${t.id}$`))
+  await expect(page.getByText(/^Call-back asked /)).toBeVisible()
+})

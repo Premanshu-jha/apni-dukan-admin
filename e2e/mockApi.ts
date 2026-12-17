@@ -80,6 +80,8 @@ export interface MockTicket {
   /** A Pro owner's "Call me back" (callback_at) and when support marked it called (callback_done_at). */
   callbackAt?: string | null
   callbackDoneAt?: string | null
+  /** The salon a call-back's owner owns now (CallbackService.Waiting); missing: none. */
+  callbackSalon?: { shopId: string; name: string } | null
 }
 
 /** A delivery as the backend answers it (the fake keeps which message it belongs to in messageSeq). */
@@ -1249,6 +1251,34 @@ export class MockApi {
       if (p === '/admin/tickets/from-email' && method === 'POST') {
         const r = this.fromEmail(body ?? {}, detail)
         return ok(r.status, r.body)
+      }
+      // CallbackService.waitingList (backend #117): asked and not called, oldest due first (due: 10 am India time after
+      // it was asked; before 10, that day's), at most 200; a support person's own, a super admin's all
+      if (p === '/admin/tickets/callbacks' && method === 'GET') {
+        const dueAt = (asked: string) => {
+          const ist = new Date(new Date(asked).getTime() + 330 * 60_000)
+          const ten = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate(), 10) - 330 * 60_000
+          return new Date(ten > new Date(asked).getTime() ? ten : ten + 86_400_000).toISOString()
+        }
+        const phoneOf = (t: MockTicket) => {
+          const line = t.profile.flatMap((x) => x.lines as string[]).find((l) => l.startsWith('Phone: '))
+          const digits = line?.slice(7).replace(/\D/g, '') ?? ''
+          return digits.length === 10 ? `${digits.slice(0, 5)} ${digits.slice(5)}` : null
+        }
+        const rows = this.tickets
+          .filter((t) => t.callbackAt && !t.callbackDoneAt)
+          .filter((t) => !support || t.assigneeId === this.user.id)
+          .map((t) => {
+            const due = dueAt(t.callbackAt!)
+            return {
+              ticketId: t.id, number: t.number, status: t.status, askedAt: t.callbackAt, dueAt: due, overdue: Date.parse(due) <= Date.now(),
+              shopId: t.callbackSalon?.shopId ?? null, salonName: t.callbackSalon?.name ?? null, phone: phoneOf(t), requester: t.requester,
+              assigneeId: t.assigneeId, assigneeName: names(t.assigneeId),
+            }
+          })
+          .sort((a, b) => a.dueAt.localeCompare(b.dueAt) || a.ticketId.localeCompare(b.ticketId))
+          .slice(0, 200)
+        return ok(200, rows)
       }
       const m = p.match(/^\/admin\/tickets\/([^/]+)(\/messages\/\d+\/move|\/reply|\/close|\/assign|\/reopen|\/whatsapp\/[^/]+\/retry|\/whatsapp\/opt-out|\/whatsapp\/forget|\/from-email|\/acknowledged|\/called)?$/)
       // The backend's ids are UUIDs (the fake's are t1001…): anything else is a 400 from the path's conversion
