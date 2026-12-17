@@ -4,6 +4,7 @@ import { ApiError } from './errors'
 import type {
   AccountDeleted,
   AccountToDelete,
+  CallbackWaiting,
   AnalyticsSalonLine,
   BookingsView,
   FeeSettings,
@@ -192,6 +193,8 @@ export const adminApi = {
    * WRONG_STATUS when it isn't a call-back waiting (someone marked it already).
    */
   calledBack: (id: string) => write<TicketDetail>('POST', `${A}/tickets/${encodeURIComponent(id)}/called`),
+  /** Call-backs waiting (CallbackService.waitingList): oldest due first, at most 200. 404 for anyone not in support. */
+  callbacks: (signal?: AbortSignal) => api<CallbackWaiting[]>('GET', `${A}/tickets/callbacks`, { signal }),
   /** Tickets by a number (CLZ-1042), mobile number or email (`q`), or one account's (`requester`). */
   searchTickets: (q: string | null, requester: string | null, signal?: AbortSignal, after: TicketSummary | null = null) => {
     const params = new URLSearchParams()
@@ -337,6 +340,7 @@ export const keys = {
   tickets: ['admin', 'tickets'] as const,
   ticketList: (view: TicketView, assignee: string | null, pro = false) => ['admin', 'tickets', 'list', view, assignee, pro] as const,
   ticketCounts: ['admin', 'tickets', 'counts'] as const,
+  callbacks: ['admin', 'tickets', 'callbacks'] as const,
   whatsAppHealth: ['admin', 'tickets', 'whatsapp'] as const,
   away: ['admin', 'tickets', 'away'] as const,
   ticketSearch: (q: string, requester: string | null) => ['admin', 'tickets', 'search', q, requester] as const,
@@ -510,6 +514,14 @@ export function useAway(enabled: boolean) {
 
 export function useTicketCounts(enabled: boolean) {
   return useQuery({ queryKey: keys.ticketCounts, queryFn: adminApi.ticketCounts, enabled, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
+}
+
+/** Call-backs waiting (the most the backend lists: CallbackService.WAITING_MAX). */
+export const CALLBACKS_MAX = 200
+
+/** Call-backs waiting, read again every 30 seconds while the view is in front (never in the background). */
+export function useCallbacksWaiting() {
+  return useQuery({ queryKey: keys.callbacks, queryFn: ({ signal }) => adminApi.callbacks(signal), staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
 }
 
 /** WhatsApp's link and failed events, read with the lists (a disconnected number shows a banner). */

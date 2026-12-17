@@ -591,6 +591,31 @@ export interface TicketSummary {
   callbackDoneAt?: string | null
 }
 
+/**
+ * GET /admin/tickets/callbacks (CallbackService.Waiting, backend #117): a Pro owner's call-back not done yet, for the
+ * "Call-backs waiting" view: oldest due first, at most 200; a support person sees the ones they hold.
+ */
+export interface CallbackWaiting {
+  ticketId: string
+  /** "CLZ-1042" */
+  number: string
+  status: TicketStatus
+  askedAt: string
+  /** By when to call: 10 am India time after they asked (asked before 10: that day's 10 am) */
+  dueAt: string
+  /** Due by the time the list was read */
+  overdue: boolean
+  /** The salon they own now; null when they no longer own one */
+  shopId: string | null
+  salonName: string | null
+  /** Their sign-in number, "98480 12345"; null for a deleted account */
+  phone: string | null
+  /** Their name, or "Deleted account" */
+  requester: string
+  assigneeId: string | null
+  assigneeName: string | null
+}
+
 /** One WhatsApp message we sent or will send (TicketService.Delivery). */
 export interface WhatsAppDelivery {
   id: string
