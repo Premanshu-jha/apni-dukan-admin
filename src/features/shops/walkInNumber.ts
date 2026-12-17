@@ -80,19 +80,41 @@ export function salonLabel(shopCode: number | string, name: string): string {
   return `#${shopCode} ${name}`
 }
 
-/** What the lookup found at one salon: "2 walk-in visits · birthday saved" (only a birthday: "Birthday saved"). */
+/**
+ * What the lookup found at one salon: "2 walk-in visits · birthday saved · loyalty" (only a birthday: "Birthday saved";
+ * only Pro loyalty: "Loyalty only").
+ */
 export function heldText(h: WalkInHolder): string {
   const visits = h.walkIns === 0 ? null : h.walkIns === 1 ? '1 walk-in visit' : `${h.walkIns} walk-in visits`
-  if (visits && h.birthday) return `${visits} · birthday saved`
-  return visits ?? (h.birthday ? 'Birthday saved' : 'Nothing saved')
+  const parts = [visits, h.birthday ? 'birthday saved' : null, h.loyalty ? 'loyalty' : null].filter((x): x is string => x !== null)
+  if (parts.length === 0) return 'Nothing saved'
+  if (parts.length === 1 && h.loyalty) return 'Loyalty only'
+  return capitalise(parts.join(' · '))
 }
 
-/** One salon's line after its delete answered (the ticket's sheet, one line per salon). */
-export function deletedText(r: WalkInNumberDeleted): string {
-  if (r.walkIns === 0 && !r.birthday)
+/**
+ * Said under a salon that holds the number only in Pro loyalty, so support knows why it is listed and that deleting
+ * there is still right: the delete takes the loyalty (SalonSupportService.deleteWalkInNumber, M11).
+ */
+export const LOYALTY_ONLY_NOTE =
+  'No visit or birthday has the number here any more, but the salon still keeps it for loyalty (visits counted toward a reward, rewards not used yet). Deleting here takes that.'
+
+/** Only loyalty is kept for the number at this salon (backend #120). */
+export function loyaltyOnly(h: WalkInHolder): boolean {
+  return h.loyalty === true && h.walkIns === 0 && !h.birthday
+}
+
+/**
+ * One salon's line after its delete answered (the ticket's sheet, one line per salon). The answer counts only visits
+ * and the birthday: a salon the lookup listed for loyalty (`holder.loyalty`) had that taken too, so it says so.
+ */
+export function deletedText(r: WalkInNumberDeleted, holder?: WalkInHolder): string {
+  if (r.walkIns === 0 && !r.birthday) {
+    if (holder?.loyalty) return 'Deleted: their loyalty here (visits counted toward a reward, rewards not used yet).'
     return 'Nothing left here: no visit or birthday had the number any more (an earlier try, or someone else). Any loyalty left for it is deleted too.'
+  }
   const visits = r.walkIns === 1 ? '1 walk-in visit' : `${r.walkIns} walk-in visits`
-  const parts = [r.walkIns > 0 ? `gone from ${visits}` : null, r.birthday ? 'birthday deleted' : null].filter(Boolean)
+  const parts = [r.walkIns > 0 ? `gone from ${visits}` : null, r.birthday ? 'birthday deleted' : null, holder?.loyalty ? 'loyalty deleted' : null].filter(Boolean)
   return `Deleted: ${parts.join(', ')}.`
 }
 

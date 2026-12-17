@@ -410,9 +410,14 @@ export interface WalkInHolder {
   shopId: string
   shopCode: number
   salonName: string
-  /** Its walk-in visits with the number; 0 when only a birthday is kept there. */
+  /** Its walk-in visits with the number; 0 when only a birthday or loyalty is kept there. */
   walkIns: number
   birthday: boolean
+  /**
+   * Pro loyalty kept for the number there: visits counted toward a reward, or rewards not used yet (backend #120). A
+   * salon holding only that is listed too (walkIns 0, birthday false). Missing from an older backend.
+   */
+  loyalty?: boolean
 }
 
 // ---------- super admin ----------

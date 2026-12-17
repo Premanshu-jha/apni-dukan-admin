@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError, explain, phoneError } from '../../api/errors'
 import { normalizePhone } from '../../lib/phone'
-import { deletedText, heldText, lookupErrorText, resultText, runErrorText, salonLabel, shownNumber, WHAT_GOES, WHAT_GOES_EACH, WHAT_STAYS } from './walkInNumber'
+import { deletedText, heldText, LOYALTY_ONLY_NOTE, lookupErrorText, loyaltyOnly, resultText, runErrorText, salonLabel, shownNumber, WHAT_GOES, WHAT_GOES_EACH, WHAT_STAYS } from './walkInNumber'
 
 const SALON = '#1042 Sharma Hair'
 
@@ -61,6 +61,22 @@ describe('walk-in number delete (M11)', () => {
     expect(heldText({ ...h, walkIns: 1, birthday: false })).toBe('1 walk-in visit')
     expect(heldText({ ...h, walkIns: 0 })).toBe('Birthday saved')
     expect(WHAT_GOES_EACH).toHaveLength(WHAT_GOES.length)
+  })
+
+  it('a salon holding the number only in Pro loyalty is listed as "Loyalty only", with why deleting there is right (#120)', () => {
+    const h = { shopId: 's1', shopCode: 1203, salonName: 'Zed Barbers', walkIns: 0, birthday: false, loyalty: true }
+    expect(heldText(h)).toBe('Loyalty only')
+    expect(loyaltyOnly(h)).toBe(true)
+    expect(LOYALTY_ONLY_NOTE).toMatch(/Deleting here takes that\.$/)
+    expect(heldText({ ...h, walkIns: 2, birthday: true })).toBe('2 walk-in visits · birthday saved · loyalty')
+    expect(heldText({ ...h, birthday: true })).toBe('Birthday saved · loyalty')
+    expect(loyaltyOnly({ ...h, birthday: true })).toBe(false)
+    // An older backend (no loyalty field): as before
+    expect(heldText({ ...h, walkIns: 1, loyalty: undefined })).toBe('1 walk-in visit')
+    expect(loyaltyOnly({ ...h, loyalty: undefined })).toBe(false)
+    // Its delete answers {0, false}: the loyalty went, never "nothing left"
+    expect(deletedText({ walkIns: 0, birthday: false }, h)).toBe('Deleted: their loyalty here (visits counted toward a reward, rewards not used yet).')
+    expect(deletedText({ walkIns: 1, birthday: false }, { ...h, walkIns: 1 })).toBe('Deleted: gone from 1 walk-in visit, loyalty deleted.')
   })
 
   it("each salon's result on the ticket, and why one didn't go", () => {
