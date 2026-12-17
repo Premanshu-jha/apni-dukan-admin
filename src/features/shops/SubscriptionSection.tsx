@@ -6,7 +6,7 @@ import type { SalonPlans, SalonSubscription } from '../../api/types'
 import { Banner, Button, Card, Sheet, TextArea } from '../../components/ui'
 import { useFocusAfter } from '../../lib/focusAfter'
 import { dateIst, dateTimeIst } from '../../lib/time'
-import { canCheckPayment, canStopAutoPay, checkText, paymentToolError, STOP_PENDING_LINE, stoppedText, stopReasonProblem } from './paymentTools'
+import { canCheckPayment, canStopAutoPay, checkText, paymentToolError, PLAY_STOP_PENDING_LINE, STOP_PENDING_LINE, stoppedText, stopReasonProblem } from './paymentTools'
 
 /** The last day to pay: hiddenFrom is the midnight (India time) starting the day after. */
 function payBy(s: SalonSubscription): string {
@@ -160,6 +160,7 @@ export function SubscriptionSection({ shopId, superAdmin }: { shopId: string; su
           ))}
           {sub.data.autoPayFailed && <p className="text-bad">The last AutoPay payment didn't go through.</p>}
           {sub.data.autoPayStopPending && <p className="text-warn">{STOP_PENDING_LINE}</p>}
+          {sub.data.googlePlayStopPending && <p className="text-warn">{PLAY_STOP_PENDING_LINE}</p>}
           {sub.data.trialEndsAt && <p className="text-muted">Free trial until {dateIst(sub.data.trialEndsAt)}</p>}
           {sub.data.paidUntil && <p className="text-muted">Paid until {dateIst(sub.data.paidUntil)}</p>}
           {sub.data.razorpayStatus && (

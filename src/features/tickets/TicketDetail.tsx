@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { adminApi, keys, useTicket, useTicketStats, useAway, useWhatsAppHealth } from '../../api/admin'
+import { adminApi, keys, useTicket, useTicketShopPlan, useTicketStats, useAway, useWhatsAppHealth } from '../../api/admin'
 import { ApiError, explain, isApiError, isNetwork } from '../../api/errors'
 import type { TicketDetail as Detail, WhatsAppDelivery } from '../../api/types'
 import { useAdmin } from '../../app/guards'
@@ -16,6 +16,7 @@ import { Due, ReopenedLine } from './TicketList'
 import { screenName } from './screens'
 import { WalkInNumberSheet } from './WalkInNumbers'
 import { AccountDeletionSheet } from './AccountDeletion'
+import { planSummary, shopRoleText } from './shopPlan'
 
 /** The manual acknowledgement's languages, on its Copy buttons. */
 const ACK_LANGUAGE_NAMES: Record<string, string> = { en: 'English', hi: 'Hindi', te: 'Telugu', kn: 'Kannada', mr: 'Marathi', ta: 'Tamil' }
@@ -119,7 +120,9 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
   // Try again while offline: its own words (not the reply box's "your reply is kept here")
   const [retryOffline, setRetryOffline] = useState(false)
   const [forgetting, setForgetting] = useState(false)
-  const [calling, setCalling] = useState(false)
+  const [calling, setCalling] = useState<'called' | 'no-answer' | null>(null)
+  // Support's read-only summary of the person's salon plan (backend e42a052); nothing when they work in no salon
+  const shopPlan = useTicketShopPlan(t.id)
   // The number a call-back goes to: their sign-in number, from the Account section
   const signInPhone = d.profile.flatMap((x) => x.lines).find((l) => l.startsWith('Phone: '))?.slice(7) ?? null
   // M11: "Delete a walk-in's number" is open
@@ -216,22 +219,26 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
     if (!composing) setSeen(d.lastIncomingSeq)
   }, [d.lastIncomingSeq, composing])
 
-  /** A Pro owner's "Call me back" is done: "Called them" (409 WRONG_STATUS: someone marked it meanwhile). */
-  async function markCalled() {
+  /**
+   * A Pro owner's "Call me back": "Called them" (done), or "No answer" (a try nobody answered: it stays waiting). 409
+   * WRONG_STATUS: someone marked it meanwhile.
+   */
+  async function markCalled(how: 'called' | 'no-answer' = 'called') {
     if (calling) return
-    setCalling(true)
+    setCalling(how)
     setError(null)
     setNotice(null)
     try {
-      took(await adminApi.calledBack(t.id))
-      setNotice('Marked as called back.')
+      took(await (how === 'called' ? adminApi.calledBack(t.id) : adminApi.noAnswer(t.id)))
+      setNotice(how === 'called' ? 'Marked as called back.' : "Noted: they didn't answer. The call-back stays waiting: try again later, then tap Called them.")
+      void qc.invalidateQueries({ queryKey: keys.callbacks })
     } catch (e) {
       if (isApiError(e, 'WRONG_STATUS')) {
         setNotice('Someone already marked this call-back as done. The ticket now shows it.')
         refetch()
       } else setError(e)
     } finally {
-      setCalling(false)
+      setCalling(null)
     }
   }
 
@@ -425,7 +432,8 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             doneAt={t.callbackDoneAt ?? null}
             phone={signInPhone}
             busy={calling}
-            onCalled={() => void markCalled()}
+            onCalled={() => void markCalled('called')}
+            onNoAnswer={() => void markCalled('no-answer')}
           />
         )}
         {(t.dueBy || t.notAcknowledged) && (
@@ -536,6 +544,14 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
           <Link to={`/tickets?requester=${encodeURIComponent(d.requesterId)}`} className="text-sm text-link underline">
             {d.earlierTickets} other {d.earlierTickets === 1 ? 'ticket' : 'tickets'} from them
           </Link>
+        )}
+        {shopPlan.data && (
+          <div className="flex flex-col gap-1 border-t border-line pt-2" data-testid="ticket-shop-plan">
+            <h3 className="text-sm font-semibold text-muted">Their salon&apos;s plan</h3>
+            <p className="text-sm [overflow-wrap:anywhere]">{shopRoleText(shopPlan.data)}</p>
+            <p className="text-sm [overflow-wrap:anywhere]">{planSummary(shopPlan.data)}</p>
+            <p className="text-xs text-muted">Read only. Payment questions you can't answer from this: give the ticket to a super admin.</p>
+          </div>
         )}
         {d.profile.map((s) => (
           <div key={s.title} className="flex flex-col gap-1 border-t border-line pt-2">
@@ -950,7 +966,21 @@ function MoveSheet({ d, onClose, onStale, onDone }: { d: Detail; onClose: () => 
 }
 
 /** A Pro owner asked us to call them back: when, their number, and "Called them" until it is marked done. */
-function CallBack({ askedAt, doneAt, phone, busy, onCalled }: { askedAt: string; doneAt: string | null; phone: string | null; busy: boolean; onCalled: () => void }) {
+function CallBack({
+  askedAt,
+  doneAt,
+  phone,
+  busy,
+  onCalled,
+  onNoAnswer,
+}: {
+  askedAt: string
+  doneAt: string | null
+  phone: string | null
+  busy: 'called' | 'no-answer' | null
+  onCalled: () => void
+  onNoAnswer: () => void
+}) {
   if (doneAt) {
     return (
       <p className="text-sm text-muted">
@@ -973,11 +1003,16 @@ function CallBack({ askedAt, doneAt, phone, busy, onCalled }: { askedAt: string;
         ) : (
           ' (under Who asked)'
         )}
-        . Then tap Called them.
+        . Then tap Called them. Nobody picked up? Tap No answer and try again later.
       </p>
-      <Button variant="secondary" className="text-sm" busy={busy} onClick={onCalled}>
-        Called them
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" className="flex-1 text-sm" busy={busy === 'called'} disabled={busy === 'no-answer'} onClick={onCalled}>
+          Called them
+        </Button>
+        <Button variant="secondary" className="flex-1 text-sm" busy={busy === 'no-answer'} disabled={busy === 'called'} onClick={onNoAnswer}>
+          No answer
+        </Button>
+      </div>
     </div>
   )
 }

@@ -13,6 +13,7 @@ import { dateTimeIst } from '../../lib/time'
 import { nextInList, useFocusAfter } from '../../lib/focusAfter'
 import { useNow } from '../../lib/useNow'
 import { STATUS_LABELS, STATUS_TONES } from './labels'
+import { attemptsText } from './shopPlan'
 
 /** Due by now: as the backend said when it listed it, or since (the list is read again every 30 seconds). */
 export function callbackOverdue(c: Pick<CallbackWaiting, 'overdue' | 'dueAt'>, now: number): boolean {
@@ -30,7 +31,8 @@ export function CallbacksWaiting() {
   const qc = useQueryClient()
   const list = useCallbacksWaiting()
   const now = useNow(60_000)
-  const [busy, setBusy] = useState<string | null>(null)
+  // Which row's call is on its way, and which button: Called them or No answer
+  const [busy, setBusy] = useState<{ id: string; how: 'called' | 'no-answer' } | null>(null)
   const [notice, setNotice] = useState<{ tone: 'good' | 'bad' | 'warn'; text: string } | null>(null)
   const sending = useRef(false)
   const focusAfter = useFocusAfter()
@@ -39,7 +41,7 @@ export function CallbacksWaiting() {
   async function called(c: CallbackWaiting) {
     if (sending.current) return
     sending.current = true
-    setBusy(c.ticketId)
+    setBusy({ id: c.ticketId, how: 'called' })
     setNotice(null)
     try {
       await adminApi.calledBack(c.ticketId)
@@ -63,10 +65,34 @@ export function CallbacksWaiting() {
     }
   }
 
+  /** No answer (backend e42a052): a try nobody answered; the row stays, its tries read again. Focus stays on it. */
+  async function noAnswer(c: CallbackWaiting) {
+    if (sending.current) return
+    sending.current = true
+    setBusy({ id: c.ticketId, how: 'no-answer' })
+    setNotice(null)
+    try {
+      await adminApi.noAnswer(c.ticketId)
+      setNotice({ tone: 'good', text: `Noted: no answer on ${c.number}. It stays here; try again later, then tap Called them.` })
+      // The button was off while it went (which drops focus): back on it, the row stays
+      focusAfter(() => document.querySelector<HTMLElement>(`button[data-no-answer="${c.ticketId}"]`))
+    } catch (e) {
+      if (isApiError(e, 'WRONG_STATUS')) setNotice({ tone: 'warn', text: `Someone already marked ${c.number} as called back. The list now shows what is left.` })
+      else if (isApiError(e, 'NOT_FOUND')) setNotice({ tone: 'warn', text: `${c.number} isn't yours any more (it was given to someone else). The list now shows yours.` })
+      else if (isNetwork(e)) setNotice({ tone: 'bad', text: `Not sure the try on ${c.number} was noted: you're offline or the server can't be reached. Tap No answer again only if it still says the same number of tries.` })
+      else setNotice({ tone: 'bad', text: `${c.number}: ${explain(e)}` })
+      focusAfter(() => document.getElementById('callbacks-notice'))
+    } finally {
+      sending.current = false
+      setBusy(null)
+      void qc.invalidateQueries({ queryKey: keys.tickets })
+    }
+  }
+
   return (
     <Page title="Call-backs waiting" back="/tickets">
       <p className="text-sm text-muted">
-        Pro salon owners who asked us to call them back. Call each on their sign-in number, then tap Called them. Each is due by 10 am the morning after
+        Pro salon owners who asked us to call them back. Call each on their sign-in number, then tap Called them (nobody picked up: No answer, and try again later). Each is due by 10 am the morning after
         they asked; the one due first is at the top.
       </p>
       <WalkInWhatsAppStatus />
@@ -110,17 +136,31 @@ export function CallbacksWaiting() {
                     Asked {dateTimeIst(c.askedAt)}
                     {superAdmin && ` · With ${c.assigneeName ?? 'nobody (Unassigned)'}`}
                   </p>
-                  <Button
-                    variant="secondary"
-                    className="mt-1 self-start text-sm"
-                    busy={busy === c.ticketId}
-                    disabled={busy !== null && busy !== c.ticketId}
-                    aria-label={`Called them: ${c.number}`}
-                    data-called
-                    onClick={() => void called(c)}
-                  >
-                    Called them
-                  </Button>
+                  {attemptsText(c.attempts, c.lastAttemptAt, now) && <p className="font-medium text-warn">{attemptsText(c.attempts, c.lastAttemptAt, now)}</p>}
+                  <div className="mt-1 flex flex-wrap gap-2">
+                    <Button
+                      variant="secondary"
+                      className="text-sm"
+                      busy={busy?.id === c.ticketId && busy.how === 'called'}
+                      disabled={busy !== null && !(busy.id === c.ticketId && busy.how === 'called')}
+                      aria-label={`Called them: ${c.number}`}
+                      data-called
+                      onClick={() => void called(c)}
+                    >
+                      Called them
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      className="text-sm"
+                      busy={busy?.id === c.ticketId && busy.how === 'no-answer'}
+                      disabled={busy !== null && !(busy.id === c.ticketId && busy.how === 'no-answer')}
+                      aria-label={`No answer: ${c.number}`}
+                      data-no-answer={c.ticketId}
+                      onClick={() => void noAnswer(c)}
+                    >
+                      No answer
+                    </Button>
+                  </div>
                 </Card>
               </li>
             ))}
