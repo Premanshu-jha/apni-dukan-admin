@@ -2,9 +2,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { adminApi, keys } from '../../api/admin'
 import { explain, isApiError } from '../../api/errors'
-import type { SalonSubscription } from '../../api/types'
+import type { SalonPlans, SalonSubscription } from '../../api/types'
 import { Banner, Button, Card } from '../../components/ui'
-import { dateIst } from '../../lib/time'
+import { dateIst, dateTimeIst } from '../../lib/time'
 
 /** The last day to pay: hiddenFrom is the midnight (India time) starting the day after. */
 function payBy(s: SalonSubscription): string {
@@ -22,10 +22,43 @@ function stateText(s: SalonSubscription): string {
     case 'PAID':
       return 'Paid (AutoPay off)'
     case 'GRACE':
-      return `Not paid: ${s.enforced ? 'hidden' : 'would be hidden'} after ${payBy(s)}`
+      // Hidden whenever payments are set up (enforced = paymentsReady); before that nobody can pay, so nobody is hidden
+      return s.enforced ? `Not paid: hidden after ${payBy(s)}` : "Not paid: not hidden while payments aren't set up"
     case 'HIDDEN':
-      return s.enforced ? 'Not paid: hidden from customers' : 'Not paid (hiding not switched on yet)'
+      return s.enforced ? 'Not paid: hidden from customers' : "Not paid: not hidden while payments aren't set up"
   }
+}
+
+/** The plans by their names in the apps (Plan on the backend). */
+export const PLAN_LABELS: Record<string, string> = { START: 'Start', GROW: 'Grow', PRO: 'Pro' }
+
+function planName(plan: string): string {
+  return PLAN_LABELS[plan] ?? plan
+}
+
+/** A plan change waiting (PlanChanges.Waiting.status), in words. */
+const CHANGE_STATUS: Record<string, string> = {
+  OPEN: 'started, the difference not paid yet',
+  PAID: 'the difference is paid; the owner still has to approve the new AutoPay',
+  APPROVED: 'the new AutoPay is approved; waiting for Razorpay to confirm it',
+}
+
+/** What the salon's plan is and what is about to change, one line each (nothing from an older backend). */
+export function planLines(s: SalonSubscription): string[] {
+  const p: SalonPlans | null | undefined = s.plans
+  if (!p || s.state === 'NONE') return []
+  const lines = [`Plan: ${planName(p.plan)}${s.state === 'TRIAL' ? ' (the free trial has its features)' : ''}`]
+  if (p.autoPayPlan && p.autoPayPlan !== p.plan && !p.scheduledPlan) lines.push(`AutoPay is set up for ${planName(p.autoPayPlan)}`)
+  if (p.scheduledPlan) {
+    lines.push(`Moves to ${planName(p.scheduledPlan)}${p.scheduledFrom ? ` from ${dateIst(p.scheduledFrom)}` : ' at the next payment'}`)
+  }
+  if (p.change) {
+    const status = CHANGE_STATUS[p.change.status] ?? p.change.status.toLowerCase()
+    const by = p.change.approveBy ? ` (to finish by ${dateTimeIst(p.change.approveBy)})` : ''
+    lines.push(`Changing to ${planName(p.change.plan)}: ${status}${by}`)
+  }
+  if (s.googlePlay) lines.push('AutoPay through Google Play: the owner changes or stops it in the Play Store')
+  return lines
 }
 
 /** Razorpay's status in words. */
@@ -92,6 +125,9 @@ export function SubscriptionSection({ shopId, superAdmin }: { shopId: string; su
           <p className="font-medium">
             {stateText(sub.data)} · ₹{sub.data.pricePerMonth} a month
           </p>
+          {planLines(sub.data).map((l) => (
+            <p key={l}>{l}</p>
+          ))}
           {sub.data.autoPayFailed && <p className="text-bad">The last AutoPay payment didn't go through.</p>}
           {sub.data.trialEndsAt && <p className="text-muted">Free trial until {dateIst(sub.data.trialEndsAt)}</p>}
           {sub.data.paidUntil && <p className="text-muted">Paid until {dateIst(sub.data.paidUntil)}</p>}
