@@ -178,3 +178,25 @@ test('Call-backs waiting for a super admin: everyone\'s, with who holds each; th
   await expect(page).toHaveURL(new RegExp(`/tickets/${t.id}$`))
   await expect(page.getByText(/^Call-back asked /)).toBeVisible()
 })
+
+test('Call-backs waiting, two pages (backend #124): 200, then Show more with afterDue and afterId; marking one on the second page', async ({ page, context, api }) => {
+  await asSupport(context, api)
+  // 201 waiting, asked an hour apart: the oldest due first
+  const made = []
+  for (let i = 0; i < 201; i++) made.push(api.addTicket({ subject: `Call ${i}`, source: 'PARTNER', pro: true, requester: `Owner ${i}`, callbackAt: ago(24 * 300 - i * 24), profile: [] }))
+  await page.goto('/tickets/callbacks')
+  const items = page.getByRole('list', { name: 'Call-backs waiting' }).getByRole('listitem')
+  await expect(items).toHaveCount(200)
+  await expect(items.nth(0)).toContainText('Owner 0')
+  await page.getByRole('button', { name: 'Show more call-backs' }).click()
+  await expect(items).toHaveCount(201)
+  await expect(items.nth(200)).toContainText('Owner 200')
+  await expect(page.getByRole('button', { name: 'Show more call-backs' })).toHaveCount(0)
+  const next = api.calls.find((c) => c.path.startsWith('/api/v1/admin/tickets/callbacks?'))
+  const q = new URLSearchParams(next!.path.split('?')[1])
+  expect(q.get('afterId')).toBe(made[199].id)
+  expect(q.get('afterDue')).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+  await items.nth(200).getByRole('button', { name: `Called them: ${made[200].number}` }).click()
+  await expect(page.getByRole('status')).toContainText(`Marked ${made[200].number} as called back.`)
+  await expect(items).toHaveCount(200)
+})

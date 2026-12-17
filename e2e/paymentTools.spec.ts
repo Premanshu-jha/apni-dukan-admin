@@ -154,3 +154,33 @@ test('Stop AutoPay answering autoPayStopPending (Divya, coming): "AutoPay stop p
   await expect(section.getByRole('status')).toContainText("AutoPay stop pending: we asked Razorpay to cancel it and it hasn't confirmed yet. It's tried again automatically")
   await expect(section.getByRole('status')).not.toContainText('AutoPay stopped.')
 })
+
+test('backend #124: AutoPay cancels Razorpay has not confirmed in More and on Refunds failing; a salon page says stop pending; Paid back by hand refused twice', async ({ page, context, api }) => {
+  const shop = api.addShop({ name: 'Shine Salon', type: 'SALON', status: 'APPROVED' })
+  api.subscriptions.set(shop.id as string, { trialEndsAt: new Date(Date.now() - 40 * DAY).toISOString(), paidUntil: new Date(Date.now() + 10 * DAY).toISOString(), status: 'CANCELLED' })
+  api.stopPendingShops.add(shop.id as string)
+  api.cancelsStuck = 2
+  api.planRefundsFailing = [{ paymentId: 'pay_R9', shopId: shop.id, shopName: shop.name, amountPaise: 99900, reason: 'SAME_MONTH', attempts: 3, failures: 2, createdAt: new Date().toISOString(), lastTriedAt: null }]
+  await signedIn(context, api)
+  await page.goto('/more')
+  await expect(page.getByRole('link', { name: /Payments: refunds failing/ })).toContainText('2 not cancelled')
+  await expect(page.getByText("2 AutoPay cancels Razorpay hasn't confirmed: they may still charge.")).toBeVisible()
+  await page.getByRole('link', { name: /Payments: refunds failing/ }).click()
+  await expect(page.getByRole('alert').first()).toContainText("2 AutoPay cancels Razorpay hasn't confirmed: they may still charge.")
+
+  const item = page.getByRole('list', { name: 'Refunds failing' }).getByRole('listitem')
+  await item.getByRole('button', { name: /Paid back by hand/ }).click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByLabel('How it was paid back').fill('UPI to the owner')
+  api.failOnce.set('/settled', { status: 409, code: 'REFUND_IN_PROGRESS', message: 'A try of this refund is on its way to Razorpay. Check again in 10 minutes.' })
+  await sheet.getByRole('button', { name: 'Mark paid back' }).click()
+  await expect(sheet.getByRole('alert')).toHaveText("A refund try is on its way to Razorpay right now. Don't pay it back by hand yet: check again in 10 minutes.")
+  api.failOnce.set('/settled', { status: 409, code: 'REFUND_AT_RAZORPAY', message: 'x', details: { refundId: 'rfnd_9Q', status: 'pending' } })
+  await sheet.getByRole('button', { name: 'Mark paid back' }).click()
+  await expect(sheet.getByRole('alert')).toHaveText("Razorpay already has a refund of this payment (rfnd_9Q): pending at Razorpay. Don't pay it back by hand: they would get the money twice.")
+  expect(api.planRefundsFailing).toHaveLength(1)
+  await sheet.getByRole('button', { name: 'Not yet' }).click()
+
+  await page.goto(`/shops/${shop.id}`)
+  await expect(page.getByRole('region', { name: 'Subscription' })).toContainText("AutoPay stop pending: Razorpay hasn't confirmed the cancel yet. It's tried again automatically until it does.")
+})

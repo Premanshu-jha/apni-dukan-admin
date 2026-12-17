@@ -356,8 +356,12 @@ export class MockApi {
    * the ones whose webhook was lost (applied once, then gone).
    */
   razorpayInvoices = new Map<string, { paid: number; missed: Array<{ paymentId: string; periodEnd: string; result: string }> }>()
-  /** Stop AutoPay answers autoPayStopPending: true (Razorpay hasn't confirmed the cancel yet; Divya's change). */
+  /** Stop AutoPay leaves the cancel unconfirmed by Razorpay: autoPayStopPending on its answer and the GET (backend #124). */
   stopAutoPayPending = false
+  /** Salons whose AutoPay cancel Razorpay hasn't confirmed yet (autoPayStopPending). */
+  stopPendingShops = new Set<string>()
+  /** AutoPay cancels Razorpay hasn't confirmed after 3 tries or an hour (the menu's cancelsStuck, M3). */
+  cancelsStuck = 0
   /** Salon plans' refunds that aren't going through (SubscriptionAdmin.failingRefunds), newest first. */
   planRefundsFailing: Json[] = []
   extra = new Map<string, ShopExtra>()
@@ -1305,6 +1309,10 @@ export class MockApi {
       // CallbackService.waitingList (backend #117): asked and not called, oldest due first (due: 10 am India time after
       // it was asked; before 10, that day's), at most 200; a support person's own, a super admin's all
       if (p === '/admin/tickets/callbacks' && method === 'GET') {
+        // The next page (backend #124): after (dueAt, ticketId), both or neither
+        const afterDue = url.searchParams.get('afterDue')
+        const afterId = url.searchParams.get('afterId')
+        if ((afterDue === null) !== (afterId === null)) return invalid({ afterId: 'send afterDue and afterId together' })
         const dueAt = (asked: string) => {
           const ist = new Date(new Date(asked).getTime() + 330 * 60_000)
           const ten = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate(), 10) - 330 * 60_000
@@ -1327,6 +1335,7 @@ export class MockApi {
             }
           })
           .sort((a, b) => a.dueAt.localeCompare(b.dueAt) || a.ticketId.localeCompare(b.ticketId))
+          .filter((r) => afterDue === null || r.dueAt > afterDue || (r.dueAt === afterDue && r.ticketId > afterId!))
           .slice(0, 200)
         return ok(200, rows)
       }
@@ -1681,7 +1690,7 @@ export class MockApi {
     }
     // Salon plans' refunds that aren't going through (SubscriptionAdmin, backend #117 D6): super admins only
     if (p === '/admin/subscriptions/refunds/failing' && method === 'GET') return isSuper ? ok(200, this.planRefundsFailing.slice(0, 200)) : superOnly()
-    if (p === '/admin/subscriptions/waiting' && method === 'GET') return isSuper ? ok(200, { failingRefunds: this.planRefundsFailing.length }) : superOnly()
+    if (p === '/admin/subscriptions/waiting' && method === 'GET') return isSuper ? ok(200, { failingRefunds: this.planRefundsFailing.length, cancelsStuck: this.cancelsStuck }) : superOnly()
     const settled = p.match(/^\/admin\/subscriptions\/refunds\/([^/]+)\/settled$/)
     if (settled && method === 'POST') {
       if (!isSuper) return superOnly()
@@ -1702,6 +1711,8 @@ export class MockApi {
         // Hidden whenever payments are set up: enforced is paymentsReady (SubscriptionService.view)
         const extra = this.subscriptionPlans.get(shop.id as string) ?? {}
         const base = {
+          // M3 (backend #124): until Razorpay confirms the cancel
+          autoPayStopPending: this.stopPendingShops.has(shop.id as string),
           pricePerMonth: 500, enforced: this.subscriptionsEnforced, paymentsReady: this.subscriptionsEnforced, testMode: true, canPay: false,
           googlePlay: extra.googlePlay ?? false,
           plans: { plan: 'GROW', trialPlan: 'GROW', prices: { START: 499, GROW: 999, PRO: 1999 }, autoPayPlan: null, scheduledPlan: null, scheduledFrom: null,
@@ -1742,7 +1753,8 @@ export class MockApi {
         this.subscriptionPlans.set(shop.id as string, { ...extra, googlePlay: false })
         this.extra.get(shop.id as string)?.timeline.unshift({ at: new Date().toISOString(), event: 'NOTE', byName: this.user.name, byAdmin: true, reason: null, note: `AutoPay stopped by a super admin: ${why}`, checklist: [] })
         // Divya's coming change: autoPayStopPending while Razorpay hasn't confirmed the cancel (left out before it)
-        return ok(200, this.stopAutoPayPending ? { ...view(), autoPayStopPending: true } : view())
+        if (this.stopAutoPayPending) this.stopPendingShops.add(shop.id as string)
+        return ok(200, view())
       }
       if (subPath[2] === '/check-payment' && method === 'POST') {
         if (!isSuper) return superOnly()
