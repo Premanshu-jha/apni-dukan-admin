@@ -117,3 +117,22 @@ describe('backend 7bc8a4e: autoPayFailed says the AutoPay payment failed, never 
     expect(planSummary({ ...failed, pricePerMonth: 0, trialEndsAt: '2027-01-05T06:00:00Z', lastPayment: null }, NOW)).toBe('Pro (free trial) · ends 5 Jan 2027 · AutoPay payment failed · paid until 20 Dec 2026')
   })
 })
+
+describe('backend 823f1d6: failedWith says where the AutoPay failed', () => {
+  const failed: TicketShopPlan = { ...pro, state: 'PAID', autoPay: 'OFF', paysWith: null, autoPayMethod: null, autoPayFailed: true, paidUntil: '2026-12-20T06:00:00Z', lastPayment: null }
+  it.each([
+    ['GOOGLE_PLAY', 'AutoPay payment failed (Google Play)'],
+    ['RAZORPAY_UPI', 'AutoPay payment failed (UPI)'],
+    ['RAZORPAY_CARD', 'AutoPay payment failed (card)'],
+    ['RAZORPAY_NETBANKING', 'AutoPay payment failed (netbanking)'],
+  ] as const)('%s: "%s"', (failedWith, text) => {
+    expect(planSummary({ ...failed, failedWith }, NOW)).toBe(`Pro · ₹1,999 a month · ${text} · paid until 20 Dec 2026`)
+  })
+  it('null or missing (not known, an older backend): plain "AutoPay payment failed"', () => {
+    expect(planSummary({ ...failed, failedWith: null }, NOW)).toBe('Pro · ₹1,999 a month · AutoPay payment failed · paid until 20 Dec 2026')
+    expect(planSummary({ ...failed, failedWith: undefined }, NOW)).toBe('Pro · ₹1,999 a month · AutoPay payment failed · paid until 20 Dec 2026')
+  })
+  it('with a stop pending too', () => {
+    expect(planSummary({ ...failed, failedWith: 'GOOGLE_PLAY', autoPay: 'STOP_PENDING', paysWith: 'GOOGLE_PLAY' }, NOW)).toMatch(/· AutoPay payment failed \(Google Play\), stop pending \(Google Play hasn't confirmed yet\) ·/)
+  })
+})

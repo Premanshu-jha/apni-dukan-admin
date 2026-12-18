@@ -99,6 +99,10 @@ describe('M13 for a ticket made by hand: a code read back first (backend #126)',
 
   it("the code step's refusals in plain words", () => {
     expect(codeErrorText(new ApiError(400, { code: 'WRONG_CODE', message: 'x', details: { attemptsLeft: 3 } }), 'verify')).toBe('That code is not right. Ask them to read it again: 3 tries left.')
+    // M1 (backend 823f1d6): the support code's SMS template isn't set
+    expect(codeErrorText(new ApiError(503, { code: 'SUPPORT_CODE_SMS_OFF', message: 'x', details: {} }), 'send')).toBe(
+      "The code SMS isn't set up yet, so a code can't be sent. Verify the person another way, or try again once it's set up.",
+    )
     expect(codeErrorText(new ApiError(400, { code: 'WRONG_CODE', message: 'x', details: { attemptsLeft: 1 } }), 'verify')).toMatch(/1 try left\.$/)
     expect(codeErrorText(err(429, 'TOO_MANY_ATTEMPTS'), 'verify')).toBe('Too many wrong codes, so this code no longer works. Send a new code.')
     expect(codeErrorText(err(400, 'CODE_EXPIRED'), 'verify')).toMatch(/run out .* Send a new code\.$/)

@@ -1009,6 +1009,8 @@ export class MockApi {
           const phone = a?.phone ?? Object.entries(this.accountsByPhone).find(([, v]) => v.id === named)?.[0] ?? '9811122233'
           const recent = (this.deletionCodesSent.get(phone) ?? []).filter((at) => at > Date.now() - 600_000)
           if (recent.length >= 3) return ok(429, { code: 'TOO_MANY_CODES', message: 'Too many codes. Try again later.', details: {} }, { 'Retry-After': '420' })
+          // M1 (backend 823f1d6): the support code's own template not set: nothing made or sent, nothing on the ticket
+          if (this.supportCodeSmsOff) return ok(503, { code: 'SUPPORT_CODE_SMS_OFF', message: "The support code SMS isn't set up yet (MSG91_SUPPORT_CODE_TEMPLATE_ID). Verify this request another way, or ask the owner to set it up.", details: {} })
           if (this.smsPaused) return ok(503, { code: 'SMS_PAUSED', message: "We can't send codes right now. Please try again later.", details: {} }, { 'Retry-After': '3600' })
           this.deletionCodesSent.set(phone, [...recent, Date.now()])
           this.deletionCodes.set(t.id, { userId: named, code: MockApi.DELETION_CODE, tries: 0, sentAt: Date.now() })
@@ -1407,8 +1409,8 @@ export class MockApi {
       // TicketService.shopPlan (backend e42a052): read only; the ticket as it may be opened, then the person's salon
       if (m[2] === '/shop-plan' && method === 'GET') {
         if (support && t.assigneeId !== this.user.id) return fail(404, 'NOT_FOUND', 'Ticket not found.')
-        // autoPayFailed (backend 7bc8a4e): always sent, false unless the test sets it
-        return t.shopPlan ? ok(200, { autoPayFailed: false, ...t.shopPlan }) : fail(404, 'SALON_NOT_FOUND', 'They work in no salon.')
+        // autoPayFailed (backend 7bc8a4e) and failedWith (823f1d6): always sent, false / null unless the test sets them
+        return t.shopPlan ? ok(200, { autoPayFailed: false, failedWith: null, ...t.shopPlan }) : fail(404, 'SALON_NOT_FOUND', 'They work in no salon.')
       }
       if (m[2] === '/called' && method === 'POST') {
         if (support && t.assigneeId !== this.user.id) return fail(404, 'NOT_FOUND', 'Ticket not found.')
@@ -3219,6 +3221,8 @@ export class MockApi {
   deletionCodesSent = new Map<string, number[]>()
   /** The day's SMS budget is used up: 503 SMS_PAUSED. */
   smsPaused = false
+  /** MSG91_SUPPORT_CODE_TEMPLATE_ID not set: send-code answers 503 SUPPORT_CODE_SMS_OFF. */
+  supportCodeSmsOff = false
   /** The code the fake sends. */
   static readonly DELETION_CODE = '246810'
   /** Live accounts by verified email (UserDirectory.findByVerifiedEmail): an emailed ticket's account. */

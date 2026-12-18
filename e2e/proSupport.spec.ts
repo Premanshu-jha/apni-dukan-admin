@@ -360,6 +360,14 @@ test('a salon whose AutoPay payment failed (autoPayFailed, backend 7bc8a4e): "Au
   const plan = page.getByTestId('ticket-shop-plan')
   await expect(plan).toContainText('Grow · ₹999 a month · AutoPay payment failed · paid until 12 Jan 2099')
   await expect(plan).not.toContainText('AutoPay off')
+
+  // failedWith (backend 823f1d6): where it failed
+  const play = api.addTicket({
+    subject: 'Google Play failed', source: 'PARTNER', requester: 'Ravi Owner',
+    shopPlan: { ...t.shopPlan, failedWith: 'GOOGLE_PLAY' },
+  })
+  await page.goto(`/tickets/${play.id}`)
+  await expect(page.getByTestId('ticket-shop-plan')).toContainText('Grow · ₹999 a month · AutoPay payment failed (Google Play) · paid until 12 Jan 2099')
 })
 
 test("support's read-only plan summary on a ticket (backend e42a052); nothing for someone in no salon", async ({ page, context, api }) => {
