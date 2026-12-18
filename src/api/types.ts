@@ -1009,6 +1009,15 @@ export interface SubscriptionRefundFailing {
   failures: number
   createdAt: string
   lastTriedAt: string | null
+  /**
+   * Part-paid (backend 36352fb, V247): what a refund made in Razorpay's dashboard already covers; null unless it covers
+   * only part (the row stays until Razorpay's refunds cover it all). Missing from an older backend.
+   */
+  paidElsewherePaise?: number | null
+  /** amountPaise less paidElsewherePaise */
+  remainingPaise?: number
+  /** The step for support, in the backend's words ("Part-paid: … Refund the remaining ₹… in Razorpay's dashboard…") */
+  todo?: string
 }
 
 /** A salon's plan (SubscriptionService.PlansView: the fields the admin shows). */

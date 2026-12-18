@@ -49,15 +49,35 @@ export function cancelsStuckText(n: number): string {
   return `${n === 1 ? '1 AutoPay cancel' : `${n} AutoPay cancels`} Razorpay hasn't confirmed: they may still charge.`
 }
 
+/** ApiError's own words when the body had no message (errors.ts). */
+const NO_MESSAGE = 'Something went wrong. Please try again.'
+
+/**
+ * Part-paid (backend 36352fb): "Part-paid: ₹500 refunded at Razorpay, ₹499 still to refund"; null when it isn't
+ * (paidElsewherePaise null or missing).
+ */
+export function partPaidText(r: { amountPaise: number; paidElsewherePaise?: number | null; remainingPaise?: number }): string | null {
+  if (r.paidElsewherePaise === null || r.paidElsewherePaise === undefined) return null
+  const remaining = r.remainingPaise ?? r.amountPaise - r.paidElsewherePaise
+  return `Part-paid: ${rupeesOf(r.paidElsewherePaise)} refunded at Razorpay, ${rupeesOf(remaining)} still to refund`
+}
+
 /**
  * Paid back by hand's refusals (backend #124): a try on its way (check again in 10 minutes), or Razorpay already has
- * a refund (Deepak: nothing more to do, it leaves the list by itself). Else as explain.
+ * a refund: the backend's own message (backend 36352fb: for a part refund it names the amounts), else built from its
+ * details, else "nothing more to do, it leaves the list by itself" (Deepak). Else as explain.
  */
 export function settleErrorText(e: unknown): string {
   if (e instanceof ApiError && e.code === 'REFUND_IN_PROGRESS') {
     return "A refund try is on its way to Razorpay right now. Don't pay it back by hand yet: check again in 10 minutes."
   }
   if (e instanceof ApiError && e.code === 'REFUND_AT_RAZORPAY') {
+    if (e.message && e.message !== NO_MESSAGE) return e.message
+    const paid = typeof e.details.paidElsewherePaise === 'number' ? e.details.paidElsewherePaise : null
+    const left = typeof e.details.remainingPaise === 'number' ? e.details.remainingPaise : null
+    if (paid !== null && left !== null && left > 0) {
+      return `Razorpay already has a refund of ${rupeesOf(paid)} of this payment: don't pay it back by hand. Refund the remaining ${rupeesOf(left)} in Razorpay's dashboard; it leaves this list by itself once Razorpay's refunds cover it.`
+    }
     return 'Razorpay already has a refund of this payment: nothing more to do, it leaves this list by itself.'
   }
   return explain(e)

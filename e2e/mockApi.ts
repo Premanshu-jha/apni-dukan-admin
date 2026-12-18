@@ -110,6 +110,11 @@ function callbackWaitingDue(t: MockTicket): number | null {
   return t.callbackAt && !t.callbackDoneAt && t.status !== 'RESOLVED' ? Date.parse(callbackDue(t)!) : null
 }
 
+/** SubscriptionAdmin.rupees: "₹1,999", or "₹333.50" with paise. */
+function mockRupees(paise: number): string {
+  return paise % 100 === 0 ? `₹${(paise / 100).toLocaleString('en-IN')}` : `₹${(paise / 100).toFixed(2)}`
+}
+
 function withoutSeq(d: Json): Json {
   const out = { ...d }
   delete out.messageSeq
@@ -1759,7 +1764,20 @@ export class MockApi {
         .map((s) => this.view(s)))
     }
     // Salon plans' refunds that aren't going through (SubscriptionAdmin, backend #117 D6): super admins only
-    if (p === '/admin/subscriptions/refunds/failing' && method === 'GET') return isSuper ? ok(200, this.planRefundsFailing.slice(0, 200)) : superOnly()
+    // backend 36352fb (V247): each row's paidElsewherePaise, remainingPaise and todo (SubscriptionAdmin.failingRefunds)
+    if (p === '/admin/subscriptions/refunds/failing' && method === 'GET') {
+      if (!isSuper) return superOnly()
+      return ok(200, this.planRefundsFailing.slice(0, 200).map((r) => {
+        if (this.olderBackend) return r
+        const amount = r.amountPaise as number
+        const paid = (r.paidElsewherePaise as number | null | undefined) ?? null
+        const remaining = amount - (paid ?? 0)
+        const todo = paid === null
+          ? "Razorpay didn't take this refund. Check it in Razorpay's dashboard; if you pay it back another way, mark it paid back by hand."
+          : `Part-paid: Razorpay already refunds ${mockRupees(paid)} of ${mockRupees(amount)}. Refund the remaining ${mockRupees(remaining)} in Razorpay's dashboard; it leaves this list by itself once Razorpay's refunds cover it.`
+        return { paidElsewherePaise: paid, remainingPaise: remaining, todo, ...r }
+      }))
+    }
     if (p === '/admin/subscriptions/waiting' && method === 'GET') return isSuper ? ok(200, { failingRefunds: this.planRefundsFailing.length, cancelsStuck: this.cancelsStuck, byHand: this.byHandItems.length }) : superOnly()
     // SubscriptionAdmin.byHand / byHandDone / byHandResend (backend #155): super admins only
     if (p === '/admin/subscriptions/by-hand' && method === 'GET') return isSuper ? ok(200, this.byHandItems.slice(0, 200)) : superOnly()
@@ -1784,6 +1802,15 @@ export class MockApi {
       if (!isSuper) return superOnly()
       const how = typeof body?.note === 'string' ? body.note.trim() : ''
       if (how.length < 3 || how.length > 200) return invalid({ note: '3 to 200 characters' })
+      // backend 36352fb: a part refund made in Razorpay's dashboard: never by hand (it would pay twice); the rest goes there
+      const row = this.planRefundsFailing.find((r) => r.paymentId === decodeURIComponent(settled[1]))
+      const paid = (row?.paidElsewherePaise as number | null | undefined) ?? null
+      if (row && paid !== null) {
+        const due = row.amountPaise as number
+        return fail(409, 'REFUND_AT_RAZORPAY',
+          `Razorpay already has a refund of ${mockRupees(paid)} of this payment's ${mockRupees(due)} (processed): don't pay it back by hand. Refund the remaining ${mockRupees(due - paid)} in Razorpay's dashboard; it leaves this list by itself once Razorpay's refunds cover it.`,
+          { refundId: 'rfnd_Part1', status: 'processed', paidElsewherePaise: paid, remainingPaise: due - paid })
+      }
       const before = this.planRefundsFailing.length
       this.planRefundsFailing = this.planRefundsFailing.filter((r) => r.paymentId !== decodeURIComponent(settled[1]))
       if (this.planRefundsFailing.length === before) return fail(409, 'NOT_FAILING', "This refund isn't one still to make.")
