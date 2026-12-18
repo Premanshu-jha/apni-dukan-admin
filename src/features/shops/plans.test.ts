@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SalonSubscription } from '../../api/types'
-import { planLines } from './SubscriptionSection'
+import { headline, inFreeTrial, planLines } from './SubscriptionSection'
 
 const base: SalonSubscription = {
   state: 'AUTOPAY', trialEndsAt: null, paidUntil: '2027-01-10T00:00:00Z', accessUntil: null, hiddenFrom: null, razorpayStatus: 'ACTIVE',
@@ -26,5 +26,42 @@ describe('the salon page names the plan (SubscriptionService.PlansView)', () => 
   it('nothing from an older backend or before approval', () => {
     expect(planLines({ ...base, plans: undefined })).toEqual([])
     expect(planLines({ ...base, state: 'NONE' })).toEqual([])
+  })
+})
+
+describe("the salon page's first line in the free trial (Pro, nothing to pay; backend ac92b3f)", () => {
+  const NOW = Date.parse('2026-12-18T11:00:00Z')
+  const trial: SalonSubscription = {
+    ...base, state: 'TRIAL', trialEndsAt: '2027-01-05T06:00:00Z', paidUntil: null, accessUntil: '2027-01-05T06:00:00Z', razorpayStatus: null,
+    plans: { plan: 'PRO', trialPlan: 'PRO', prices: { START: 499, GROW: 999, PRO: 1999 }, autoPayPlan: null, scheduledPlan: null, scheduledFrom: null, change: null },
+  }
+
+  it('no plan picked: no price (pricePerMonth is still Grow’s 999)', () => {
+    expect(headline(trial, NOW)).toBe('Free trial (Pro) · no plan picked yet')
+  })
+
+  it('AutoPay set up (state AUTOPAY): its plan, price and first charge', () => {
+    const grow: SalonSubscription = {
+      ...trial, state: 'AUTOPAY', razorpayStatus: 'AUTHENTICATED',
+      plans: { ...trial.plans!, autoPayPlan: 'GROW', scheduledPlan: 'GROW', scheduledFrom: '2027-01-05T06:00:00Z' },
+    }
+    expect(inFreeTrial(grow, NOW)).toBe(true)
+    expect(headline(grow, NOW)).toBe('Free trial (Pro) · AutoPay: Grow ₹999 a month from 5 Jan 2027')
+    expect(headline({ ...grow, pricePerMonth: 1999, plans: { ...grow.plans!, autoPayPlan: 'PRO', scheduledPlan: null, scheduledFrom: null } }, NOW)).toBe(
+      'Free trial (Pro) · AutoPay: Pro ₹1999 a month from 5 Jan 2027',
+    )
+    // An older backend without prices: the salon's own price, which is its AutoPay's
+    expect(headline({ ...grow, plans: { ...grow.plans!, prices: undefined } }, NOW)).toBe('Free trial (Pro) · AutoPay: Grow ₹999 a month from 5 Jan 2027')
+    // Past the trial's end, the first charge on its way and nothing paid: still the trial
+    expect(headline(grow, Date.parse('2027-01-05T07:00:00Z'))).toBe('Free trial (Pro) · AutoPay: Grow ₹999 a month from 5 Jan 2027')
+  })
+
+  it('paid, and after the trial: the state and price as before', () => {
+    expect(inFreeTrial({ ...base, trialEndsAt: '2026-11-01T06:00:00Z' }, NOW)).toBe(false)
+    expect(headline({ ...base, trialEndsAt: '2026-11-01T06:00:00Z' }, NOW)).toBe('AutoPay on · ₹999 a month')
+    expect(headline({ ...base, state: 'PAID', trialEndsAt: '2026-11-01T06:00:00Z', razorpayStatus: null }, NOW)).toBe('Paid (AutoPay off) · ₹999 a month')
+    expect(headline({ ...trial, state: 'HIDDEN', trialEndsAt: '2026-12-01T06:00:00Z', accessUntil: '2026-12-01T06:00:00Z', hiddenFrom: '2026-12-04T18:30:00Z', plans: { ...trial.plans!, plan: 'GROW' } }, NOW)).toBe(
+      'Not paid: hidden from customers · ₹999 a month',
+    )
   })
 })

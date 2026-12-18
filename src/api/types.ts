@@ -656,7 +656,7 @@ export interface TicketShopPlan {
   role: 'OWNER' | 'HELPER' | 'BARBER'
   /** In effect now: START, GROW or PRO */
   plan: string
-  /** That plan's, in rupees */
+  /** That plan's, in rupees; in the free trial its AutoPay's price when autoPay is ON, else 0 (backend ac92b3f) */
   pricePerMonth: number
   state: 'NONE' | 'TRIAL' | 'PAID' | 'AUTOPAY' | 'GRACE' | 'HIDDEN'
   trialEndsAt: string | null
@@ -959,9 +959,12 @@ export interface SubscriptionRefundFailing {
 
 /** A salon's plan (SubscriptionService.PlansView: the fields the admin shows). */
 export interface SalonPlans {
-  /** The plan in effect now: START, GROW or PRO (the free trial is GROW) */
+  /** The plan in effect now: START, GROW or PRO (the free trial is PRO from 18 Dec 2026, backend ac92b3f) */
   plan: string
+  /** The free trial's plan: PRO */
   trialPlan?: string | null
+  /** The plans on sale and their monthly prices in rupees (a plan without its Razorpay plan isn't listed) */
+  prices?: Record<string, number>
   /** The plan the next AutoPay charge is on; null without AutoPay */
   autoPayPlan?: string | null
   /** A lower plan the salon moves to at the next payment, from scheduledFrom; null when none */

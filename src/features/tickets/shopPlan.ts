@@ -1,6 +1,6 @@
 import type { TicketShopPlan } from '../../api/types'
 import { dateIst, dateTimeIst, timeIst } from '../../lib/time'
-import { PLAN_LABELS } from '../shops/SubscriptionSection'
+import { inFreeTrial, PLAN_LABELS } from '../shops/SubscriptionSection'
 
 /** Their role at the salon, as the partner app names it. */
 const ROLE: Record<TicketShopPlan['role'], string> = { OWNER: 'owner', HELPER: 'helper', BARBER: 'barber' }
@@ -15,13 +15,12 @@ function rupees(n: number): string {
   return `₹${n.toLocaleString('en-IN')}`
 }
 
-/** The state, where it matters more than AutoPay (the trial, not paid, not started). */
-function stateText(p: TicketShopPlan): string | null {
+/** The state, where it matters more than AutoPay (the trial's end, not paid, not started). */
+function stateText(p: TicketShopPlan, trial: boolean): string | null {
+  if (trial) return p.trialEndsAt ? `ends ${dateIst(p.trialEndsAt)}` : null
   switch (p.state) {
     case 'NONE':
       return 'not started (starts at its first approval)'
-    case 'TRIAL':
-      return p.trialEndsAt ? `free trial until ${dateIst(p.trialEndsAt)}` : 'free trial'
     case 'GRACE':
       return 'not paid: a few days left to pay'
     case 'HIDDEN':
@@ -50,17 +49,21 @@ const LAST_PAYMENT: Record<string, string> = { PAID: 'paid', REFUNDING: 'being r
  * Support's one line about the salon's plan and payments (GET …/shop-plan), in plain words:
  * "Pro · ₹1,999 a month · AutoPay on (UPI, Razorpay) · changing to Start from 12 Jan 2027 · paid until 12 Jan 2027 ·
  * last payment 12 Dec 2026, paid".
+ * In the free trial nothing is paid (backend ac92b3f: price 0 without AutoPay), so no price unless AutoPay is on:
+ * "Pro (free trial) · ends 5 Jan 2027 · AutoPay on (UPI, Razorpay), ₹999 a month · changing to Grow from 5 Jan 2027".
  */
-export function planSummary(p: TicketShopPlan): string {
-  const parts = [`${PLAN_LABELS[p.plan] ?? p.plan} · ${rupees(p.pricePerMonth)} a month`]
-  const state = stateText(p)
+export function planSummary(p: TicketShopPlan, now: number = Date.now()): string {
+  const trial = inFreeTrial(p, now)
+  const name = PLAN_LABELS[p.plan] ?? p.plan
+  const parts = [trial ? `${name} (free trial)` : `${name} · ${rupees(p.pricePerMonth)} a month`]
+  const state = stateText(p, trial)
   if (state) parts.push(state)
   if (p.state !== 'NONE') {
     const how = howPaid(p)
     const via = p.paysWith ? PAYS_WITH[p.paysWith] ?? p.paysWith : null
     parts.push(
       p.autoPay === 'ON'
-        ? `AutoPay on${how ? ` (${how})` : ''}`
+        ? `AutoPay on${how ? ` (${how})` : ''}${trial ? `, ${rupees(p.pricePerMonth)} a month` : ''}`
         : p.autoPay === 'STOP_PENDING'
           ? `AutoPay stop pending (${via ?? 'Razorpay or Google Play'} hasn't confirmed yet)`
           : 'AutoPay off',

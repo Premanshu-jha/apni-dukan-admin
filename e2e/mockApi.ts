@@ -1742,18 +1742,28 @@ export class MockApi {
         const s = this.subscriptions.get(shop.id as string)
         // Hidden whenever payments are set up: enforced is paymentsReady (SubscriptionService.view)
         const extra = this.subscriptionPlans.get(shop.id as string) ?? {}
-        const base = {
-          // M3 (backend #124): until Razorpay confirms the cancel
-          autoPayStopPending: this.stopPendingShops.has(shop.id as string),
-          googlePlayStopPending: this.playStopPendingShops.has(shop.id as string),
-          pricePerMonth: 500, enforced: this.subscriptionsEnforced, paymentsReady: this.subscriptionsEnforced, testMode: true, canPay: false,
-          googlePlay: extra.googlePlay ?? false,
-          plans: { plan: 'GROW', trialPlan: 'GROW', prices: { START: 499, GROW: 999, PRO: 1999 }, autoPayPlan: null, scheduledPlan: null, scheduledFrom: null,
+        const prices: Record<string, number> = { START: 499, GROW: 999, PRO: 1999 }
+        // backend ac92b3f: the free trial is Pro (PlanRules.inEffect); the AutoPay's plan, none recorded: Grow (Plan.DEFAULT)
+        const base = (inEffect: string, autoPayPlan: string | null, from: string | null) => {
+          const plans = {
+            plan: inEffect, trialPlan: 'PRO', prices, autoPayPlan,
+            scheduledPlan: autoPayPlan && from && autoPayPlan !== inEffect ? autoPayPlan : null, scheduledFrom: autoPayPlan && from && autoPayPlan !== inEffect ? from : null,
             inAppProducts: {}, change: null, changeBlocked: null, changesFrom: null, autoPayCard: null, dropped: null, upgradeBlocked: null, upgradesUntil: null,
-            originalExternalTransactionId: null, whatsAppCaps: { START: 0, GROW: 150, PRO: 300 }, ...extra.plans },
+            originalExternalTransactionId: null, whatsAppCaps: { START: 0, GROW: 150, PRO: 300 }, ...extra.plans,
+          }
+          return {
+            // M3 (backend #124): until Razorpay confirms the cancel
+            autoPayStopPending: this.stopPendingShops.has(shop.id as string),
+            googlePlayStopPending: this.playStopPendingShops.has(shop.id as string),
+            // SubscriptionService.priceFor: the salon's own plan (its AutoPay's), else Grow
+            pricePerMonth: prices[(plans.autoPayPlan as string | null) ?? 'GROW'] ?? 999,
+            enforced: this.subscriptionsEnforced, paymentsReady: this.subscriptionsEnforced, testMode: true, canPay: false,
+            googlePlay: extra.googlePlay ?? false,
+            plans,
+          }
         }
         if (!s) {
-          return { state: 'NONE', trialEndsAt: null, paidUntil: null, accessUntil: null, hiddenFrom: null, razorpayStatus: null, autoPayFailed: false, testSalon: false, ...base }
+          return { state: 'NONE', trialEndsAt: null, paidUntil: null, accessUntil: null, hiddenFrom: null, razorpayStatus: null, autoPayFailed: false, testSalon: false, ...base('START', null, null) }
         }
         const trial = Date.parse(s.trialEndsAt)
         const access = Math.max(trial, s.paidUntil ? Date.parse(s.paidUntil) : 0)
@@ -1763,11 +1773,17 @@ export class MockApi {
         const now = Date.now()
         const setUp = s.status === 'AUTHENTICATED' || s.status === 'ACTIVE'
         const autoPay = setUp && now < access + 86_400_000
-        const state = autoPay ? 'AUTOPAY' : now < access ? (s.paidUntil && Date.parse(s.paidUntil) > trial ? 'PAID' : 'TRIAL') : now < hidden ? 'GRACE' : 'HIDDEN'
+        const inTrial = !s.paidUntil || Date.parse(s.paidUntil) <= trial
+        const state = autoPay ? 'AUTOPAY' : now < access ? (inTrial ? 'TRIAL' : 'PAID') : now < hidden ? 'GRACE' : 'HIDDEN'
+        // PlanRules.trialInEffect: before its end, or after it while nothing was paid and AutoPay's first charge is on its way
+        const trialNow = now < trial || (inTrial && autoPay)
+        const autoPayPlan = setUp ? 'GROW' : null
+        const inEffect = trialNow ? 'PRO' : now < access ? 'GROW' : autoPay ? (autoPayPlan ?? 'GROW') : 'START'
         return {
           state, trialEndsAt: s.trialEndsAt, paidUntil: s.paidUntil, accessUntil: new Date(access).toISOString(), hiddenFrom: new Date(hidden).toISOString(),
           razorpayStatus: s.status, autoPayFailed: s.status === 'PENDING' || s.status === 'HALTED' || (setUp && !autoPay),
-          testSalon: this.testSalons.has(shop.id as string), ...base,
+          testSalon: this.testSalons.has(shop.id as string),
+          ...base(inEffect, autoPayPlan, now < access ? new Date(access).toISOString() : null),
         }
       }
       if (!subPath[2] && method === 'GET') return ok(200, view())
