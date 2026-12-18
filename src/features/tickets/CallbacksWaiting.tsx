@@ -10,7 +10,8 @@ import { WalkInWhatsAppStatus } from '../../components/WalkInWhatsAppStatus'
 import { telUrl } from '../../lib/links'
 import { isSuperAdmin } from '../../lib/roles'
 import { dateTimeIst } from '../../lib/time'
-import { nextInList, useFocusAfter } from '../../lib/focusAfter'
+import { useFocusAfter } from '../../lib/focusAfter'
+import { UNDO_MS, useUndoable } from '../../lib/undoable'
 import { useNow } from '../../lib/useNow'
 import { STATUS_LABELS, STATUS_TONES } from './labels'
 import { attemptsText } from './shopPlan'
@@ -18,6 +19,17 @@ import { attemptsText } from './shopPlan'
 /** Due by now: as the backend said when it listed it, or since (the list is read again every 30 seconds). */
 export function callbackOverdue(c: Pick<CallbackWaiting, 'overdue' | 'dueAt'>, now: number): boolean {
   return c.overdue || Date.parse(c.dueAt) <= now
+}
+
+/** "Call by Fri 19 Dec, 10:00 AM", or red "Overdue: due …": on the list and on the ticket. */
+export function CallbackDue({ dueAt, overdue = false, now }: { dueAt: string; overdue?: boolean; now: number }) {
+  return callbackOverdue({ dueAt, overdue }, now) ? <Pill tone="bad">Overdue: due {dateTimeIst(dueAt)}</Pill> : <Pill tone="warn">Call by {dateTimeIst(dueAt)}</Pill>
+}
+
+/** "Call-backs waiting (2)" on the tickets list: how many (200+ past the first page), red when one is overdue. */
+export function callbackCount(rows: Array<Pick<CallbackWaiting, 'overdue' | 'dueAt'>>, more: boolean, now: number): { text: string; overdue: boolean } | null {
+  if (rows.length === 0) return null
+  return { text: `(${rows.length}${more ? '+' : ''})`, overdue: rows.some((c) => callbackOverdue(c, now)) }
 }
 
 /**
@@ -33,10 +45,35 @@ export function CallbacksWaiting() {
   const now = useNow(60_000)
   // Which row's call is on its way, and which button: Called them or No answer
   const [busy, setBusy] = useState<{ id: string; how: 'called' | 'no-answer' } | null>(null)
-  const [notice, setNotice] = useState<{ tone: 'good' | 'bad' | 'warn'; text: string } | null>(null)
+  const [notice, setNotice] = useState<{ tone: 'info' | 'good' | 'bad' | 'warn'; text: string; undo?: { number: string; how: 'called' | 'no-answer' } } | null>(null)
   const sending = useRef(false)
   const focusAfter = useFocusAfter()
   const rows = list.data?.pages.flat() ?? []
+
+  // Called them and No answer can't be taken back on the backend: each waits UNDO_MS with Undo in the notice, which
+  // takes focus (Ananya: a second tap no longer lands on the next row's Called them as the row leaves)
+  const undoable = useUndoable()
+  const seconds = Math.round(UNDO_MS / 1000)
+  const focusNotice = () => focusAfter(() => document.getElementById('callbacks-notice'))
+
+  function later(c: CallbackWaiting, how: 'called' | 'no-answer') {
+    if (sending.current || undoable.waiting) return
+    const started = undoable.start(`${how}:${c.ticketId}`, () => void (how === 'called' ? called(c) : noAnswer(c)))
+    if (!started) return
+    setNotice({
+      tone: 'info',
+      text: how === 'called' ? `Marking ${c.number} as called back in ${seconds} seconds.` : `Noting no answer on ${c.number} in ${seconds} seconds.`,
+      undo: { number: c.number, how },
+    })
+    focusNotice()
+  }
+
+  function undo() {
+    const was = notice?.undo
+    if (!undoable.undo() || !was) return
+    setNotice({ tone: 'info', text: was.how === 'called' ? `Undone: ${was.number} is not marked as called back.` : `Undone: no try noted on ${was.number}.` })
+    focusNotice()
+  }
 
   async function called(c: CallbackWaiting) {
     if (sending.current) return
@@ -49,11 +86,7 @@ export function CallbacksWaiting() {
         old ? { ...old, pages: old.pages.map((page) => page.filter((x) => x.ticketId !== c.ticketId)) } : old,
       )
       setNotice({ tone: 'good', text: `Marked ${c.number} as called back.` })
-      // On to the next one: the row that took its place, else the one before, else the banner
-      const index = rows.findIndex((x) => x.ticketId === c.ticketId)
-      focusAfter(() => nextInList('callbacks-list', 'button[data-called]', index, 'callbacks-notice'))
     } catch (e) {
-      focusAfter(() => document.getElementById('callbacks-notice'))
       if (isApiError(e, 'WRONG_STATUS')) setNotice({ tone: 'warn', text: `Someone already marked ${c.number} as called back. The list now shows what is left.` })
       else if (isApiError(e, 'NOT_FOUND')) setNotice({ tone: 'warn', text: `${c.number} isn't yours any more (it was given to someone else). The list now shows yours.` })
       else if (isNetwork(e)) setNotice({ tone: 'bad', text: `Not sure ${c.number} was marked: you're offline or the server can't be reached. Tap Called them again: it is safe.` })
@@ -61,11 +94,13 @@ export function CallbacksWaiting() {
     } finally {
       sending.current = false
       setBusy(null)
+      // The notice, not the next row's button: it slides under the finger as this row leaves (Ananya)
+      focusNotice()
       void qc.invalidateQueries({ queryKey: keys.tickets })
     }
   }
 
-  /** No answer (backend e42a052): a try nobody answered; the row stays, its tries read again. Focus stays on it. */
+  /** No answer (backend e42a052): a try nobody answered; the row stays, its tries read again. */
   async function noAnswer(c: CallbackWaiting) {
     if (sending.current) return
     sending.current = true
@@ -74,17 +109,15 @@ export function CallbacksWaiting() {
     try {
       await adminApi.noAnswer(c.ticketId)
       setNotice({ tone: 'good', text: `Noted: no answer on ${c.number}. It stays here; try again later, then tap Called them.` })
-      // The button was off while it went (which drops focus): back on it, the row stays
-      focusAfter(() => document.querySelector<HTMLElement>(`button[data-no-answer="${c.ticketId}"]`))
     } catch (e) {
       if (isApiError(e, 'WRONG_STATUS')) setNotice({ tone: 'warn', text: `Someone already marked ${c.number} as called back. The list now shows what is left.` })
       else if (isApiError(e, 'NOT_FOUND')) setNotice({ tone: 'warn', text: `${c.number} isn't yours any more (it was given to someone else). The list now shows yours.` })
       else if (isNetwork(e)) setNotice({ tone: 'bad', text: `Not sure the try on ${c.number} was noted: you're offline or the server can't be reached. Tap No answer again only if it still says the same number of tries.` })
       else setNotice({ tone: 'bad', text: `${c.number}: ${explain(e)}` })
-      focusAfter(() => document.getElementById('callbacks-notice'))
     } finally {
       sending.current = false
       setBusy(null)
+      focusNotice()
       void qc.invalidateQueries({ queryKey: keys.tickets })
     }
   }
@@ -98,7 +131,16 @@ export function CallbacksWaiting() {
       <WalkInWhatsAppStatus />
       {notice && (
         <div id="callbacks-notice" tabIndex={-1} className="outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-xl">
-          <Banner tone={notice.tone}>{notice.text}</Banner>
+          <Banner tone={notice.tone}>
+            <span className="flex flex-wrap items-center justify-between gap-2">
+              <span>{notice.text}</span>
+              {notice.undo && undoable.waiting && (
+                <Button variant="secondary" className="text-sm" onClick={undo}>
+                  Undo
+                </Button>
+              )}
+            </span>
+          </Banner>
         </div>
       )}
       {list.isPending ? (
@@ -118,7 +160,7 @@ export function CallbacksWaiting() {
                       {c.number}
                     </Link>
                     <Pill tone={STATUS_TONES[c.status]}>{STATUS_LABELS[c.status]}</Pill>
-                    {callbackOverdue(c, now) ? <Pill tone="bad">Overdue: due {dateTimeIst(c.dueAt)}</Pill> : <Pill tone="warn">Call by {dateTimeIst(c.dueAt)}</Pill>}
+                    <CallbackDue dueAt={c.dueAt} overdue={c.overdue} now={now} />
                   </p>
                   <p className="font-semibold [overflow-wrap:anywhere]">{c.requester}</p>
                   <p className="[overflow-wrap:anywhere]">{c.salonName ?? 'No salon now (they no longer own one)'}</p>
@@ -142,10 +184,10 @@ export function CallbacksWaiting() {
                       variant="secondary"
                       className="text-sm"
                       busy={busy?.id === c.ticketId && busy.how === 'called'}
-                      disabled={busy !== null && !(busy.id === c.ticketId && busy.how === 'called')}
+                      disabled={undoable.waiting !== null || (busy !== null && !(busy.id === c.ticketId && busy.how === 'called'))}
                       aria-label={`Called them: ${c.number}`}
                       data-called
-                      onClick={() => void called(c)}
+                      onClick={() => later(c, 'called')}
                     >
                       Called them
                     </Button>
@@ -153,10 +195,10 @@ export function CallbacksWaiting() {
                       variant="secondary"
                       className="text-sm"
                       busy={busy?.id === c.ticketId && busy.how === 'no-answer'}
-                      disabled={busy !== null && !(busy.id === c.ticketId && busy.how === 'no-answer')}
+                      disabled={undoable.waiting !== null || (busy !== null && !(busy.id === c.ticketId && busy.how === 'no-answer'))}
                       aria-label={`No answer: ${c.number}`}
                       data-no-answer={c.ticketId}
-                      onClick={() => void noAnswer(c)}
+                      onClick={() => later(c, 'no-answer')}
                     >
                       No answer
                     </Button>

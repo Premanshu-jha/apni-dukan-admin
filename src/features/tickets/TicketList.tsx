@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { adminApi, keys, useAway, useTicketCounts, useTicketList, useTicketSearch, useTicketStats, useWhatsAppHealth } from '../../api/admin'
+import { adminApi, keys, useAway, useCallbacksWaiting, useTicketCounts, useTicketList, useTicketSearch, useTicketStats, useWhatsAppHealth } from '../../api/admin'
 import { explain, isNetwork } from '../../api/errors'
 import type { TicketSummary, TicketView } from '../../api/types'
 import { useAdmin } from '../../app/guards'
@@ -11,6 +11,7 @@ import { isSuperAdmin, isSupport } from '../../lib/roles'
 import { MarkAway } from '../team/MarkAway'
 import { dateIst, dateTimeIst, howLong, timeIst } from '../../lib/time'
 import { useNow } from '../../lib/useNow'
+import { callbackCount } from './CallbacksWaiting'
 import { callbackWaiting, isTicketView, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES, VIEW_LABELS } from './labels'
 
 const VIEWS: TicketView[] = ['OPEN', 'WAITING', 'RESOLVED', 'DUE_SOON', 'OVERDUE', 'TO_TELL']
@@ -35,7 +36,10 @@ export function TicketList() {
   const list = useTicketList(view, view === 'UNASSIGNED' ? null : who, pro)
   const stats = useTicketStats(superAdmin)
   const counts = useTicketCounts(true)
+  // The count by Call-backs waiting: the same query (and cache) as that view, one read every 30 s while in front
+  const callbacks = useCallbacksWaiting()
   const now = useNow(60_000)
+  const waitingCallbacks = callbackCount(callbacks.data?.pages.flat() ?? [], callbacks.hasNextPage, now)
   // In the backend's order: Pro salons' tickets first on every page (priority support), then newest activity
   const rows = list.data?.pages.flat() ?? []
   const whoName = who ? stats.data?.people.find((p) => p.userId === who)?.name ?? 'One person' : null
@@ -216,7 +220,14 @@ export function TicketList() {
           Pro only
         </Chip>
         <Link to="/tickets/callbacks" className="inline-flex min-h-11 items-center rounded-full border border-line px-4 text-sm text-link underline">
-          Call-backs waiting ›
+          Call-backs waiting
+          {waitingCallbacks && (
+            <>
+              {' '}
+              <span className={waitingCallbacks.overdue ? 'font-semibold text-bad' : undefined}>{waitingCallbacks.text}</span>
+            </>
+          )}
+          {' ›'}
         </Link>
       </div>
       {superAdmin && who && view !== 'UNASSIGNED' && (

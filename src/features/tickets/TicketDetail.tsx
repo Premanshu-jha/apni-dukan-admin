@@ -11,12 +11,13 @@ import { isSuperAdmin } from '../../lib/roles'
 import { storage } from '../../lib/storage'
 import { dateTimeIst } from '../../lib/time'
 import { AttachIconButton, AttachmentPicker, MessageFiles, useAttachments } from './Attach'
-import { DELIVERY_LABELS, deliveryProblem, draftKey, EVENT_LABELS, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES } from './labels'
+import { callbackDueBy, DELIVERY_LABELS, deliveryProblem, draftKey, EVENT_LABELS, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES } from './labels'
 import { Due, ReopenedLine } from './TicketList'
 import { screenName } from './screens'
 import { WalkInNumberSheet } from './WalkInNumbers'
 import { AccountDeletionSheet } from './AccountDeletion'
 import { planSummary, shopRoleText } from './shopPlan'
+import { CallbackDue } from './CallbacksWaiting'
 
 /** The manual acknowledgement's languages, on its Copy buttons. */
 const ACK_LANGUAGE_NAMES: Record<string, string> = { en: 'English', hi: 'Hindi', te: 'Telugu', kn: 'Kannada', mr: 'Marathi', ta: 'Tamil' }
@@ -1022,7 +1023,11 @@ function CallBack({
   }
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-warn/40 bg-warn/10 p-3 text-sm">
-      <p className="font-semibold text-warn">Call-back asked {dateTimeIst(askedAt)}</p>
+      <p className="flex flex-wrap items-center gap-2">
+        <span className="font-semibold text-warn">Call-back asked {dateTimeIst(askedAt)}</span>
+        {/* As on Call-backs waiting (Ananya) */}
+        <CallbackDue dueAt={callbackDueBy(askedAt)} now={Date.now()} />
+      </p>
       <p>
         Call them on their sign-in number
         {phone ? (

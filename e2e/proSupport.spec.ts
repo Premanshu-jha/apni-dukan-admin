@@ -136,7 +136,11 @@ test('Call-backs waiting (backend #117): oldest due first with the number and sa
   api.addTicket({ subject: 'Not mine', source: 'PARTNER', pro: true, callbackAt: ago(5), assigneeId: 'someone-else' })
   api.addTicket({ subject: 'Done', source: 'PARTNER', pro: true, callbackAt: ago(5), callbackDoneAt: ago(4) })
   await page.goto('/tickets')
-  await page.getByRole('link', { name: 'Call-backs waiting ›' }).click()
+  // The count by the link (Ananya): 2 of theirs, red as one is overdue
+  const toCallbacks = page.getByRole('link', { name: /^Call-backs waiting/ })
+  await expect(toCallbacks).toHaveText('Call-backs waiting (2) ›')
+  await expect(toCallbacks.locator('span.text-bad')).toHaveText('(2)')
+  await toCallbacks.click()
   await expect(page).toHaveURL(/\/tickets\/callbacks$/)
   const items = page.getByRole('list', { name: 'Call-backs waiting' }).getByRole('listitem')
   await expect(items).toHaveCount(2)
@@ -155,23 +159,73 @@ test('Call-backs waiting (backend #117): oldest due first with the number and sa
   await expect(items.nth(0)).not.toContainText('With ')
 
   api.slow.set('/called', 300)
+  // A double tap: the first waits 5 s with Undo, focus on the notice; the second lands on a button that is off, never
+  // on the next row's Called them
   await items.nth(0).getByRole('button', { name: `Called them: ${late.number}` }).dblclick()
-  await expect(page.getByRole('status')).toContainText(`Marked ${late.number} as called back.`)
+  await expect(page.locator('#callbacks-notice')).toContainText(`Marking ${late.number} as called back in 5 seconds.`)
+  await expect(page.locator('#callbacks-notice')).toBeFocused()
+  await expect(items.nth(1).getByRole('button', { name: `Called them: ${soon.number}` })).toBeDisabled()
+  expect(api.calledTimes('POST', `/api/v1/admin/tickets/${late.id}/called`)).toBe(0)
+  await expect(page.getByRole('status').first()).toContainText(`Marked ${late.number} as called back.`, { timeout: 10_000 })
   expect(api.calledTimes('POST', `/api/v1/admin/tickets/${late.id}/called`)).toBe(1)
+  expect(api.calledTimes('POST', `/api/v1/admin/tickets/${soon.id}/called`)).toBe(0)
   await expect(items).toHaveCount(1)
-  // Focus goes on to the next call-back, not lost (Ananya A1)
-  await expect(items.nth(0).getByRole('button', { name: `Called them: ${soon.number}` })).toBeFocused()
+  // Focus on the notice, not the next row's button (Ananya)
+  await expect(page.locator('#callbacks-notice')).toBeFocused()
 
   // Someone else marked the other meanwhile
   soon.callbackDoneAt = new Date().toISOString()
   await items.nth(0).getByRole('button', { name: `Called them: ${soon.number}` }).click()
-  await expect(page.getByText(`Someone already marked ${soon.number} as called back. The list now shows what is left.`)).toBeVisible()
+  await expect(page.getByText(`Someone already marked ${soon.number} as called back. The list now shows what is left.`)).toBeVisible({ timeout: 10_000 })
   await expect(page.locator('#callbacks-notice')).toBeFocused()
   await expect(page.getByText('No call-backs waiting')).toBeVisible()
 
   // The ticket opens from the list; Back returns to the tickets
   await page.getByRole('button', { name: 'Back' }).click()
   await expect(page).toHaveURL(/\/tickets$/)
+})
+
+test('Undo on Called them and No answer (Ananya): nothing is sent, the row stays, focus on the notice', async ({ page, context, api }) => {
+  await asSupport(context, api)
+  const t = api.addTicket({ subject: 'Call me', source: 'PARTNER', pro: true, requester: 'Ravi Owner', callbackAt: ago(0.001), profile: [] })
+  await page.goto('/tickets/callbacks')
+  const item = page.getByRole('list', { name: 'Call-backs waiting' }).getByRole('listitem')
+  const notice = page.locator('#callbacks-notice')
+
+  await item.getByRole('button', { name: `Called them: ${t.number}` }).click()
+  await expect(notice).toBeFocused()
+  await notice.getByRole('button', { name: 'Undo' }).click()
+  await expect(notice).toContainText(`Undone: ${t.number} is not marked as called back.`)
+  await expect(notice.getByRole('button', { name: 'Undo' })).toHaveCount(0)
+  await expect(notice).toBeFocused()
+
+  await item.getByRole('button', { name: `No answer: ${t.number}` }).click()
+  await notice.getByRole('button', { name: 'Undo' }).click()
+  await expect(notice).toContainText(`Undone: no try noted on ${t.number}.`)
+
+  // Well past the 5 seconds: nothing went, the row is still there with no try
+  await page.waitForTimeout(6000)
+  expect(api.calledTimes('POST', `/api/v1/admin/tickets/${t.id}/called`)).toBe(0)
+  expect(api.calledTimes('POST', `/api/v1/admin/tickets/${t.id}/no-answer`)).toBe(0)
+  await expect(item).toHaveCount(1)
+  await expect(item).not.toContainText('Tried')
+  await expect(item.getByRole('button', { name: `Called them: ${t.number}` })).toBeEnabled()
+})
+
+test("the ticket's call-back box says by when to call, as the list (Ananya): Call by, or Overdue", async ({ page, context, api }) => {
+  await asSupport(context, api)
+  const soon = api.addTicket({ subject: 'Call me', source: 'PARTNER', pro: true, requester: 'Ravi Owner', callbackAt: ago(0.001), profile: [] })
+  const late = api.addTicket({ subject: 'Call me', source: 'PARTNER', pro: true, requester: 'Lakshmi Owner', callbackAt: ago(30), profile: [] })
+  await page.goto(`/tickets/${soon.id}`)
+  await expect(page.getByText(/^Call by \w{3} \d{1,2} \w{3}, 10:00 AM$/)).toBeVisible()
+  await page.goto(`/tickets/${late.id}`)
+  await expect(page.getByText(/^Overdue: due \w{3} \d{1,2} \w{3}, 10:00 AM$/)).toBeVisible()
+  // The same time the list shows
+  await page.goto('/tickets/callbacks')
+  const lateRow = page.getByRole('list', { name: 'Call-backs waiting' }).getByRole('listitem').filter({ hasText: late.number })
+  const listDue = (await lateRow.getByText(/^Overdue: due /).textContent())!
+  await page.goto(`/tickets/${late.id}`)
+  await expect(page.getByText(listDue, { exact: true })).toBeVisible()
 })
 
 test('Call-backs waiting for a super admin: everyone\'s, with who holds each; the ticket opens from it', async ({ page, context, api }) => {
@@ -204,7 +258,7 @@ test('Call-backs waiting, two pages (backend #124): 200, then Show more with aft
   expect(q.get('afterId')).toBe(made[199].id)
   expect(q.get('afterDue')).toMatch(/^\d{4}-\d{2}-\d{2}T/)
   await items.nth(200).getByRole('button', { name: `Called them: ${made[200].number}` }).click()
-  await expect(page.getByRole('status')).toContainText(`Marked ${made[200].number} as called back.`)
+  await expect(page.getByRole('status').first()).toContainText(`Marked ${made[200].number} as called back.`, { timeout: 10_000 })
   await expect(items).toHaveCount(200)
 })
 
@@ -217,11 +271,12 @@ test("No answer on a call-back (backend e42a052): from the list and the ticket, 
   api.slow.set('/no-answer', 300)
   const noAnswer = item.getByRole('button', { name: `No answer: ${t.number}` })
   await noAnswer.dblclick()
-  await expect(page.getByRole('status').first()).toContainText(`Noted: no answer on ${t.number}. It stays here; try again later, then tap Called them.`)
+  await expect(page.locator('#callbacks-notice')).toContainText(`Noting no answer on ${t.number} in 5 seconds.`)
+  await expect(page.getByRole('status').first()).toContainText(`Noted: no answer on ${t.number}. It stays here; try again later, then tap Called them.`, { timeout: 10_000 })
   expect(api.calledTimes('POST', `/api/v1/admin/tickets/${t.id}/no-answer`)).toBe(1)
   await expect(item).toHaveCount(1)
   await expect(item).toContainText(/Tried once, last \d{1,2}:\d{2} [AP]M/)
-  await expect(noAnswer).toBeFocused()
+  await expect(page.locator('#callbacks-notice')).toBeFocused()
 
   // On the ticket too, a later try (over 60 s after the last; a second tap within 60 s is ignored); History names it
   t.callbackLastAttemptAt = new Date(Date.now() - 61_000).toISOString()
@@ -245,12 +300,12 @@ test('No answer tapped twice within 60 s (scenario 22.98): the backend ignores t
   const item = page.getByRole('list', { name: 'Call-backs waiting' }).getByRole('listitem')
   const noAnswer = item.getByRole('button', { name: `No answer: ${t.number}` })
   await noAnswer.click()
-  await expect(page.getByRole('status').first()).toContainText(`Noted: no answer on ${t.number}.`)
+  await expect(page.getByRole('status').first()).toContainText(`Noted: no answer on ${t.number}.`, { timeout: 10_000 })
   await expect(item).toContainText(/Tried once, last \d{1,2}:\d{2} [AP]M/)
   // The second tap reaches the backend (the first has finished) and is ignored there
   await noAnswer.click()
-  await expect.poll(() => api.calledTimes('POST', `/api/v1/admin/tickets/${t.id}/no-answer`)).toBe(2)
-  await expect(page.getByRole('status').first()).toContainText(`Noted: no answer on ${t.number}.`)
+  await expect.poll(() => api.calledTimes('POST', `/api/v1/admin/tickets/${t.id}/no-answer`), { timeout: 10_000 }).toBe(2)
+  await expect(page.getByRole('status').first()).toContainText(`Noted: no answer on ${t.number}.`, { timeout: 10_000 })
   await expect(item).toContainText(/Tried once, last \d{1,2}:\d{2} [AP]M/)
   await expect(item).not.toContainText('Tried 2 times')
   expect(t.callbackAttempts).toBe(1)
