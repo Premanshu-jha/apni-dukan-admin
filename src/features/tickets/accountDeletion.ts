@@ -206,6 +206,9 @@ export function codeErrorText(e: unknown, step: 'send' | 'verify'): string {
     case 'SMS_BUDGET':
     case 'SMS_PAUSED':
       return "We can't send codes right now (today's SMS limit was reached). Try again later, or ask them to write from the app or WhatsApp on the account's number."
+    case 'SUPPORT_CODE_SMS_OFF':
+      // 503, M1 (backend 823f1d6): the support code's own SMS template isn't set, so no code was made or sent
+      return "The code SMS isn't set up yet, so a code can't be sent. Verify the person another way, or try again once it's set up."
     case 'SMS_FAILED':
       return "The SMS couldn't be sent. Try again in a minute."
     case 'SERVICE_BUSY':

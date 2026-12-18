@@ -321,6 +321,11 @@ test("M13 code refusals: a wrong code 5 times, it ran out, too many codes, SMS p
   await send.click()
   await expect(sheet.getByRole('alert')).toContainText("We can't send codes right now (today's SMS limit was reached).")
   api.smsPaused = false
+  // The support code's SMS template not set yet (M1): nothing sent, nothing on the ticket
+  api.supportCodeSmsOff = true
+  await send.click()
+  await expect(sheet.getByRole('alert')).toHaveText("The code SMS isn't set up yet, so a code can't be sent. Verify the person another way, or try again once it's set up.")
+  api.supportCodeSmsOff = false
   api.failOnce.set('/send-code', { status: 409, code: 'CODE_NOT_NEEDED', message: 'No code is needed.' })
   await send.click()
   await expect(sheet.getByRole('alert')).toContainText('so no code is needed')

@@ -679,6 +679,11 @@ export interface TicketShopPlan {
    * STOP_PENDING. Missing from an older backend.
    */
   autoPayFailed?: boolean
+  /**
+   * Where that AutoPay failed (backend 823f1d6), only with autoPayFailed: GOOGLE_PLAY (Google retrying its renewal) or
+   * Razorpay's method; null otherwise, or when Razorpay's method isn't known. Missing from an older backend.
+   */
+  failedWith?: 'GOOGLE_PLAY' | 'RAZORPAY_UPI' | 'RAZORPAY_CARD' | 'RAZORPAY_NETBANKING' | null
 }
 
 /** One WhatsApp message we sent or will send (TicketService.Delivery). */

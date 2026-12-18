@@ -43,6 +43,15 @@ function howPaid(p: TicketShopPlan): string | null {
   return parts.length ? parts.join(', ') : null
 }
 
+/** failedWith (backend 823f1d6): where the owner fixes the failed AutoPay. */
+const FAILED_WITH: Record<string, string> = { GOOGLE_PLAY: 'Google Play', RAZORPAY_UPI: 'UPI', RAZORPAY_CARD: 'card', RAZORPAY_NETBANKING: 'netbanking' }
+
+/** "AutoPay payment failed (UPI)"; plain when it isn't known. */
+function failedText(p: TicketShopPlan): string {
+  const where = p.failedWith ? FAILED_WITH[p.failedWith] ?? p.failedWith.toLowerCase() : null
+  return `AutoPay payment failed${where ? ` (${where})` : ''}`
+}
+
 const LAST_PAYMENT: Record<string, string> = { PAID: 'paid', REFUNDING: 'being refunded', REFUNDED: 'refunded' }
 
 /**
@@ -51,8 +60,8 @@ const LAST_PAYMENT: Record<string, string> = { PAID: 'paid', REFUNDING: 'being r
  * last payment 12 Dec 2026, paid".
  * In the free trial nothing is paid (backend ac92b3f: price 0 without AutoPay), so no price unless AutoPay is on:
  * "Pro (free trial) · ends 5 Jan 2027 · AutoPay on (UPI, Razorpay), ₹999 a month · changing to Grow from 5 Jan 2027".
- * autoPayFailed (backend 7bc8a4e): "AutoPay payment failed", never "AutoPay off". paysWith and autoPayMethod are
- * null then, so it can't say which (Razorpay or Google Play).
+ * autoPayFailed (backend 7bc8a4e): "AutoPay payment failed", never "AutoPay off"; with failedWith (823f1d6) where:
+ * "AutoPay payment failed (UPI)", so support knows where to send the owner.
  */
 export function planSummary(p: TicketShopPlan, now: number = Date.now()): string {
   const trial = inFreeTrial(p, now)
@@ -67,9 +76,9 @@ export function planSummary(p: TicketShopPlan, now: number = Date.now()): string
       p.autoPay === 'ON'
         ? `AutoPay on${how ? ` (${how})` : ''}${trial ? `, ${rupees(p.pricePerMonth)} a month` : ''}`
         : p.autoPay === 'STOP_PENDING'
-          ? `${p.autoPayFailed ? 'AutoPay payment failed, stop' : 'AutoPay stop'} pending (${via ?? 'Razorpay or Google Play'} hasn't confirmed yet)`
+          ? `${p.autoPayFailed ? `${failedText(p)}, stop` : 'AutoPay stop'} pending (${via ?? 'Razorpay or Google Play'} hasn't confirmed yet)`
           : p.autoPayFailed
-            ? 'AutoPay payment failed'
+            ? failedText(p)
             : 'AutoPay off',
     )
   }
