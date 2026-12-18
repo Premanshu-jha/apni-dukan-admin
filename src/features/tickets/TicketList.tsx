@@ -11,7 +11,7 @@ import { isSuperAdmin, isSupport } from '../../lib/roles'
 import { MarkAway } from '../team/MarkAway'
 import { dateIst, dateTimeIst, howLong, timeIst } from '../../lib/time'
 import { useNow } from '../../lib/useNow'
-import { callbackCount } from './CallbacksWaiting'
+import { callbackCount, callbackCountFromCounts } from './CallbacksWaiting'
 import { callbackWaiting, isTicketView, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES, VIEW_LABELS } from './labels'
 
 const VIEWS: TicketView[] = ['OPEN', 'WAITING', 'RESOLVED', 'DUE_SOON', 'OVERDUE', 'TO_TELL']
@@ -36,10 +36,12 @@ export function TicketList() {
   const list = useTicketList(view, view === 'UNASSIGNED' ? null : who, pro)
   const stats = useTicketStats(superAdmin)
   const counts = useTicketCounts(true)
-  // The count by Call-backs waiting: the same query (and cache) as that view, one read every 30 s while in front
-  const callbacks = useCallbacksWaiting()
+  // The count by Call-backs waiting: from the counts (backend PR #152). Only when the counts don't carry it (an older
+  // backend), the call-backs list itself, as that view reads it
+  const fromCounts = callbackCountFromCounts(counts.data)
+  const callbacks = useCallbacksWaiting(counts.isSuccess && fromCounts === undefined)
   const now = useNow(60_000)
-  const waitingCallbacks = callbackCount(callbacks.data?.pages.flat() ?? [], callbacks.hasNextPage, now)
+  const waitingCallbacks = fromCounts !== undefined ? fromCounts : callbacks.data ? callbackCount(callbacks.data.pages.flat(), callbacks.hasNextPage, now) : null
   // In the backend's order: Pro salons' tickets first on every page (priority support), then newest activity
   const rows = list.data?.pages.flat() ?? []
   const whoName = who ? stats.data?.people.find((p) => p.userId === who)?.name ?? 'One person' : null
@@ -254,7 +256,7 @@ export function TicketList() {
               : view === 'OPEN'
               ? 'New questions from customers and salons show up here.'
               : view === 'DUE_SOON' || view === 'OVERDUE'
-                ? 'Every ticket is due 15 days after it came in, or after they last wrote on it again (the promise on the Contact page). Due soon: 12 days or more.'
+                ? 'Every ticket is due 15 days after it came in, or after they last wrote on it again (the promise on the Contact page). Due soon: 12 days or more. A Pro owner’s call-back counts by its own Call by time.'
                 : view === 'TO_TELL'
                   ? "Tickets whose acknowledgement, or a \"we moved your message\", couldn't reach them from here. Tell them by email or a call, then tap \"I've sent the acknowledgement\" on the ticket."
                   : undefined

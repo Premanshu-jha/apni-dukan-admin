@@ -26,7 +26,17 @@ export function CallbackDue({ dueAt, overdue = false, now }: { dueAt: string; ov
   return callbackOverdue({ dueAt, overdue }, now) ? <Pill tone="bad">Overdue: due {dateTimeIst(dueAt)}</Pill> : <Pill tone="warn">Call by {dateTimeIst(dueAt)}</Pill>
 }
 
-/** "Call-backs waiting (2)" on the tickets list: how many (200+ past the first page), red when one is overdue. */
+/**
+ * "Call-backs waiting (2)" on the tickets list, from GET …/counts (callbacksWaiting, callbacksOverdue: backend PR #152):
+ * red when one is overdue. Null while the counts don't have them (an older backend): then callbackCount.
+ */
+export function callbackCountFromCounts(c: { callbacksWaiting?: number; callbacksOverdue?: number } | undefined): { text: string; overdue: boolean } | null | undefined {
+  if (c?.callbacksWaiting === undefined) return undefined
+  if (c.callbacksWaiting <= 0) return null
+  return { text: `(${c.callbacksWaiting})`, overdue: (c.callbacksOverdue ?? 0) > 0 }
+}
+
+/** The same from the call-backs list itself (an older backend): how many (200+ past the first page). */
 export function callbackCount(rows: Array<Pick<CallbackWaiting, 'overdue' | 'dueAt'>>, more: boolean, now: number): { text: string; overdue: boolean } | null {
   if (rows.length === 0) return null
   return { text: `(${rows.length}${more ? '+' : ''})`, overdue: rows.some((c) => callbackOverdue(c, now)) }

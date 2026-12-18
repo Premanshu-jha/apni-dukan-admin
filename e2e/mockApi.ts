@@ -80,6 +80,8 @@ export interface MockTicket {
   /** A Pro owner's "Call me back" (callback_at) and when support marked it called (callback_done_at). */
   callbackAt?: string | null
   callbackDoneAt?: string | null
+  /** callback_due_at: left out, worked out when asked (the next 10 am India time); null: an old call-back without one */
+  callbackDueAt?: string | null
   /** The tries nobody answered (No answer, backend e42a052) and the last one's time. */
   callbackAttempts?: number
   callbackLastAttemptAt?: string | null
@@ -90,6 +92,24 @@ export interface MockTicket {
 }
 
 /** A delivery as the backend answers it (the fake keeps which message it belongs to in messageSeq). */
+/** CallbackService.dueBy: the next 10 am India time after it was asked (before 10: that day's). */
+function callbackDueBy(asked: string): string {
+  const ist = new Date(new Date(asked).getTime() + 330 * 60_000)
+  const ten = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate(), 10) - 330 * 60_000
+  return new Date(ten > new Date(asked).getTime() ? ten : ten + 86_400_000).toISOString()
+}
+
+/** The call-back's due time as the backend sends it (backend PR #152): stored, or for an old one callbackAt itself. */
+export function callbackDue(t: Pick<MockTicket, 'callbackAt' | 'callbackDueAt'>): string | null {
+  if (!t.callbackAt) return null
+  return t.callbackDueAt === null ? t.callbackAt : t.callbackDueAt ?? callbackDueBy(t.callbackAt)
+}
+
+/** A call-back waiting (asked, not called): in Due soon / Overdue by its own due time (TicketStore.list). */
+function callbackWaitingDue(t: MockTicket): number | null {
+  return t.callbackAt && !t.callbackDoneAt && t.status !== 'RESOLVED' ? Date.parse(callbackDue(t)!) : null
+}
+
 function withoutSeq(d: Json): Json {
   const out = { ...d }
   delete out.messageSeq
@@ -1074,13 +1094,16 @@ export class MockApi {
         id: t.id, number: t.number, subject: t.subject, status: t.status, source: t.source, requester: t.requester,
         assigneeId: t.assigneeId, assigneeName: names(t.assigneeId), createdAt: t.createdAt, lastMessageAt: t.lastMessageAt,
         requesterPhone: t.whatsapp?.wa ? shownPhone(t.whatsapp.wa) : null,
-        // The grievance promise: resolved within 15 days of coming in, or of the last reopen (TicketService.DUE_DAYS)
-        dueBy: t.status === 'RESOLVED' ? null : new Date(new Date(t.reopenedAt ?? t.createdAt).getTime() + 15 * 86_400_000).toISOString(),
+        // The grievance promise: resolved within 15 days of coming in, or of the last reopen (TicketService.DUE_DAYS); a
+        // call-back waiting: its own due time (TicketService.summary)
+        dueBy: t.status === 'RESOLVED' ? null : callbackWaitingDue(t) !== null ? callbackDue(t)
+          : new Date(new Date(t.reopenedAt ?? t.createdAt).getTime() + 15 * 86_400_000).toISOString(),
         notAcknowledged: t.notAcknowledged ?? false,
         reopenedAt: t.reopenedAt ?? null,
         tellBy: t.notAcknowledged ? new Date(new Date(t.reopenedAt ?? t.createdAt).getTime() + 86_400_000).toISOString() : null,
         preview: null as string | null, previewFrom: null as string | null, unread: false,
         pro: t.pro ?? false, callbackAt: t.callbackAt ?? null, callbackDoneAt: t.callbackDoneAt ?? null,
+        ...(this.withoutCallbackFields ? {} : { callbackDueAt: callbackDue(t) }),
       })
       // Lists and search (TicketStore.previews): the newest message's first 140 characters, and whether they wrote after
       // support last opened it
@@ -1101,7 +1124,7 @@ export class MockApi {
       const older = (x: Json): Json => {
         if (!this.olderBackend) return x
         const out = { ...x }
-        for (const k of ['requesterPhone', 'dueBy', 'notAcknowledged', 'replyVia', 'whatsapp', 'matchedByWhatsApp', 'reopenedAt', 'preview', 'previewFrom', 'unread', 'previewBy', 'previewById', 'toTell', 'tellBy', 'pro', 'callbackAt', 'callbackDoneAt']) delete out[k]
+        for (const k of ['requesterPhone', 'dueBy', 'notAcknowledged', 'replyVia', 'whatsapp', 'matchedByWhatsApp', 'reopenedAt', 'preview', 'previewFrom', 'unread', 'previewBy', 'previewById', 'toTell', 'tellBy', 'pro', 'callbackAt', 'callbackDoneAt', 'callbackDueAt']) delete out[k]
         if (out.ticket) out.ticket = older(out.ticket as Json)
         if (Array.isArray(out.messages)) out.messages = (out.messages as Json[]).map((m) => {
           const n = { ...m }
@@ -1179,11 +1202,14 @@ export class MockApi {
         // TO_TELL keeps resolved ones too (until "I've sent the acknowledgement"), as V117
         const statuses = view === 'OPEN' ? ['OPEN'] : view === 'WAITING' ? ['WAITING'] : view === 'RESOLVED' ? ['RESOLVED'] : view === 'TO_TELL' ? ['OPEN', 'WAITING', 'RESOLVED'] : ['OPEN', 'WAITING']
         const assignee = support ? this.user.id : url.searchParams.get('assignee')
-        // DUE_SOON: 12 to 15 days since it came in; OVERDUE: over 15 (TicketService.list)
+        // DUE_SOON: 12 to 15 days since it came in; OVERDUE: over 15 (TicketService.list); and the call-backs waiting by
+        // their own due time: past it Overdue, before it Due soon (TicketStore.list, backend PR #152)
         const age = (t: MockTicket) => (Date.now() - new Date(t.reopenedAt ?? t.createdAt).getTime()) / 86_400_000
+        const cb = (t: MockTicket) => callbackWaitingDue(t)
         const rows = this.tickets
           .filter((t) => statuses.includes(t.status))
-          .filter((t) => (view === 'OVERDUE' ? age(t) > 15 : view === 'DUE_SOON' ? age(t) > 12 && age(t) <= 15 : true))
+          .filter((t) => (view === 'OVERDUE' ? age(t) > 15 || (cb(t) !== null && cb(t)! <= Date.now())
+            : view === 'DUE_SOON' ? (age(t) > 12 && age(t) <= 15) || (cb(t) !== null && cb(t)! > Date.now()) : true))
           // TO_TELL ("Tell them yourself"): not acknowledged (resolved ones too)
           .filter((t) => view !== 'TO_TELL' || t.notAcknowledged === true)
           .filter((t) => (view === 'UNASSIGNED' ? t.assigneeId === null : assignee ? t.assigneeId === assignee : true))
@@ -1300,8 +1326,14 @@ export class MockApi {
         // TicketService.counts: a support person's own, a super admin's everyone's
         const theirs = this.tickets.filter((t) => t.status !== 'RESOLVED' && (isSuper || t.assigneeId === this.user.id))
         const age = (t: MockTicket) => (Date.now() - new Date(t.reopenedAt ?? t.createdAt).getTime()) / 86_400_000
+        const now = Date.now()
+        const cbLate = (t: MockTicket) => callbackWaitingDue(t) !== null && callbackWaitingDue(t)! <= now
+        const cbSoon = (t: MockTicket) => callbackWaitingDue(t) !== null && callbackWaitingDue(t)! > now
         return ok(200, this.olderBackend ? { mineOpen, unassigned } : {
-          mineOpen, unassigned, dueSoon: theirs.filter((t) => age(t) > 12 && age(t) <= 15).length, overdue: theirs.filter((t) => age(t) > 15).length,
+          mineOpen, unassigned,
+          // With the call-backs by their own due time (TicketStore.CALLBACKS_DUE_SOON / CALLBACKS_OVERDUE), each once
+          dueSoon: theirs.filter((t) => (age(t) > 12 && age(t) <= 15) || cbSoon(t)).length, overdue: theirs.filter((t) => age(t) > 15 || cbLate(t)).length,
+          ...(this.withoutCallbackFields ? {} : { callbacksWaiting: theirs.filter((t) => callbackWaitingDue(t) !== null).length, callbacksOverdue: theirs.filter(cbLate).length }),
           // Resolved ones too, until "I've sent the acknowledgement" (V117)
           toTell: this.tickets.filter((t) => t.notAcknowledged === true && (isSuper || t.assigneeId === this.user.id)).length,
           toTellLate: this.tickets.filter((t) => t.notAcknowledged === true && (isSuper || t.assigneeId === this.user.id)
@@ -1330,11 +1362,6 @@ export class MockApi {
         const afterDue = url.searchParams.get('afterDue')
         const afterId = url.searchParams.get('afterId')
         if ((afterDue === null) !== (afterId === null)) return invalid({ afterId: 'send afterDue and afterId together' })
-        const dueAt = (asked: string) => {
-          const ist = new Date(new Date(asked).getTime() + 330 * 60_000)
-          const ten = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate(), 10) - 330 * 60_000
-          return new Date(ten > new Date(asked).getTime() ? ten : ten + 86_400_000).toISOString()
-        }
         const phoneOf = (t: MockTicket) => {
           const line = t.profile.flatMap((x) => x.lines as string[]).find((l) => l.startsWith('Phone: '))
           const digits = line?.slice(7).replace(/\D/g, '') ?? ''
@@ -1344,7 +1371,7 @@ export class MockApi {
           .filter((t) => t.callbackAt && !t.callbackDoneAt)
           .filter((t) => !support || t.assigneeId === this.user.id)
           .map((t) => {
-            const due = dueAt(t.callbackAt!)
+            const due = callbackDue(t)!
             return {
               ticketId: t.id, number: t.number, status: t.status, askedAt: t.callbackAt, dueAt: due, overdue: Date.parse(due) <= Date.now(),
               shopId: t.callbackSalon?.shopId ?? null, salonName: t.callbackSalon?.name ?? null, phone: phoneOf(t), requester: t.requester,
@@ -3109,6 +3136,8 @@ export class MockApi {
 
   /** Answers as a backend before WhatsApp tickets: no replyVia, whatsapp, dueBy, notAcknowledged or grievance counts. */
   olderBackend = false
+  /** A backend before PR #152: no callbackDueAt on tickets, no callbacksWaiting / callbacksOverdue in the counts. */
+  withoutCallbackFields = false
   /** WHATSAPP_ENABLED off on the server: no reply goes on WhatsApp (TicketService.whatsAppNumber). */
   whatsappOff = false
   /** Meta reported the support number disconnected (GET /admin/tickets/whatsapp). */

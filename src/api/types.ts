@@ -615,6 +615,11 @@ export interface TicketSummary {
   callbackAt?: string | null
   /** When support marked that call-back done ("Called them"); null while it waits. */
   callbackDoneAt?: string | null
+  /**
+   * By when to call (the stored due time, backend PR #152): with callbackAt; an old call-back with none stored has
+   * callbackAt itself (due at once); null without a call-back. Missing from an older backend.
+   */
+  callbackDueAt?: string | null
 }
 
 /**
@@ -877,6 +882,10 @@ export interface TicketCounts {
   toTell?: number
   /** Of those, past their 24 hours: the count turns red ("3 late"). Missing before this round. */
   toTellLate?: number
+  /** Call-backs waiting, in the same scope as the other counts (backend PR #152); missing from an older backend */
+  callbacksWaiting?: number
+  /** Of those, due now or past */
+  callbacksOverdue?: number
 }
 
 /** GET /admin/tickets/stats (super admins) */
