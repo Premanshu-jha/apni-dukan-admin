@@ -82,3 +82,18 @@ describe('backend ac92b3f: the free trial is Pro and costs nothing (price 0 unle
     )
   })
 })
+
+describe('PlanRules.trialInEffect exactly (backend b019c5b) on the ticket line', () => {
+  const ENDS = '2027-01-05T06:00:00Z'
+  const paidAhead: TicketShopPlan = {
+    ...pro, state: 'PAID', pricePerMonth: 0, trialEndsAt: ENDS, paidUntil: '2027-02-05T06:00:00Z', autoPay: 'OFF', paysWith: null,
+  }
+  it('paid past the trial: "Pro (free trial)" at trialEndsAt − 1 s, the plan and price at + 1 s', () => {
+    expect(planSummary(paidAhead, Date.parse(ENDS) - 1000)).toBe('Pro (free trial) · ends 5 Jan 2027 · AutoPay off · paid until 5 Feb 2027 · last payment 12 Dec 2026, paid')
+    expect(planSummary({ ...paidAhead, plan: 'GROW', pricePerMonth: 999 }, Date.parse(ENDS) + 1000)).toBe('Grow · ₹999 a month · AutoPay off · paid until 5 Feb 2027 · last payment 12 Dec 2026, paid')
+  })
+  it('nothing paid, AutoPay\'s first charge on its way: still the trial at + 1 s', () => {
+    const waiting: TicketShopPlan = { ...paidAhead, state: 'AUTOPAY', paidUntil: null, lastPayment: null, pricePerMonth: 999, autoPay: 'ON', paysWith: 'RAZORPAY' }
+    expect(planSummary(waiting, Date.parse(ENDS) + 1000)).toBe('Pro (free trial) · ends 5 Jan 2027 · AutoPay on (Razorpay), ₹999 a month')
+  })
+})

@@ -65,3 +65,49 @@ describe("the salon page's first line in the free trial (Pro, nothing to pay; ba
     )
   })
 })
+
+describe('PlanRules.trialInEffect exactly (backend b019c5b): paid past the trial, it still runs until trialEndsAt', () => {
+  const ENDS = '2027-01-05T06:00:00Z'
+  const before = Date.parse(ENDS) - 1000
+  const after = Date.parse(ENDS) + 1000
+  const paidAhead: SalonSubscription = {
+    ...base, state: 'PAID', trialEndsAt: ENDS, paidUntil: '2027-02-05T06:00:00Z', accessUntil: '2027-02-05T06:00:00Z', razorpayStatus: null,
+    plans: { plan: 'PRO', trialPlan: 'PRO', prices: { START: 499, GROW: 999, PRO: 1999 }, autoPayPlan: null, scheduledPlan: null, scheduledFrom: null, change: null },
+  }
+
+  it('paid, AutoPay off: "Free trial (Pro)" at trialEndsAt − 1 s, the paid line at + 1 s', () => {
+    expect(inFreeTrial(paidAhead, before)).toBe(true)
+    expect(headline(paidAhead, before)).toBe('Free trial (Pro) · AutoPay off')
+    expect(inFreeTrial(paidAhead, after)).toBe(false)
+    expect(headline(paidAhead, after)).toBe('Paid (AutoPay off) · ₹999 a month')
+  })
+
+  it('paid, AutoPay on: the trial at − 1 s with the next charge; AutoPay on at + 1 s', () => {
+    const autoPay: SalonSubscription = { ...paidAhead, state: 'AUTOPAY', razorpayStatus: 'ACTIVE', plans: { ...paidAhead.plans!, autoPayPlan: 'GROW' } }
+    expect(headline(autoPay, before)).toBe('Free trial (Pro) · AutoPay: Grow ₹999 a month from 5 Feb 2027')
+    expect(headline(autoPay, after)).toBe('AutoPay on · ₹999 a month')
+  })
+
+  it('nothing paid: AutoPay\'s first charge on its way keeps the trial at + 1 s; without AutoPay it is over', () => {
+    const waiting: SalonSubscription = { ...paidAhead, state: 'AUTOPAY', paidUntil: null, accessUntil: ENDS, razorpayStatus: 'AUTHENTICATED', plans: { ...paidAhead.plans!, autoPayPlan: 'GROW' } }
+    expect(inFreeTrial(waiting, before)).toBe(true)
+    expect(inFreeTrial(waiting, after)).toBe(true)
+    expect(inFreeTrial({ ...waiting, state: 'GRACE' }, after)).toBe(false)
+  })
+})
+
+describe('Google Play retrying a failed renewal is not AutoPay running (backend #149, N1)', () => {
+  // SubscriptionService.view: state from autoPayOn (false now), googlePlay false, autoPayFailed true, no autoPayPlan
+  const grace: SalonSubscription = {
+    ...base, state: 'PAID', trialEndsAt: '2026-11-01T06:00:00Z', paidUntil: '2026-12-20T06:00:00Z', razorpayStatus: null, googlePlay: false, autoPayFailed: true,
+    plans: { ...base.plans!, autoPayPlan: null },
+  }
+  const NOW = Date.parse('2026-12-18T11:00:00Z')
+  it('"Paid (AutoPay not running)", not "AutoPay off"; no Google Play AutoPay line', () => {
+    expect(headline(grace, NOW)).toBe('Paid (AutoPay not running) · ₹999 a month')
+    expect(planLines(grace)).toEqual(['Plan: Grow'])
+  })
+  it('paid past a trial that still runs: "AutoPay not running"', () => {
+    expect(headline({ ...grace, trialEndsAt: '2026-12-19T06:00:00Z', plans: { ...grace.plans!, plan: 'PRO' } }, NOW)).toBe('Free trial (Pro) · AutoPay not running')
+  })
+})

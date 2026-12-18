@@ -223,7 +223,8 @@ test("No answer on a call-back (backend e42a052): from the list and the ticket, 
   await expect(item).toContainText(/Tried once, last \d{1,2}:\d{2} [AP]M/)
   await expect(noAnswer).toBeFocused()
 
-  // On the ticket too; History names it
+  // On the ticket too, a later try (over 60 s after the last; a second tap within 60 s is ignored); History names it
+  t.callbackLastAttemptAt = new Date(Date.now() - 61_000).toISOString()
   await page.goto(`/tickets/${t.id}`)
   await page.getByRole('button', { name: 'No answer' }).click()
   await expect(page.getByText("Noted: they didn't answer. The call-back stays waiting: try again later, then tap Called them.")).toBeVisible()
@@ -235,6 +236,25 @@ test("No answer on a call-back (backend e42a052): from the list and the ticket, 
   await page.getByRole('button', { name: 'No answer' }).click()
   await expect(page.getByText('Someone already marked this call-back as done. The ticket now shows it.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'No answer' })).toHaveCount(0)
+})
+
+test('No answer tapped twice within 60 s (scenario 22.98): the backend ignores the second, still "Tried once"', async ({ page, context, api }) => {
+  await asSupport(context, api)
+  const t = api.addTicket({ subject: 'Call me', source: 'PARTNER', pro: true, requester: 'Ravi Owner', callbackAt: ago(0.001) })
+  await page.goto('/tickets/callbacks')
+  const item = page.getByRole('list', { name: 'Call-backs waiting' }).getByRole('listitem')
+  const noAnswer = item.getByRole('button', { name: `No answer: ${t.number}` })
+  await noAnswer.click()
+  await expect(page.getByRole('status').first()).toContainText(`Noted: no answer on ${t.number}.`)
+  await expect(item).toContainText(/Tried once, last \d{1,2}:\d{2} [AP]M/)
+  // The second tap reaches the backend (the first has finished) and is ignored there
+  await noAnswer.click()
+  await expect.poll(() => api.calledTimes('POST', `/api/v1/admin/tickets/${t.id}/no-answer`)).toBe(2)
+  await expect(page.getByRole('status').first()).toContainText(`Noted: no answer on ${t.number}.`)
+  await expect(item).toContainText(/Tried once, last \d{1,2}:\d{2} [AP]M/)
+  await expect(item).not.toContainText('Tried 2 times')
+  expect(t.callbackAttempts).toBe(1)
+  expect(t.events.filter((e) => e.event === 'CALLBACK_NO_ANSWER')).toHaveLength(1)
 })
 
 test("support's read-only plan summary on a ticket (backend e42a052); nothing for someone in no salon", async ({ page, context, api }) => {
