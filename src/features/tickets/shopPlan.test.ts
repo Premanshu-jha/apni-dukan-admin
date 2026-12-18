@@ -97,3 +97,23 @@ describe('PlanRules.trialInEffect exactly (backend b019c5b) on the ticket line',
     expect(planSummary(waiting, Date.parse(ENDS) + 1000)).toBe('Pro (free trial) · ends 5 Jan 2027 · AutoPay on (Razorpay), ₹999 a month')
   })
 })
+
+describe('backend 7bc8a4e: autoPayFailed says the AutoPay payment failed, never "AutoPay off"', () => {
+  // As supportSummary answers it: autoPay OFF (or STOP_PENDING), paysWith and autoPayMethod null
+  const failed: TicketShopPlan = { ...pro, state: 'PAID', autoPay: 'OFF', paysWith: null, autoPayMethod: null, autoPayFailed: true, paidUntil: '2026-12-20T06:00:00Z' }
+  it('OFF: "AutoPay payment failed"', () => {
+    expect(planSummary(failed, NOW)).toBe('Pro · ₹1,999 a month · AutoPay payment failed · paid until 20 Dec 2026 · last payment 12 Dec 2026, paid')
+    expect(planSummary(failed, NOW)).not.toMatch(/AutoPay off/)
+    expect(planSummary({ ...failed, state: 'GRACE', paidUntil: '2026-12-15T06:00:00Z' }, NOW)).toMatch(/^Pro · ₹1,999 a month · not paid: a few days left to pay · AutoPay payment failed ·/)
+  })
+  it('STOP_PENDING: failed, and the stop still waits', () => {
+    expect(planSummary({ ...failed, autoPay: 'STOP_PENDING', paysWith: 'GOOGLE_PLAY' }, NOW)).toMatch(/· AutoPay payment failed, stop pending \(Google Play hasn't confirmed yet\) ·/)
+  })
+  it('false or missing (an older backend): as before', () => {
+    expect(planSummary({ ...failed, autoPayFailed: false }, NOW)).toMatch(/· AutoPay off ·/)
+    expect(planSummary({ ...failed, autoPayFailed: undefined }, NOW)).toMatch(/· AutoPay off ·/)
+  })
+  it('in the free trial too', () => {
+    expect(planSummary({ ...failed, pricePerMonth: 0, trialEndsAt: '2027-01-05T06:00:00Z', lastPayment: null }, NOW)).toBe('Pro (free trial) · ends 5 Jan 2027 · AutoPay payment failed · paid until 20 Dec 2026')
+  })
+})

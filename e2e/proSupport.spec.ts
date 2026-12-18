@@ -257,6 +257,19 @@ test('No answer tapped twice within 60 s (scenario 22.98): the backend ignores t
   expect(t.events.filter((e) => e.event === 'CALLBACK_NO_ANSWER')).toHaveLength(1)
 })
 
+test('a salon whose AutoPay payment failed (autoPayFailed, backend 7bc8a4e): "AutoPay payment failed", never "AutoPay off"', async ({ page, context, api }) => {
+  await asSupport(context, api)
+  const t = api.addTicket({
+    subject: 'My AutoPay failed', source: 'PARTNER', requester: 'Ravi Owner',
+    shopPlan: { shopName: 'Shine Salon', role: 'OWNER', plan: 'GROW', pricePerMonth: 999, state: 'PAID', trialEndsAt: '2026-11-01T06:00:00Z',
+      paidUntil: '2099-01-12T06:00:00Z', autoPay: 'OFF', paysWith: null, autoPayMethod: null, planChangeWaiting: null, lastPayment: null, autoPayFailed: true },
+  })
+  await page.goto(`/tickets/${t.id}`)
+  const plan = page.getByTestId('ticket-shop-plan')
+  await expect(plan).toContainText('Grow · ₹999 a month · AutoPay payment failed · paid until 12 Jan 2099')
+  await expect(plan).not.toContainText('AutoPay off')
+})
+
 test("support's read-only plan summary on a ticket (backend e42a052); nothing for someone in no salon", async ({ page, context, api }) => {
   await asSupport(context, api)
   const t = api.addTicket({

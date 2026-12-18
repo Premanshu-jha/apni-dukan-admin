@@ -51,6 +51,8 @@ const LAST_PAYMENT: Record<string, string> = { PAID: 'paid', REFUNDING: 'being r
  * last payment 12 Dec 2026, paid".
  * In the free trial nothing is paid (backend ac92b3f: price 0 without AutoPay), so no price unless AutoPay is on:
  * "Pro (free trial) · ends 5 Jan 2027 · AutoPay on (UPI, Razorpay), ₹999 a month · changing to Grow from 5 Jan 2027".
+ * autoPayFailed (backend 7bc8a4e): "AutoPay payment failed", never "AutoPay off". paysWith and autoPayMethod are
+ * null then, so it can't say which (Razorpay or Google Play).
  */
 export function planSummary(p: TicketShopPlan, now: number = Date.now()): string {
   const trial = inFreeTrial(p, now)
@@ -65,8 +67,10 @@ export function planSummary(p: TicketShopPlan, now: number = Date.now()): string
       p.autoPay === 'ON'
         ? `AutoPay on${how ? ` (${how})` : ''}${trial ? `, ${rupees(p.pricePerMonth)} a month` : ''}`
         : p.autoPay === 'STOP_PENDING'
-          ? `AutoPay stop pending (${via ?? 'Razorpay or Google Play'} hasn't confirmed yet)`
-          : 'AutoPay off',
+          ? `${p.autoPayFailed ? 'AutoPay payment failed, stop' : 'AutoPay stop'} pending (${via ?? 'Razorpay or Google Play'} hasn't confirmed yet)`
+          : p.autoPayFailed
+            ? 'AutoPay payment failed'
+            : 'AutoPay off',
     )
   }
   if (p.planChangeWaiting) {
