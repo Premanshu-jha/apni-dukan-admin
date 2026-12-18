@@ -45,6 +45,32 @@ const CHANGE_STATUS: Record<string, string> = {
   APPROVED: 'the new AutoPay is approved; waiting for Razorpay to confirm it',
 }
 
+/**
+ * The free trial is the plan in effect (PlanRules.trialInEffect, backend ac92b3f): before its end, and after it while
+ * nothing was paid and AutoPay's first charge is on its way. With AutoPay set up the state is AUTOPAY, not TRIAL.
+ */
+export function inFreeTrial(s: Pick<SalonSubscription, 'state' | 'trialEndsAt' | 'paidUntil'>, now: number): boolean {
+  if (s.state === 'TRIAL') return true
+  if (s.state !== 'AUTOPAY' || !s.trialEndsAt) return false
+  const ends = Date.parse(s.trialEndsAt)
+  return now < ends || !s.paidUntil || Date.parse(s.paidUntil) <= ends
+}
+
+/**
+ * The subscription's first line. In the free trial (Pro, nothing to pay): the AutoPay's plan and price only when one
+ * is set up, "Free trial (Pro) · AutoPay: Grow ₹999 a month from 17 Jan 2027"; pricePerMonth alone would be Grow's
+ * even with no plan picked.
+ */
+export function headline(s: SalonSubscription, now: number): string {
+  if (!inFreeTrial(s, now)) return `${stateText(s)} · ₹${s.pricePerMonth} a month`
+  const trial = `Free trial (${planName(s.plans?.trialPlan ?? 'PRO')})`
+  const autoPayPlan = s.plans?.autoPayPlan
+  if (!autoPayPlan) return `${trial} · no plan picked yet`
+  const price = s.plans?.prices?.[autoPayPlan] ?? s.pricePerMonth
+  const from = s.accessUntil ?? s.trialEndsAt
+  return `${trial} · AutoPay: ${planName(autoPayPlan)} ₹${price} a month${from ? ` from ${dateIst(from)}` : ''}`
+}
+
 /** What the salon's plan is and what is about to change, one line each (nothing from an older backend). */
 export function planLines(s: SalonSubscription): string[] {
   const p: SalonPlans | null | undefined = s.plans
@@ -153,7 +179,7 @@ export function SubscriptionSection({ shopId, superAdmin }: { shopId: string; su
       ) : (
         <Card className="flex flex-col gap-1 text-sm">
           <p className="font-medium">
-            {stateText(sub.data)} · ₹{sub.data.pricePerMonth} a month
+            {headline(sub.data, Date.now())}
           </p>
           {planLines(sub.data).map((l) => (
             <p key={l}>{l}</p>

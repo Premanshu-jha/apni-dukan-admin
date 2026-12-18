@@ -252,6 +252,16 @@ test("support's read-only plan summary on a ticket (backend e42a052); nothing fo
   await expect(plan).toContainText('Pro · ₹1,999 a month · AutoPay on (UPI, Razorpay) · changing to Start from 12 Jan 2027 · paid until 12 Jan 2027 · last payment 12 Dec 2026, paid')
   await expect(plan).toContainText('Read only.')
 
+  // The free trial (backend ac92b3f: Pro, price 0 without AutoPay): no price
+  const trial = api.addTicket({
+    subject: 'My trial', source: 'PARTNER', requester: 'Ravi Owner',
+    shopPlan: { shopName: 'Shine Salon', role: 'OWNER', plan: 'PRO', pricePerMonth: 0, state: 'TRIAL', trialEndsAt: '2099-01-05T06:00:00Z',
+      paidUntil: null, autoPay: 'OFF', paysWith: null, autoPayMethod: null, planChangeWaiting: null, lastPayment: null },
+  })
+  await page.goto(`/tickets/${trial.id}`)
+  await expect(page.getByTestId('ticket-shop-plan')).toContainText('Pro (free trial) · ends 5 Jan 2099 · AutoPay off')
+  await expect(page.getByTestId('ticket-shop-plan')).not.toContainText('₹')
+
   const none = api.addTicket({ subject: 'A booking' })
   await page.goto(`/tickets/${none.id}`)
   await expect(page.getByRole('heading', { name: 'Who asked' })).toBeVisible()
