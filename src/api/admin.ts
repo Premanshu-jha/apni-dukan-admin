@@ -2,6 +2,16 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-qu
 import { api, apiFile } from './client'
 import { ApiError } from './errors'
 import type {
+  AccountDeleted,
+  AccountToDelete,
+  ByHandItem,
+  CallbackWaiting,
+  SubscriptionsWaiting,
+  TicketShopPlan,
+  DeletionCodeSent,
+  DeletionCodeVerified,
+  PaymentCheck,
+  SubscriptionRefundFailing,
   AnalyticsSalonLine,
   BookingsView,
   FeeSettings,
@@ -28,6 +38,8 @@ import type {
   ShopGroup,
   ShopType,
   StrikeLookup,
+  WalkInHolder,
+  WalkInNumberDeleted,
   TeamMember,
   TestModeState,
   TicketCounts,
@@ -117,6 +129,34 @@ export const adminApi = {
   subscription: (id: string) => api<SalonSubscription>('GET', `${A}/shops/${encodeURIComponent(id)}/subscription`),
   /** Super admins: a test salon's free trial ends now (for Razorpay's reviewer). */
   endTestTrial: (id: string) => write<SalonSubscription>('POST', `${A}/shops/${encodeURIComponent(id)}/subscription/end-trial`),
+  /**
+   * Super admins (backend #117, D5): stops the salon's AutoPay (Razorpay's, and a Google Play renewal); paid time stays.
+   * `reason` 3 to 300 characters, on the salon's timeline. 409 SUBSCRIPTION_NOT_STARTED, NO_AUTOPAY.
+   */
+  stopAutoPay: (id: string, reason: string) =>
+    write<SalonSubscription>('POST', `${A}/shops/${encodeURIComponent(id)}/subscription/stop-autopay`, { reason }),
+  /** Super admins (D7): reads the salon's paid invoices back from Razorpay and applies one whose webhook was lost. */
+  checkPayment: (id: string) => write<PaymentCheck>('POST', `${A}/shops/${encodeURIComponent(id)}/subscription/check-payment`),
+  /** Super admins (D6): salon plans' refunds that aren't going through, newest first, at most 200. */
+  subscriptionRefundsFailing: () => api<SubscriptionRefundFailing[]>('GET', `${A}/subscriptions/refunds/failing`),
+  /**
+   * Whether walk-ins' WhatsApp is live (backend fix/panel2-kiran, api.md §10): the provider and the reminder's
+   * templates are set up. Anyone on the team. False: no reminder or birthday wish goes to a walk-in.
+   */
+  walkInWhatsApp: () => api<{ live: boolean }>('GET', `${A}/system/whatsapp`),
+  /** Super admins (backend #155): payment items only a person can finish, oldest first. */
+  byHand: () => api<ByHandItem[]>('GET', `${A}/subscriptions/by-hand`),
+  /** Done by hand (`note` 3 to 200 characters, on the salon's timeline): 204; 400 VALIDATION_FAILED, 404 NOT_WAITING. */
+  byHandDone: (kind: string, refId: string, note: string) =>
+    write<void>('POST', `${A}/subscriptions/by-hand/${encodeURIComponent(kind)}/${encodeURIComponent(refId)}/done`, { note }),
+  /** A Google Play report sent again: 204; 404 NOT_WAITING, 409 NOT_RESENDABLE, 409 PIN_HAS_NO_STATE. */
+  byHandResend: (kind: string, refId: string) =>
+    write<void>('POST', `${A}/subscriptions/by-hand/${encodeURIComponent(kind)}/${encodeURIComponent(refId)}/resend`),
+  /** Super admins: the menu's alert, {failingRefunds, cancelsStuck, byHand}. */
+  subscriptionsWaiting: () => api<SubscriptionsWaiting>('GET', `${A}/subscriptions/waiting`),
+  /** Paid back by hand: off the list, never tried again (`note` 3 to 200 characters). 409 NOT_FAILING. */
+  settleSubscriptionRefund: (paymentId: string, note: string) =>
+    write<void>('POST', `${A}/subscriptions/refunds/${encodeURIComponent(paymentId)}/settled`, { note }),
   recheckLicence: (id: string, version: number) =>
     write<AdminShop>('POST', `${A}/shops/${encodeURIComponent(id)}/registration-document/recheck`, { version }),
   /** Super admins: salons whose licence wasn't accepted, or has waited over half an hour, longest first (≤ 100). */
@@ -142,17 +182,78 @@ export const adminApi = {
   lookupStrikes: (phone: string) => write<StrikeLookup>('POST', `${A}/salon/strikes/lookup`, { phone }),
   removeStrike: (appointmentId: string, reason: string) =>
     write<void>('POST', `${A}/salon/strikes/${encodeURIComponent(appointmentId)}/remove`, { reason }),
+  /**
+   * M11: a walk-in asked us to delete their number at one salon. Support people and super admins (403 SUPPORT_ONLY);
+   * 400 INVALID_PHONE; 404 SHOP_NOT_FOUND. Safe to send again: a second time finds nothing (0, false).
+   */
+  /**
+   * M11: the salons holding one walk-in number, by name, at most 50 ([] when none). Support people and super admins
+   * (403 SUPPORT_ONLY); 400 INVALID_PHONE; 429 TOO_MANY_REQUESTS past 30 an hour per person and 503 SERVICE_BUSY while
+   * that can't be counted, both with Retry-After. Not repeated on its own (each lookup counts).
+   */
+  lookupWalkInNumber: (phone: string) => write<WalkInHolder[]>('POST', `${A}/salon/walk-in-numbers/lookup`, { phone }),
+  deleteWalkInNumber: (shopId: string, phone: string) =>
+    write<WalkInNumberDeleted>('POST', `${A}/salon/walk-in-numbers/delete`, { shopId, phone }),
 
-  /** A page of tickets, newest activity first; `after` is the previous page's last row (null: the first page). */
-  tickets: (view: TicketView, assignee: string | null, after: TicketSummary | null, signal?: AbortSignal) => {
+  /**
+   * M13 (api.md §7b), step 1: which account this ticket's verified request names (and the shop it owns). Counts toward
+   * the 30 checks and deletions an hour; written to the team's change log.
+   */
+  checkAccountDeletion: (ticketId: string) =>
+    write<AccountToDelete>('POST', `${A}/tickets/${encodeURIComponent(ticketId)}/account-deletion/check`),
+  /**
+   * M13 (backend #126), a ticket made by hand only: sends a one-time code by SMS to the phone of the account the
+   * ticket names. 409 CODE_NOT_NEEDED for other tickets.
+   */
+  sendDeletionCode: (ticketId: string) =>
+    write<DeletionCodeSent>('POST', `${A}/tickets/${encodeURIComponent(ticketId)}/account-deletion/send-code`),
+  /** The 6 digits the person read out: then check and delete work on this ticket for 30 minutes. */
+  verifyDeletionCode: (ticketId: string, userId: string, code: string) =>
+    write<DeletionCodeVerified>('POST', `${A}/tickets/${encodeURIComponent(ticketId)}/account-deletion/verify-code`, { userId, code }),
+  /** M13, step 2: deletes the account step 1 named (`userId`), closing the shop it owns first. Safe to send again. */
+  deleteAccount: (ticketId: string, userId: string) =>
+    write<AccountDeleted>('POST', `${A}/tickets/${encodeURIComponent(ticketId)}/account-deletion`, { userId }),
+  /**
+   * A page of tickets: Pro salons' first, then newest activity (every view but TO_TELL, which is by when the 24 hours
+   * run out); `after` is the previous page's last row (null: the first page).
+   */
+  tickets: (view: TicketView, assignee: string | null, after: TicketSummary | null, signal?: AbortSignal, pro = false) => {
     const params = new URLSearchParams({ view })
     if (assignee) params.set('assignee', assignee)
+    // Only tickets from Pro salons (priority support)
+    if (pro) params.set('pro', 'true')
     if (after) {
       // Exactly as received: the backend reads the instant back to the microsecond
       params.set('before', after.lastMessageAt)
       params.set('beforeId', after.id)
+      // Pro salons' tickets come first on every page (backend #117): the cursor is (pro, lastMessageAt, id). An older
+      // backend sends no pro: then nothing is sent and the backend reads it from that ticket
+      if (after.pro !== undefined) params.set('beforePro', String(after.pro))
     }
     return api<TicketSummary[]>('GET', `${A}/tickets?${params}`, { signal })
+  },
+  /**
+   * A Pro owner's call-back is done (CallbackService.called): the ticket. 404 for a ticket the person can't open; 409
+   * WRONG_STATUS when it isn't a call-back waiting (someone marked it already).
+   */
+  calledBack: (id: string) => write<TicketDetail>('POST', `${A}/tickets/${encodeURIComponent(id)}/called`),
+  /** A call-back try nobody answered (backend e42a052): the ticket; it stays waiting. 409 WRONG_STATUS; 404. */
+  noAnswer: (id: string) => write<TicketDetail>('POST', `${A}/tickets/${encodeURIComponent(id)}/no-answer`),
+  /** The salon the ticket's person works in: its plan and payments, read only. 404 (SALON_NOT_FOUND: none). */
+  ticketShopPlan: (id: string) => api<TicketShopPlan>('GET', `${A}/tickets/${encodeURIComponent(id)}/shop-plan`),
+  /**
+   * Call-backs waiting (CallbackService.waitingList): oldest due first, 200 a page; `after`: the previous page's last
+   * row (backend #124: `afterDue` and `afterId`, both or neither). 404 for anyone not in support.
+   */
+  callbacks: (after: CallbackWaiting | null, signal?: AbortSignal) => {
+    const params = new URLSearchParams()
+    if (after) {
+      // Exactly as received: the backend reads the instant back
+      params.set('afterDue', after.dueAt)
+      params.set('afterId', after.ticketId)
+    }
+    const q = params.toString()
+    return api<CallbackWaiting[]>('GET', `${A}/tickets/callbacks${q ? `?${q}` : ''}`, { signal })
   },
   /** Tickets by a number (CLZ-1042), mobile number or email (`q`), or one account's (`requester`). */
   searchTickets: (q: string | null, requester: string | null, signal?: AbortSignal, after: TicketSummary | null = null) => {
@@ -297,13 +398,19 @@ export const keys = {
   analyticsSalons: (sort: string, pincode: string | null) => ['admin', 'analytics', 'salons', sort, pincode] as const,
   analyticsVersions: ['admin', 'analytics', 'versions'] as const,
   tickets: ['admin', 'tickets'] as const,
-  ticketList: (view: TicketView, assignee: string | null) => ['admin', 'tickets', 'list', view, assignee] as const,
+  ticketList: (view: TicketView, assignee: string | null, pro = false) => ['admin', 'tickets', 'list', view, assignee, pro] as const,
   ticketCounts: ['admin', 'tickets', 'counts'] as const,
+  callbacks: ['admin', 'tickets', 'callbacks'] as const,
+  walkInWhatsApp: ['admin', 'system', 'whatsapp'] as const,
+  subscriptionRefundsFailing: ['admin', 'subscriptions', 'refunds', 'failing'] as const,
+  subscriptionsWaiting: ['admin', 'subscriptions', 'waiting'] as const,
+  byHand: ['admin', 'subscriptions', 'by-hand'] as const,
   whatsAppHealth: ['admin', 'tickets', 'whatsapp'] as const,
   away: ['admin', 'tickets', 'away'] as const,
   ticketSearch: (q: string, requester: string | null) => ['admin', 'tickets', 'search', q, requester] as const,
   ticketStats: ['admin', 'tickets', 'stats'] as const,
   ticket: (id: string) => ['admin', 'tickets', 'one', id] as const,
+  ticketShopPlan: (id: string) => ['admin', 'tickets', 'one', id, 'shop-plan'] as const,
 }
 
 /**
@@ -453,11 +560,11 @@ export function useTestMode() {
 export const TICKETS_PAGE = 50
 
 /** A ticket list, newest activity first, a page at a time; refreshed every 30 seconds while in front. */
-export function useTicketList(view: TicketView, assignee: string | null) {
+export function useTicketList(view: TicketView, assignee: string | null, pro = false) {
   return useInfiniteQuery({
-    queryKey: keys.ticketList(view, assignee),
+    queryKey: keys.ticketList(view, assignee, pro),
     initialPageParam: null as TicketSummary | null,
-    queryFn: ({ pageParam, signal }) => adminApi.tickets(view, assignee, pageParam, signal),
+    queryFn: ({ pageParam, signal }) => adminApi.tickets(view, assignee, pageParam, signal, pro),
     getNextPageParam: (last: TicketSummary[]) => (last.length < TICKETS_PAGE ? undefined : last[last.length - 1]),
     placeholderData: keepPreviousData,
     staleTime: 10_000,
@@ -474,6 +581,48 @@ export function useTicketCounts(enabled: boolean) {
   return useQuery({ queryKey: keys.ticketCounts, queryFn: adminApi.ticketCounts, enabled, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
 }
 
+/** The By hand list (super admins), read again every 30 seconds while in front. */
+export function useByHand() {
+  return useQuery({ queryKey: keys.byHand, queryFn: adminApi.byHand, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
+}
+
+/** Salon plans' refunds failing (super admins), read again every 30 seconds while in front. */
+export function useSubscriptionRefundsFailing() {
+  return useQuery({ queryKey: keys.subscriptionRefundsFailing, queryFn: adminApi.subscriptionRefundsFailing, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
+}
+
+/**
+ * Walk-ins' WhatsApp live or not: it changes only when the backend is set up, so read every 5 minutes at most, once
+ * for every screen that shows it. An older backend (404): nothing shown.
+ */
+export function useWalkInWhatsAppLive() {
+  return useQuery({ queryKey: keys.walkInWhatsApp, queryFn: adminApi.walkInWhatsApp, staleTime: 5 * 60_000, retry: false })
+}
+
+/** The More menu's alert for failing refunds (super admins only). */
+export function useSubscriptionsWaiting(enabled: boolean) {
+  return useQuery({ queryKey: keys.subscriptionsWaiting, queryFn: adminApi.subscriptionsWaiting, enabled, staleTime: 30_000, refetchInterval: 60_000 })
+}
+
+/** Call-backs waiting a page (CallbackService.WAITING_MAX); a shorter page is the last. */
+export const CALLBACKS_PAGE = 200
+
+/**
+ * Call-backs waiting, oldest due first, a page at a time ("Show more call-backs"). Read again every 30 seconds while
+ * the view is in front (never in the background), while no more than two pages are loaded.
+ */
+export function useCallbacksWaiting(enabled: boolean = true) {
+  return useInfiniteQuery({
+    queryKey: keys.callbacks,
+    enabled,
+    initialPageParam: null as CallbackWaiting | null,
+    queryFn: ({ pageParam, signal }) => adminApi.callbacks(pageParam, signal),
+    getNextPageParam: (last: CallbackWaiting[]) => (last.length < CALLBACKS_PAGE ? undefined : last[last.length - 1]),
+    staleTime: 10_000,
+    refetchInterval: (query) => ((query.state.data?.pages.length ?? 0) <= REFRESHED_PAGES ? LIST_REFRESH_MS : false),
+  })
+}
+
 /** WhatsApp's link and failed events, read with the lists (a disconnected number shows a banner). */
 export function useWhatsAppHealth() {
   return useQuery({ queryKey: keys.whatsAppHealth, queryFn: adminApi.whatsAppHealth, staleTime: 30_000, refetchInterval: LIST_REFRESH_MS })
@@ -487,6 +636,14 @@ export function useTicketStats(enabled: boolean) {
  * A ticket, re-read every 30 seconds while open so a new message from them shows up. A resolved one isn't polled; it
  * is read again on coming back to the tab (a reply that reopens it shows then).
  */
+/**
+ * The ticket person's salon plan (support's read-only summary). Not tried again on a 404 (the person works in no
+ * salon, or an older backend): nothing is shown then.
+ */
+export function useTicketShopPlan(id: string) {
+  return useQuery({ queryKey: keys.ticketShopPlan(id), queryFn: () => adminApi.ticketShopPlan(id), staleTime: 60_000, retry: (n, e) => !(e instanceof ApiError && e.status === 404) && n < 2 })
+}
+
 export function useTicket(id: string) {
   return useQuery({
     queryKey: keys.ticket(id),

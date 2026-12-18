@@ -162,7 +162,8 @@ test('Tell them yourself: resolved ones stay, the most urgent first, each with b
   // The one already past its 24 hours first, though resolved
   await expect(rows.first()).toContainText('Came in two days ago')
   await expect(rows.first()).toContainText('Should have been told by')
-  await expect(rows.nth(1)).toContainText(/Tell them by \w{3} \d{1,2} \w{3}, \d{1,2}:\d{2} [AP]M/)   // tomorrow: with the day
+  // 23 hours from now: tomorrow, with the day; between midnight and 1 am India time it is later today, without it
+  await expect(rows.nth(1)).toContainText(/Tell them by (\w{3} \d{1,2} \w{3}, )?\d{1,2}:\d{2} [AP]M/)
   // A partner-app screen on a customer ticket: named from the message's own app
   addFromApp(soon, 'Also on my salon day', 'salon/time-off', { aboutApp: 'PARTNER' })
   await page.goto(`/tickets/${soon.id}`)

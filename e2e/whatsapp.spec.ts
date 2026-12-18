@@ -40,6 +40,7 @@ test('a reply to a WhatsApp ticket goes on WhatsApp, with files even without an 
   await asSupport(context, api)
   const t = api.addWhatsAppTicket()
   await page.goto(`/tickets/${t.id}`)
+  await page.locator('#ticket-reply').focus()
   await expect(page.getByText('other files (up to 10 MB) as documents', { exact: false })).toBeVisible()
   await page.locator('#reply-files').setInputFiles({ name: 'refund.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 x') })
   await expect(page.getByRole('list', { name: 'Files to send' }).getByText(/Attached/)).toBeVisible()
@@ -81,6 +82,10 @@ test('outside the 24-hour window the reply box says the template goes first, or 
   await asSupport(context, api)
   const t = api.addWhatsAppTicket({ hoursAgo: 30 })
   await page.goto(`/tickets/${t.id}`)
+  // Closed, the box still says how the reply goes, in one short line
+  await expect(page.getByTestId('reply-closed-note')).toHaveText(`No WhatsApp from them in 24 hours: it sends "We replied to ${t.number}" first.`)
+  await page.locator('#ticket-reply').focus()
+  await expect(page.getByTestId('reply-closed-note')).toHaveCount(0)
   await expect(page.getByText(`WhatsApp first sends "We replied to ${t.number}"`, { exact: false })).toBeVisible()
   await page.getByLabel('Your reply (sent on WhatsApp)').fill('Sorry for the wait.')
   await page.getByRole('button', { name: 'Send reply' }).click()
@@ -88,6 +93,8 @@ test('outside the 24-hour window the reply box says the template goes first, or 
 
   const t2 = api.addWhatsAppTicket({ hoursAgo: 30, templateReady: false })
   await page.goto(`/tickets/${t2.id}`)
+  await expect(page.getByTestId('reply-closed-note')).toHaveText('No WhatsApp from them in 24 hours: your reply waits until they write again.')
+  await page.locator('#ticket-reply').focus()
   await expect(page.getByText('no WhatsApp template is set up, so your reply waits until they write again', { exact: false })).toBeVisible()
   await page.getByLabel('Your reply (sent on WhatsApp)').fill('Sorry for the wait.')
   await page.getByRole('button', { name: 'Send reply' }).click()
