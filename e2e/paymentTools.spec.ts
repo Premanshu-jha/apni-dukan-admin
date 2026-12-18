@@ -183,9 +183,10 @@ test('backend #124: AutoPay cancels Razorpay has not confirmed in More and on Re
   api.failOnce.set('/settled', { status: 409, code: 'REFUND_IN_PROGRESS', message: 'A try of this refund is on its way to Razorpay. Check again in 10 minutes.' })
   await sheet.getByRole('button', { name: 'Mark paid back' }).click()
   await expect(sheet.getByRole('alert')).toHaveText("A refund try is on its way to Razorpay right now. Don't pay it back by hand yet: check again in 10 minutes.")
-  api.failOnce.set('/settled', { status: 409, code: 'REFUND_AT_RAZORPAY', message: 'x', details: { refundId: 'rfnd_9Q', status: 'pending' } })
+  // The backend's own words (backend 36352fb)
+  api.failOnce.set('/settled', { status: 409, code: 'REFUND_AT_RAZORPAY', message: 'Razorpay already has a refund of this payment (pending): nothing more to do, it leaves this list by itself.', details: { refundId: 'rfnd_9Q', status: 'pending' } })
   await sheet.getByRole('button', { name: 'Mark paid back' }).click()
-  await expect(sheet.getByRole('alert')).toHaveText('Razorpay already has a refund of this payment: nothing more to do, it leaves this list by itself.')
+  await expect(sheet.getByRole('alert')).toHaveText('Razorpay already has a refund of this payment (pending): nothing more to do, it leaves this list by itself.')
   expect(api.planRefundsFailing).toHaveLength(1)
   await sheet.getByRole('button', { name: 'Not yet' }).click()
 
@@ -214,4 +215,38 @@ test('Stop AutoPay with Google Play not confirmed yet (googlePlayStopPending, ba
   await page.goto('/payments/refunds')
   await expect(page.getByRole('list', { name: 'Refunds failing' })).toContainText('Charged after the salon closed: it all goes back')
   await expect(page.getByRole('list', { name: 'Refunds failing' })).toContainText('Charged after AutoPay was stopped: it all goes back')
+})
+
+test('a part-paid refund (backend 36352fb): what Razorpay refunded and what is left, the backend\'s step, never by hand', async ({ page, context, api }) => {
+  const shop = api.addShop({ name: 'Shine Salon', type: 'SALON', status: 'APPROVED' })
+  api.planRefundsFailing = [
+    { paymentId: 'pay_P1', shopId: shop.id, shopName: shop.name, amountPaise: 99900, reason: 'SAME_MONTH', attempts: 1, failures: 0, createdAt: new Date().toISOString(), lastTriedAt: null, paidElsewherePaise: 50000 },
+    { paymentId: 'pay_F1', shopId: shop.id, shopName: shop.name, amountPaise: 49900, reason: 'AFTER_STOP', attempts: 3, failures: 3, createdAt: new Date().toISOString(), lastTriedAt: null },
+  ]
+  await signedIn(context, api)
+  await page.goto('/payments/refunds')
+  const items = page.getByRole('list', { name: 'Refunds failing' }).getByRole('listitem')
+  await expect(items.nth(0)).toContainText('Part-paid: ₹500 refunded at Razorpay, ₹499 still to refund')
+  await expect(items.nth(0)).toContainText("Part-paid: Razorpay already refunds ₹500 of ₹999. Refund the remaining ₹499 in Razorpay's dashboard; it leaves this list by itself once Razorpay's refunds cover it.")
+  await expect(items.nth(1)).not.toContainText('Part-paid')
+  await expect(items.nth(1)).toContainText("Razorpay didn't take this refund. Check it in Razorpay's dashboard; if you pay it back another way, mark it paid back by hand.")
+  // Every row says what to do: the page's own general step isn't repeated
+  await expect(page.getByText('Use Paid back by hand only for money returned outside Razorpay.')).toHaveCount(0)
+
+  await items.nth(0).getByRole('button', { name: /Paid back by hand: ₹999/ }).click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByLabel('How it was paid back').fill('UPI to the owner')
+  await sheet.getByRole('button', { name: 'Mark paid back' }).click()
+  await expect(sheet.getByRole('alert')).toHaveText("Razorpay already has a refund of ₹500 of this payment's ₹999 (processed): don't pay it back by hand. Refund the remaining ₹499 in Razorpay's dashboard; it leaves this list by itself once Razorpay's refunds cover it.")
+  expect(api.planRefundsFailing).toHaveLength(2)
+})
+
+test('an older backend without todo: the page keeps its own general step', async ({ page, context, api }) => {
+  const shop = api.addShop({ name: 'Shine Salon', type: 'SALON', status: 'APPROVED' })
+  api.olderBackend = true
+  api.planRefundsFailing = [{ paymentId: 'pay_O1', shopId: shop.id, shopName: shop.name, amountPaise: 99900, reason: 'SAME_MONTH', attempts: 3, failures: 1, createdAt: new Date().toISOString(), lastTriedAt: null }]
+  await signedIn(context, api)
+  await page.goto('/payments/refunds')
+  await expect(page.getByText(/once Razorpay's refunds cover the full amount\. Use Paid back by hand only for money returned outside Razorpay\./)).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Refunds failing' })).not.toContainText('Part-paid')
 })

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../api/errors'
 import type { SalonSubscription } from '../../api/types'
-import { appliedText, cancelsStuckText, settleErrorText, STOP_PENDING_LINE, stoppedText, canCheckPayment, canStopAutoPay, checkText, paymentToolError, PLAN_REFUND_REASONS, rupeesOf, settledNoteProblem, stopReasonProblem } from './paymentTools'
+import { partPaidText, appliedText, cancelsStuckText, settleErrorText, STOP_PENDING_LINE, stoppedText, canCheckPayment, canStopAutoPay, checkText, paymentToolError, PLAN_REFUND_REASONS, rupeesOf, settledNoteProblem, stopReasonProblem } from './paymentTools'
 
 const sub = (over: Partial<SalonSubscription>) => ({ state: 'AUTOPAY', razorpayStatus: 'ACTIVE', paidUntil: '2027-01-17T18:30:00Z', ...over }) as SalonSubscription
 
@@ -67,9 +67,24 @@ describe('backend #124: cancels not confirmed, and Paid back by hand refused', (
   })
   it('a try on its way: check again in 10 minutes; Razorpay has one: nothing more to do (Deepak)', () => {
     expect(settleErrorText(new ApiError(409, { code: 'REFUND_IN_PROGRESS', message: 'x' }))).toMatch(/check again in 10 minutes\.$/)
+    // No message from the backend: ours
     const atRazorpay = 'Razorpay already has a refund of this payment: nothing more to do, it leaves this list by itself.'
-    expect(settleErrorText(new ApiError(409, { code: 'REFUND_AT_RAZORPAY', message: 'x', details: { refundId: 'rfnd_9Q', status: 'processed' } }))).toBe(atRazorpay)
-    expect(settleErrorText(new ApiError(409, { code: 'REFUND_AT_RAZORPAY', message: 'x', details: {} }))).toBe(atRazorpay)
+    expect(settleErrorText(new ApiError(409, { code: 'REFUND_AT_RAZORPAY', message: '', details: { refundId: 'rfnd_9Q', status: 'processed' } }))).toBe(atRazorpay)
+    expect(settleErrorText(new ApiError(409, { code: 'REFUND_AT_RAZORPAY', details: {} }))).toBe(atRazorpay)
+  })
+  it('backend 36352fb: its own message, else built from the part refund\'s details', () => {
+    const said = "Razorpay already has a refund of ₹500 of this payment's ₹999 (processed): don't pay it back by hand. Refund the remaining ₹499 in Razorpay's dashboard; it leaves this list by itself once Razorpay's refunds cover it."
+    expect(settleErrorText(new ApiError(409, { code: 'REFUND_AT_RAZORPAY', message: said, details: { paidElsewherePaise: 50000, remainingPaise: 49900 } }))).toBe(said)
+    expect(settleErrorText(new ApiError(409, { code: 'REFUND_AT_RAZORPAY', message: '', details: { refundId: 'rfnd_1', status: 'processed', paidElsewherePaise: 50000, remainingPaise: 49950 } }))).toBe(
+      "Razorpay already has a refund of ₹500 of this payment: don't pay it back by hand. Refund the remaining ₹499.50 in Razorpay's dashboard; it leaves this list by itself once Razorpay's refunds cover it.",
+    )
+  })
+  it('a part-paid row: what Razorpay refunded and what is left; nothing for a row that isn\'t', () => {
+    expect(partPaidText({ amountPaise: 99900, paidElsewherePaise: 50000, remainingPaise: 49900 })).toBe('Part-paid: ₹500 refunded at Razorpay, ₹499 still to refund')
+    // remainingPaise missing: worked out
+    expect(partPaidText({ amountPaise: 33350, paidElsewherePaise: 10000 })).toBe('Part-paid: ₹100 refunded at Razorpay, ₹233.50 still to refund')
+    expect(partPaidText({ amountPaise: 99900, paidElsewherePaise: null, remainingPaise: 99900 })).toBeNull()
+    expect(partPaidText({ amountPaise: 99900 })).toBeNull()
   })
 })
 

@@ -7,7 +7,7 @@ import type { SubscriptionRefundFailing } from '../../api/types'
 import { Banner, Button, Card, EmptyState, ErrorState, Loading, Page, Sheet, TextArea } from '../../components/ui'
 import { nextInList, useFocusAfter } from '../../lib/focusAfter'
 import { dateTimeIst } from '../../lib/time'
-import { cancelsStuckText, PLAN_REFUND_REASONS, PLAN_REFUNDS_MAX, rupeesOf, settledNoteProblem, settleErrorText } from './paymentTools'
+import { cancelsStuckText, partPaidText, PLAN_REFUND_REASONS, PLAN_REFUNDS_MAX, rupeesOf, settledNoteProblem, settleErrorText } from './paymentTools'
 
 /**
  * /payments/refunds (super admins, backend #117 D6): salon plans' refunds that aren't going through (Razorpay failed
@@ -27,8 +27,15 @@ export function PlanRefunds() {
   return (
     <Page title="Refunds failing (salon plans)" back="/more">
       <p className="text-sm text-muted">
-        Refunds of salon plan payments that Razorpay keeps failing, newest first. Refund it in Razorpay&apos;s dashboard with the payment id: it leaves this list by
-        itself within about 10 minutes once Razorpay&apos;s refunds cover the full amount. Use Paid back by hand only for money returned outside Razorpay.
+        Refunds of salon plan payments that Razorpay keeps failing, newest first.
+        {/* Each row says what to do (todo, backend 36352fb); only without it (an older backend), the general step */}
+        {(rows.length === 0 || rows.some((r) => !r.todo)) && (
+          <>
+            {' '}
+            Refund it in Razorpay&apos;s dashboard with the payment id: it leaves this list by itself within about 10 minutes once Razorpay&apos;s refunds cover the
+            full amount. Use Paid back by hand only for money returned outside Razorpay.
+          </>
+        )}
       </p>
       {/* Deepak's 1 (backend #155): the other payment items only a person can finish */}
       <Link
@@ -70,6 +77,7 @@ export function PlanRefunds() {
                     {r.shopName}
                   </Link>
                   <p>{PLAN_REFUND_REASONS[r.reason] ?? r.reason}</p>
+                  {partPaidText(r) && <p className="font-semibold text-warn">{partPaidText(r)}</p>}
                   <p className="text-bad">
                     Tried {r.attempts} {r.attempts === 1 ? 'time' : 'times'}, failed {r.failures} {r.failures === 1 ? 'time' : 'times'}
                     {r.lastTriedAt ? ` · last tried ${dateTimeIst(r.lastTriedAt)}` : ''}
@@ -77,6 +85,7 @@ export function PlanRefunds() {
                   <p className="text-muted [overflow-wrap:anywhere]">
                     Payment <span className="font-mono">{r.paymentId}</span> · owed since {dateTimeIst(r.createdAt)}
                   </p>
+                  {r.todo && <p className="[overflow-wrap:anywhere]">{r.todo}</p>}
                   <Button variant="secondary" className="mt-1 self-start text-sm" data-settle aria-label={`Paid back by hand: ${rupeesOf(r.amountPaise)} to ${r.shopName}`} onClick={() => setSettling(r)}>
                     Paid back by hand
                   </Button>
