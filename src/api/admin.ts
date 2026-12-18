@@ -4,6 +4,7 @@ import { ApiError } from './errors'
 import type {
   AccountDeleted,
   AccountToDelete,
+  ByHandItem,
   CallbackWaiting,
   SubscriptionsWaiting,
   TicketShopPlan,
@@ -143,7 +144,15 @@ export const adminApi = {
    * templates are set up. Anyone on the team. False: no reminder or birthday wish goes to a walk-in.
    */
   walkInWhatsApp: () => api<{ live: boolean }>('GET', `${A}/system/whatsapp`),
-  /** Super admins: the menu's alert, {failingRefunds}. */
+  /** Super admins (backend #155): payment items only a person can finish, oldest first. */
+  byHand: () => api<ByHandItem[]>('GET', `${A}/subscriptions/by-hand`),
+  /** Done by hand (`note` 3 to 200 characters, on the salon's timeline): 204; 400 VALIDATION_FAILED, 404 NOT_WAITING. */
+  byHandDone: (kind: string, refId: string, note: string) =>
+    write<void>('POST', `${A}/subscriptions/by-hand/${encodeURIComponent(kind)}/${encodeURIComponent(refId)}/done`, { note }),
+  /** A Google Play report sent again: 204; 404 NOT_WAITING, 409 NOT_RESENDABLE, 409 PIN_HAS_NO_STATE. */
+  byHandResend: (kind: string, refId: string) =>
+    write<void>('POST', `${A}/subscriptions/by-hand/${encodeURIComponent(kind)}/${encodeURIComponent(refId)}/resend`),
+  /** Super admins: the menu's alert, {failingRefunds, cancelsStuck, byHand}. */
   subscriptionsWaiting: () => api<SubscriptionsWaiting>('GET', `${A}/subscriptions/waiting`),
   /** Paid back by hand: off the list, never tried again (`note` 3 to 200 characters). 409 NOT_FAILING. */
   settleSubscriptionRefund: (paymentId: string, note: string) =>
@@ -395,6 +404,7 @@ export const keys = {
   walkInWhatsApp: ['admin', 'system', 'whatsapp'] as const,
   subscriptionRefundsFailing: ['admin', 'subscriptions', 'refunds', 'failing'] as const,
   subscriptionsWaiting: ['admin', 'subscriptions', 'waiting'] as const,
+  byHand: ['admin', 'subscriptions', 'by-hand'] as const,
   whatsAppHealth: ['admin', 'tickets', 'whatsapp'] as const,
   away: ['admin', 'tickets', 'away'] as const,
   ticketSearch: (q: string, requester: string | null) => ['admin', 'tickets', 'search', q, requester] as const,
@@ -569,6 +579,11 @@ export function useAway(enabled: boolean) {
 
 export function useTicketCounts(enabled: boolean) {
   return useQuery({ queryKey: keys.ticketCounts, queryFn: adminApi.ticketCounts, enabled, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
+}
+
+/** The By hand list (super admins), read again every 30 seconds while in front. */
+export function useByHand() {
+  return useQuery({ queryKey: keys.byHand, queryFn: adminApi.byHand, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
 }
 
 /** Salon plans' refunds failing (super admins), read again every 30 seconds while in front. */

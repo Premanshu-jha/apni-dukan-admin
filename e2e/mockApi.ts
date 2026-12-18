@@ -394,6 +394,10 @@ export class MockApi {
   cancelsStuck = 0
   /** Salon plans' refunds that aren't going through (SubscriptionAdmin.failingRefunds), newest first. */
   planRefundsFailing: Json[] = []
+  /** The By hand list (backend #155): SubscriptionAdmin.ByHandItem, oldest first as given. */
+  byHandItems: Json[] = []
+  /** By hand Play reports (refIds) whose salon's PIN code still has no state: Send again answers 409 PIN_HAS_NO_STATE. */
+  byHandPinNoState = new Set<string>()
   extra = new Map<string, ShopExtra>()
   /** Shops (ids) the signed-in admin works in (owner, helper or barber): decisions and notes answer 403 OWN_SHOP. */
   memberOf = new Set<string>()
@@ -1756,7 +1760,25 @@ export class MockApi {
     }
     // Salon plans' refunds that aren't going through (SubscriptionAdmin, backend #117 D6): super admins only
     if (p === '/admin/subscriptions/refunds/failing' && method === 'GET') return isSuper ? ok(200, this.planRefundsFailing.slice(0, 200)) : superOnly()
-    if (p === '/admin/subscriptions/waiting' && method === 'GET') return isSuper ? ok(200, { failingRefunds: this.planRefundsFailing.length, cancelsStuck: this.cancelsStuck }) : superOnly()
+    if (p === '/admin/subscriptions/waiting' && method === 'GET') return isSuper ? ok(200, { failingRefunds: this.planRefundsFailing.length, cancelsStuck: this.cancelsStuck, byHand: this.byHandItems.length }) : superOnly()
+    // SubscriptionAdmin.byHand / byHandDone / byHandResend (backend #155): super admins only
+    if (p === '/admin/subscriptions/by-hand' && method === 'GET') return isSuper ? ok(200, this.byHandItems.slice(0, 200)) : superOnly()
+    const byHand = p.match(/^\/admin\/subscriptions\/by-hand\/([^/]+)\/([^/]+)\/(done|resend)$/)
+    if (byHand && method === 'POST') {
+      if (!isSuper) return superOnly()
+      const kind = decodeURIComponent(byHand[1])
+      const refId = decodeURIComponent(byHand[2])
+      const note = typeof body?.note === 'string' ? body.note.trim() : ''
+      if (byHand[3] === 'done' && (note.length < 3 || note.length > 200)) return invalid({ note: '3 to 200 characters' })
+      const item = this.byHandItems.find((x) => x.kind === kind && x.refId === refId)
+      if (!item) return fail(404, 'NOT_WAITING', "This item isn't waiting for a person.")
+      if (byHand[3] === 'resend') {
+        if (kind !== 'PLAY_REPORT' && kind !== 'PLAY_REFUND_REPORT') return fail(409, 'NOT_RESENDABLE', 'Only Play reports are sent again; mark this one done when it is finished.')
+        if (kind === 'PLAY_REPORT' && this.byHandPinNoState.has(refId)) return fail(409, 'PIN_HAS_NO_STATE', "The salon's PIN code has no known state: fix it first.")
+      }
+      this.byHandItems = this.byHandItems.filter((x) => x !== item)
+      return ok(204)
+    }
     const settled = p.match(/^\/admin\/subscriptions\/refunds\/([^/]+)\/settled$/)
     if (settled && method === 'POST') {
       if (!isSuper) return superOnly()

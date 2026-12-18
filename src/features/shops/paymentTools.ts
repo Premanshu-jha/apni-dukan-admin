@@ -154,3 +154,62 @@ export function settledNoteProblem(note: string): string | null {
   if (t.length > 200) return 'At most 200 characters'
   return null
 }
+
+/** The By hand list's kinds in plain words (SubscriptionAdmin.ByHandItem.kind, backend #155). */
+export const BY_HAND_KINDS: Record<string, string> = {
+  CAPTURE_FAILED: "A plan change's payment Razorpay didn't capture",
+  PLAY_ORDER_REFUND_FAILED: "A Google Play refund that didn't go through",
+  PLAY_REFUND_REPORT: "A refund's report to Google that didn't go through",
+  PLAY_REPORT: "An in-app payment's report to Google",
+  CHARGE_NO_SALON: 'A Razorpay charge no salon has',
+  CHARGE_GONE_SHOP_UNKNOWN: "A charge to a closed shop, when it was made isn't known",
+  CHARGE_CLOSED_NO_PAYMENT: 'A charge to a closed shop with no usable payment',
+  PLAY_DROP_NO_REASON: 'Google charged a purchase the salon dropped',
+}
+
+/** Its state where it is kept, in words. */
+const BY_HAND_STATUS: Record<string, string> = {
+  FAILED: 'failed',
+  REFUSED: 'refused by Google',
+  NO_STATE: "the salon's PIN code has no state",
+  LATE: 'waiting over 20 hours',
+  OPEN: 'waiting',
+}
+
+export function byHandKindText(kind: string): string {
+  return BY_HAND_KINDS[kind] ?? kind
+}
+
+export function byHandStatusText(status: string): string {
+  return BY_HAND_STATUS[status] ?? status.toLowerCase()
+}
+
+/** How it was finished: 3 to 200 characters (SubscriptionAdmin.byHandDone). */
+export function byHandNoteProblem(note: string): string | null {
+  const t = note.trim()
+  if (t.length < 3) return 'Say how it was finished (e.g. "Refunded in Razorpay, 18 Dec")'
+  if (t.length > 200) return 'At most 200 characters'
+  return null
+}
+
+/** Done's and Resend's refusals (backend #155), in plain words. */
+export function byHandErrorText(e: unknown, action: 'done' | 'resend'): string {
+  if (isNetwork(e)) {
+    return action === 'done'
+      ? "Not sure it was marked: you're offline or the server can't be reached. Check the list, then try again."
+      : "Not sure it was sent: you're offline or the server can't be reached. Check the list, then try again."
+  }
+  if (e instanceof ApiError) {
+    switch (e.code) {
+      case 'NOT_WAITING':
+        return "This item isn't waiting any more (someone finished it, or it cleared by itself). The list now shows what is left."
+      case 'NOT_RESENDABLE':
+        return 'Only Google Play reports can be sent again. Mark this one done once it is finished.'
+      case 'PIN_HAS_NO_STATE':
+        return "The salon's PIN code has no known state, so the report can't go to Google. Fix the salon's PIN code first, then send it again."
+      case 'VALIDATION_FAILED':
+        return 'Say how it was finished: 3 to 200 characters.'
+    }
+  }
+  return explain(e)
+}
