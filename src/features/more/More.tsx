@@ -27,6 +27,8 @@ export function More() {
   const failingRefunds = payments?.failingRefunds ?? 0
   // AutoPay cancels Razorpay hasn't confirmed (backend #124): they may still charge
   const cancelsStuck = payments?.cancelsStuck ?? 0
+  // Payment items only a person can finish (the By hand list, backend #155)
+  const byHand = payments?.byHand ?? 0
   return (
     <Page title="More">
       <Card className="flex flex-col gap-1">
@@ -69,6 +71,7 @@ export function More() {
           <span className="flex items-center gap-2">
             {failingRefunds > 0 && <Pill tone="bad">{badgeText(failingRefunds)} failing</Pill>}
             {cancelsStuck > 0 && <Pill tone="bad">{badgeText(cancelsStuck)} not cancelled</Pill>}
+            {byHand > 0 && <Pill tone="bad">{badgeText(byHand)} by hand</Pill>}
             <span aria-hidden>›</span>
           </span>
         </Link>

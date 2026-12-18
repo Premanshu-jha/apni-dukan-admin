@@ -958,6 +958,40 @@ export interface SubscriptionsWaiting {
    * Missing from an older backend.
    */
   cancelsStuck?: number
+  /** Payment items only a person can finish (the By hand list, backend #155); missing from an older backend */
+  byHand?: number
+}
+
+/** The kinds of By hand items (SubscriptionAdmin.ByHandItem.kind, backend #155). */
+export type ByHandKind =
+  | 'CAPTURE_FAILED'
+  | 'PLAY_ORDER_REFUND_FAILED'
+  | 'PLAY_REFUND_REPORT'
+  | 'PLAY_REPORT'
+  | 'CHARGE_NO_SALON'
+  | 'CHARGE_GONE_SHOP_UNKNOWN'
+  | 'CHARGE_CLOSED_NO_PAYMENT'
+  | 'PLAY_DROP_NO_REASON'
+
+/**
+ * GET /admin/subscriptions/by-hand (SubscriptionAdmin.ByHandItem, backend #155): a payment item only a person can
+ * finish, oldest first. kind and refId name it (its actions' path).
+ */
+export interface ByHandItem {
+  kind: ByHandKind | string
+  refId: string
+  /** The salon, when known */
+  shopId: string | null
+  shopName: string | null
+  /** Its state where it is kept: FAILED, REFUSED, NO_STATE, LATE (a Play report pending over 20 hours), OPEN */
+  status: string
+  since: string
+  /** An id to find it by (Razorpay's order, Google's transaction…); null when none */
+  detail: string | null
+  /** What a person does, in plain words (the backend's) */
+  todo: string
+  /** DONE, and RESEND for Google Play reports */
+  actions: Array<'DONE' | 'RESEND' | string>
 }
 
 /**

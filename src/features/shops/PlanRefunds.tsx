@@ -17,7 +17,10 @@ import { cancelsStuckText, PLAN_REFUND_REASONS, PLAN_REFUNDS_MAX, rupeesOf, sett
 export function PlanRefunds() {
   const list = useSubscriptionRefundsFailing()
   const rows = list.data ?? []
-  const cancelsStuck = useSubscriptionsWaiting(true).data?.cancelsStuck ?? 0
+  const waiting = useSubscriptionsWaiting(true).data
+  const cancelsStuck = waiting?.cancelsStuck ?? 0
+  // The By hand list's count (backend #155); missing from an older backend: the entry without a number
+  const byHand = waiting?.byHand
   const [settling, setSettling] = useState<SubscriptionRefundFailing | null>(null)
   const [notice, setNotice] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null)
   const focusAfter = useFocusAfter()
@@ -25,8 +28,19 @@ export function PlanRefunds() {
     <Page title="Refunds failing (salon plans)" back="/more">
       <p className="text-sm text-muted">
         Refunds of salon plan payments that Razorpay keeps failing, newest first. Refund it in Razorpay&apos;s dashboard with the payment id: it leaves this list by
-        itself within about 10 minutes. Use Paid back by hand only for money returned outside Razorpay.
+        itself within about 10 minutes once Razorpay&apos;s refunds cover the full amount. Use Paid back by hand only for money returned outside Razorpay.
       </p>
+      {/* Deepak's 1 (backend #155): the other payment items only a person can finish */}
+      <Link
+        to="/payments/by-hand"
+        className="flex min-h-12 items-center justify-between rounded-xl border border-line bg-surface px-4 font-semibold hover:bg-raised"
+      >
+        <span>
+          By hand
+          {byHand !== undefined && <span className={byHand > 0 ? 'text-bad' : 'text-muted'}>{` (${byHand})`}</span>}
+        </span>
+        <span aria-hidden>›</span>
+      </Link>
       {cancelsStuck > 0 && (
         <Banner tone="bad">
           <span className="block font-semibold">{cancelsStuckText(cancelsStuck)}</span>
