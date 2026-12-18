@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { callbackCount } from './CallbacksWaiting'
+import { callbackCount, callbackCountFromCounts } from './CallbacksWaiting'
 import { callbackDueBy } from './labels'
 
 describe('a call-back is due by the next 10 am India time after it was asked (CallbackService.dueBy)', () => {
@@ -23,5 +23,16 @@ describe('"Call-backs waiting (2)" on the tickets list', () => {
   })
   it('a full first page with more to load: "(200+)"', () => {
     expect(callbackCount(Array.from({ length: 200 }, () => ({ overdue: false, dueAt: '2026-12-19T04:30:00Z' })), true, now)?.text).toBe('(200+)')
+  })
+})
+
+describe('the count from GET …/counts (callbacksWaiting, callbacksOverdue: backend PR #152)', () => {
+  it('missing: undefined (use the list); none: no count; some: red when one is overdue', () => {
+    expect(callbackCountFromCounts(undefined)).toBeUndefined()
+    expect(callbackCountFromCounts({})).toBeUndefined()
+    expect(callbackCountFromCounts({ callbacksWaiting: 0, callbacksOverdue: 0 })).toBeNull()
+    expect(callbackCountFromCounts({ callbacksWaiting: 3, callbacksOverdue: 0 })).toEqual({ text: '(3)', overdue: false })
+    expect(callbackCountFromCounts({ callbacksWaiting: 3, callbacksOverdue: 1 })).toEqual({ text: '(3)', overdue: true })
+    expect(callbackCountFromCounts({ callbacksWaiting: 250 })).toEqual({ text: '(250)', overdue: false })
   })
 })

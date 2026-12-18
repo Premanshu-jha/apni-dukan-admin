@@ -73,7 +73,7 @@ export const EVENT_LABELS: Record<string, string> = {
 
 /**
  * By when to call them back: the next 10 am India time after they asked (asked before 10: that day's), as
- * CallbackService.dueBy. The ticket itself doesn't carry the backend's callback_due_at, so its page works it out.
+ * CallbackService.dueBy. Only a fallback, for a backend without callbackDueAt (backend PR #152 sends the stored one).
  */
 export function callbackDueBy(askedAt: string): string {
   const asked = Date.parse(askedAt)

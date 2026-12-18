@@ -596,9 +596,10 @@ export const CALLBACKS_PAGE = 200
  * Call-backs waiting, oldest due first, a page at a time ("Show more call-backs"). Read again every 30 seconds while
  * the view is in front (never in the background), while no more than two pages are loaded.
  */
-export function useCallbacksWaiting() {
+export function useCallbacksWaiting(enabled: boolean = true) {
   return useInfiniteQuery({
     queryKey: keys.callbacks,
+    enabled,
     initialPageParam: null as CallbackWaiting | null,
     queryFn: ({ pageParam, signal }) => adminApi.callbacks(pageParam, signal),
     getNextPageParam: (last: CallbackWaiting[]) => (last.length < CALLBACKS_PAGE ? undefined : last[last.length - 1]),

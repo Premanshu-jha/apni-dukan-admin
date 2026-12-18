@@ -462,6 +462,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
         {t.callbackAt && (
           <CallBack
             askedAt={t.callbackAt}
+            dueAt={t.callbackDueAt ?? callbackDueBy(t.callbackAt)}
             doneAt={t.callbackDoneAt ?? null}
             phone={signInPhone}
             busy={calling}
@@ -1001,6 +1002,7 @@ function MoveSheet({ d, onClose, onStale, onDone }: { d: Detail; onClose: () => 
 /** A Pro owner asked us to call them back: when, their number, and "Called them" until it is marked done. */
 function CallBack({
   askedAt,
+  dueAt,
   doneAt,
   phone,
   busy,
@@ -1008,6 +1010,8 @@ function CallBack({
   onNoAnswer,
 }: {
   askedAt: string
+  /** callbackDueAt (backend PR #152), else worked out (callbackDueBy) */
+  dueAt: string
   doneAt: string | null
   phone: string | null
   busy: 'called' | 'no-answer' | null
@@ -1026,7 +1030,7 @@ function CallBack({
       <p className="flex flex-wrap items-center gap-2">
         <span className="font-semibold text-warn">Call-back asked {dateTimeIst(askedAt)}</span>
         {/* As on Call-backs waiting (Ananya) */}
-        <CallbackDue dueAt={callbackDueBy(askedAt)} now={Date.now()} />
+        <CallbackDue dueAt={dueAt} now={Date.now()} />
       </p>
       <p>
         Call them on their sign-in number

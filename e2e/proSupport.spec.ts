@@ -140,6 +140,8 @@ test('Call-backs waiting (backend #117): oldest due first with the number and sa
   const toCallbacks = page.getByRole('link', { name: /^Call-backs waiting/ })
   await expect(toCallbacks).toHaveText('Call-backs waiting (2) ›')
   await expect(toCallbacks.locator('span.text-bad')).toHaveText('(2)')
+  // From the counts (backend PR #152): the call-backs list itself isn't read for it
+  expect(api.calledTimes('GET', '/api/v1/admin/tickets/callbacks')).toBe(0)
   await toCallbacks.click()
   await expect(page).toHaveURL(/\/tickets\/callbacks$/)
   const items = page.getByRole('list', { name: 'Call-backs waiting' }).getByRole('listitem')
@@ -227,6 +229,40 @@ test("the ticket's call-back box says by when to call, as the list (Ananya): Cal
   const listDue = (await lateRow.getByText(/^Overdue: due /).textContent())!
   await page.goto(`/tickets/${late.id}`)
   await expect(page.getByText(listDue, { exact: true })).toBeVisible()
+})
+
+test('a backend without the counts\' callbacksWaiting: the link counts from the call-backs list instead', async ({ page, context, api }) => {
+  api.withoutCallbackFields = true
+  await asSupport(context, api)
+  api.addTicket({ subject: 'Call me', source: 'PARTNER', pro: true, requester: 'Ravi Owner', callbackAt: ago(0.001), profile: [] })
+  await page.goto('/tickets')
+  const toCallbacks = page.getByRole('link', { name: /^Call-backs waiting/ })
+  await expect(toCallbacks).toHaveText('Call-backs waiting (1) ›')
+  await expect(toCallbacks.locator('span.text-bad')).toHaveCount(0)
+  expect(api.calledTimes('GET', '/api/v1/admin/tickets/callbacks')).toBeGreaterThan(0)
+})
+
+test('callbackDueAt (backend PR #152): the ticket shows the stored time; an old call-back without one is overdue at once, in Overdue and its count', async ({ page, context, api }) => {
+  await asSupport(context, api)
+  // A stored time the 10 am rule would never give: the page shows the backend's, not its own
+  const stored = api.addTicket({ subject: 'Call me', source: 'PARTNER', pro: true, requester: 'Ravi Owner', callbackAt: ago(0.001), callbackDueAt: '2099-01-05T12:15:00Z', profile: [] })
+  await page.goto(`/tickets/${stored.id}`)
+  await expect(page.getByText('Call by Mon 5 Jan, 5:45 PM')).toBeVisible()
+
+  // An old call-back: due when it was asked
+  const old = api.addTicket({ subject: 'Old call', source: 'PARTNER', pro: true, requester: 'Lakshmi Owner', callbackAt: ago(2), callbackDueAt: null, profile: [] })
+  await page.goto(`/tickets/${old.id}`)
+  await expect(page.getByText(/^Overdue: due /)).toBeVisible()
+  await page.goto('/tickets')
+  await expect(page.getByRole('button', { name: 'Overdue (1)' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Due soon (1)' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Call-backs waiting/ })).toHaveText('Call-backs waiting (2) ›')
+  await page.getByRole('button', { name: 'Overdue (1)' }).click()
+  await expect(page.getByRole('link', { name: /Old call/ })).toContainText('Overdue since')
+  await expect(page.getByRole('link', { name: /Call me/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Due soon (1)' }).click()
+  await expect(page.getByRole('link', { name: /Call me/ })).toContainText('Due by Mon 5 Jan, 5:45 PM')
+  await expect(page.getByRole('link', { name: /Old call/ })).toHaveCount(0)
 })
 
 test('Call-backs waiting for a super admin: everyone\'s, with who holds each; the ticket opens from it', async ({ page, context, api }) => {
