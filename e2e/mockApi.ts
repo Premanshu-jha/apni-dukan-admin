@@ -1368,8 +1368,12 @@ export class MockApi {
       if (m[2] === '/no-answer' && method === 'POST') {
         if (support && t.assigneeId !== this.user.id) return fail(404, 'NOT_FOUND', 'Ticket not found.')
         if (!t.callbackAt || t.callbackDoneAt) return fail(409, 'WRONG_STATUS', "This isn't a call-back waiting.")
+        // CallbackStore.noAnswer (scenario 22.98): a second tap within 60 s (NO_ANSWER_TWICE) is the same try: ignored,
+        // the ticket answered unchanged
+        const now = Date.now()
+        if (t.callbackLastAttemptAt && Date.parse(t.callbackLastAttemptAt) > now - 60_000) return ok(200, detail(t))
         t.callbackAttempts = (t.callbackAttempts ?? 0) + 1
-        t.callbackLastAttemptAt = new Date().toISOString()
+        t.callbackLastAttemptAt = new Date(now).toISOString()
         t.events.push({ event: 'CALLBACK_NO_ANSWER', actor: this.user.name, detail: null, at: t.callbackLastAttemptAt })
         return ok(200, detail(t))
       }

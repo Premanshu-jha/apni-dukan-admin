@@ -22,7 +22,9 @@ function stateText(s: SalonSubscription): string {
     case 'TRIAL':
       return 'Free trial'
     case 'PAID':
-      return 'Paid (AutoPay off)'
+      // autoPayFailed: an AutoPay that isn't running, e.g. Google Play retrying a failed renewal (backend #149, N1),
+      // so "off" would be wrong while Google may still charge
+      return s.autoPayFailed ? 'Paid (AutoPay not running)' : 'Paid (AutoPay off)'
     case 'GRACE':
       // Hidden whenever payments are set up (enforced = paymentsReady); before that nobody can pay, so nobody is hidden
       return s.enforced ? `Not paid: hidden after ${payBy(s)}` : "Not paid: not hidden while payments aren't set up"
@@ -45,15 +47,20 @@ const CHANGE_STATUS: Record<string, string> = {
   APPROVED: 'the new AutoPay is approved; waiting for Razorpay to confirm it',
 }
 
+/** Paid past the trial's end (PlanRules.inTrial is false): a paid month is recorded after it. */
+function paidPastTrial(s: Pick<SalonSubscription, 'trialEndsAt' | 'paidUntil'>): boolean {
+  return !!s.trialEndsAt && !!s.paidUntil && Date.parse(s.paidUntil) > Date.parse(s.trialEndsAt)
+}
+
 /**
- * The free trial is the plan in effect (PlanRules.trialInEffect, backend ac92b3f): before its end, and after it while
- * nothing was paid and AutoPay's first charge is on its way. With AutoPay set up the state is AUTOPAY, not TRIAL.
+ * The free trial is the plan in effect, exactly as PlanRules.trialInEffect (backend b019c5b): before trial_ends_at
+ * whatever was paid (state PAID or AUTOPAY then), and after it while nothing was paid past it and AutoPay's first
+ * charge is on its way (autoPayOn: state AUTOPAY). With AutoPay set up the state is AUTOPAY, not TRIAL.
  */
 export function inFreeTrial(s: Pick<SalonSubscription, 'state' | 'trialEndsAt' | 'paidUntil'>, now: number): boolean {
   if (s.state === 'TRIAL') return true
-  if (s.state !== 'AUTOPAY' || !s.trialEndsAt) return false
-  const ends = Date.parse(s.trialEndsAt)
-  return now < ends || !s.paidUntil || Date.parse(s.paidUntil) <= ends
+  if (!s.trialEndsAt || s.state === 'NONE') return false
+  return now < Date.parse(s.trialEndsAt) || (s.state === 'AUTOPAY' && !paidPastTrial(s))
 }
 
 /**
@@ -65,7 +72,8 @@ export function headline(s: SalonSubscription, now: number): string {
   if (!inFreeTrial(s, now)) return `${stateText(s)} · ₹${s.pricePerMonth} a month`
   const trial = `Free trial (${planName(s.plans?.trialPlan ?? 'PRO')})`
   const autoPayPlan = s.plans?.autoPayPlan
-  if (!autoPayPlan) return `${trial} · no plan picked yet`
+  // Paid ahead without AutoPay: a plan was paid for (the Paid until line says to when), so not "no plan picked"
+  if (!autoPayPlan) return `${trial} · ${!paidPastTrial(s) ? 'no plan picked yet' : s.autoPayFailed ? 'AutoPay not running' : 'AutoPay off'}`
   const price = s.plans?.prices?.[autoPayPlan] ?? s.pricePerMonth
   const from = s.accessUntil ?? s.trialEndsAt
   return `${trial} · AutoPay: ${planName(autoPayPlan)} ₹${price} a month${from ? ` from ${dateIst(from)}` : ''}`
