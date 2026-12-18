@@ -65,13 +65,11 @@ describe('backend #124: cancels not confirmed, and Paid back by hand refused', (
     expect(cancelsStuckText(3)).toBe("3 AutoPay cancels Razorpay hasn't confirmed: they may still charge.")
     expect(STOP_PENDING_LINE).toMatch(/^AutoPay stop pending: .*tried again automatically/)
   })
-  it('a try on its way: check again in 10 minutes; Razorpay has one: its id and status, and not by hand', () => {
+  it('a try on its way: check again in 10 minutes; Razorpay has one: nothing more to do (Deepak)', () => {
     expect(settleErrorText(new ApiError(409, { code: 'REFUND_IN_PROGRESS', message: 'x' }))).toMatch(/check again in 10 minutes\.$/)
-    expect(settleErrorText(new ApiError(409, { code: 'REFUND_AT_RAZORPAY', message: 'x', details: { refundId: 'rfnd_9Q', status: 'processed' } }))).toBe(
-      "Razorpay already has a refund of this payment (rfnd_9Q): processed: the money is on its way back. Don't pay it back by hand: they would get the money twice.",
-    )
-    expect(settleErrorText(new ApiError(409, { code: 'REFUND_AT_RAZORPAY', message: 'x', details: { refundId: 'rfnd_1', status: 'pending' } }))).toMatch(/\(rfnd_1\): pending at Razorpay\./)
-    expect(settleErrorText(new ApiError(409, { code: 'REFUND_AT_RAZORPAY', message: 'x', details: {} }))).toMatch(/^Razorpay already has a refund of this payment\. Don't pay it back by hand/)
+    const atRazorpay = 'Razorpay already has a refund of this payment: nothing more to do, it leaves this list by itself.'
+    expect(settleErrorText(new ApiError(409, { code: 'REFUND_AT_RAZORPAY', message: 'x', details: { refundId: 'rfnd_9Q', status: 'processed' } }))).toBe(atRazorpay)
+    expect(settleErrorText(new ApiError(409, { code: 'REFUND_AT_RAZORPAY', message: 'x', details: {} }))).toBe(atRazorpay)
   })
 })
 

@@ -10,6 +10,7 @@ import { readsText } from '../../lib/labels'
 import { isSuperAdmin } from '../../lib/roles'
 import { storage } from '../../lib/storage'
 import { dateTimeIst } from '../../lib/time'
+import { UNDO_MS, useUndoable } from '../../lib/undoable'
 import { AttachIconButton, AttachmentPicker, MessageFiles, useAttachments } from './Attach'
 import { callbackDueBy, DELIVERY_LABELS, deliveryProblem, draftKey, EVENT_LABELS, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES } from './labels'
 import { Due, ReopenedLine } from './TicketList'
@@ -76,7 +77,8 @@ export function TicketDetail() {
       </Page>
     )
   }
-  return <Loaded d={ticket.data!} stale={ticket.isError} refetch={() => void ticket.refetch()} />
+  // One per ticket: a Called them still in its 5 s (useUndoable) is sent for its own ticket before another shows
+  return <Loaded key={ticket.data!.ticket.id} d={ticket.data!} stale={ticket.isError} refetch={() => void ticket.refetch()} />
 }
 
 function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () => void }) {
@@ -122,6 +124,9 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
   const [retryOffline, setRetryOffline] = useState(false)
   const [forgetting, setForgetting] = useState(false)
   const [calling, setCalling] = useState<'called' | 'no-answer' | null>(null)
+  // Called them / No answer wait 5 s with Undo, as on Call-backs waiting (Deepak): the backend can't take them back
+  const undoable = useUndoable()
+  const callWaiting = undoable.waiting as 'called' | 'no-answer' | null
   // Support's read-only summary of the person's salon plan (backend e42a052); nothing when they work in no salon
   const shopPlan = useTicketShopPlan(t.id)
   // The number a call-back goes to: their sign-in number, from the Account section
@@ -227,6 +232,21 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
    * A Pro owner's "Call me back": "Called them" (done), or "No answer" (a try nobody answered: it stays waiting). 409
    * WRONG_STATUS: someone marked it meanwhile.
    */
+  function markLater(how: 'called' | 'no-answer') {
+    if (calling || undoable.waiting) return
+    if (!undoable.start(how, () => void markCalled(how))) return
+    setNotice(null)
+    setError(null)
+    // The line with Undo takes focus: a second tap doesn't land on anything that acts
+    requestAnimationFrame(() => document.getElementById('callback-waiting')?.focus())
+  }
+
+  function undoCall() {
+    const how = callWaiting
+    if (!undoable.undo()) return
+    setNotice(how === 'called' ? 'Undone: not marked as called back.' : 'Undone: no try noted.')
+  }
+
   async function markCalled(how: 'called' | 'no-answer' = 'called') {
     if (calling) return
     setCalling(how)
@@ -466,8 +486,10 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             doneAt={t.callbackDoneAt ?? null}
             phone={signInPhone}
             busy={calling}
-            onCalled={() => void markCalled('called')}
-            onNoAnswer={() => void markCalled('no-answer')}
+            waiting={callWaiting}
+            onCalled={() => markLater('called')}
+            onNoAnswer={() => markLater('no-answer')}
+            onUndo={undoCall}
           />
         )}
         {(t.dueBy || t.notAcknowledged) && (
@@ -1006,8 +1028,10 @@ function CallBack({
   doneAt,
   phone,
   busy,
+  waiting,
   onCalled,
   onNoAnswer,
+  onUndo,
 }: {
   askedAt: string
   /** callbackDueAt (backend PR #152), else worked out (callbackDueBy) */
@@ -1015,8 +1039,11 @@ function CallBack({
   doneAt: string | null
   phone: string | null
   busy: 'called' | 'no-answer' | null
+  /** Called them / No answer waiting its 5 s (Undo) */
+  waiting: 'called' | 'no-answer' | null
   onCalled: () => void
   onNoAnswer: () => void
+  onUndo: () => void
 }) {
   if (doneAt) {
     return (
@@ -1046,11 +1073,19 @@ function CallBack({
         )}
         . Then tap Called them. Nobody picked up? Tap No answer and try again later.
       </p>
+      {waiting && (
+        <div id="callback-waiting" tabIndex={-1} role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-brand">
+          <span>{waiting === 'called' ? `Marking as called back in ${Math.round(UNDO_MS / 1000)} seconds.` : `Noting no answer in ${Math.round(UNDO_MS / 1000)} seconds.`}</span>
+          <Button variant="secondary" className="text-sm" onClick={onUndo}>
+            Undo
+          </Button>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" className="flex-1 text-sm" busy={busy === 'called'} disabled={busy === 'no-answer'} onClick={onCalled}>
+        <Button variant="secondary" className="flex-1 text-sm" busy={busy === 'called'} disabled={waiting !== null || busy === 'no-answer'} onClick={onCalled}>
           Called them
         </Button>
-        <Button variant="secondary" className="flex-1 text-sm" busy={busy === 'no-answer'} disabled={busy === 'called'} onClick={onNoAnswer}>
+        <Button variant="secondary" className="flex-1 text-sm" busy={busy === 'no-answer'} disabled={waiting !== null || busy === 'called'} onClick={onNoAnswer}>
           No answer
         </Button>
       </div>

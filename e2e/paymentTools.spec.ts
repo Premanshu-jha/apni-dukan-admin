@@ -185,7 +185,7 @@ test('backend #124: AutoPay cancels Razorpay has not confirmed in More and on Re
   await expect(sheet.getByRole('alert')).toHaveText("A refund try is on its way to Razorpay right now. Don't pay it back by hand yet: check again in 10 minutes.")
   api.failOnce.set('/settled', { status: 409, code: 'REFUND_AT_RAZORPAY', message: 'x', details: { refundId: 'rfnd_9Q', status: 'pending' } })
   await sheet.getByRole('button', { name: 'Mark paid back' }).click()
-  await expect(sheet.getByRole('alert')).toHaveText("Razorpay already has a refund of this payment (rfnd_9Q): pending at Razorpay. Don't pay it back by hand: they would get the money twice.")
+  await expect(sheet.getByRole('alert')).toHaveText('Razorpay already has a refund of this payment: nothing more to do, it leaves this list by itself.')
   expect(api.planRefundsFailing).toHaveLength(1)
   await sheet.getByRole('button', { name: 'Not yet' }).click()
 
