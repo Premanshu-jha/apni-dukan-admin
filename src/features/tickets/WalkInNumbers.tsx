@@ -4,7 +4,8 @@ import { isNetwork, phoneError } from '../../api/errors'
 import type { WalkInHolder, WalkInNumberDeleted } from '../../api/types'
 import { Banner, Button, Field, Sheet } from '../../components/ui'
 import { normalizePhone } from '../../lib/phone'
-import { deletedText, heldText, lookupErrorText, runErrorText, salonLabel, shownNumber, WHAT_GOES_EACH, WHAT_STAYS } from '../shops/walkInNumber'
+import { WalkInWhatsAppStatus } from '../../components/WalkInWhatsAppStatus'
+import { deletedText, heldText, LOYALTY_ONLY_NOTE, lookupErrorText, loyaltyOnly, runErrorText, salonLabel, shownNumber, WHAT_GOES_EACH, WHAT_STAYS } from '../shops/walkInNumber'
 
 /** The lookup lists at most this many salons (SalonSupportService.LOOKUP_SALONS). */
 const LOOKUP_MAX = 50
@@ -107,6 +108,7 @@ export function WalkInNumberSheet({ prefill, onClose }: { prefill: string | null
         {step.at === 'enter' && (
           <form onSubmit={(e) => void lookup(e)} noValidate className="flex flex-col gap-4">
             <p className="text-sm text-muted">Someone who visited a salon as a walk-in wants their number deleted there. Find the salons that have it.</p>
+            <WalkInWhatsAppStatus />
             <Field
               id="walk-in-lookup-phone"
               autoFocus
@@ -144,7 +146,7 @@ export function WalkInNumberSheet({ prefill, onClose }: { prefill: string | null
             <Banner tone="warn">
               <span className="block font-semibold">No salon has {shownNumber(step.phone)}</span>
               <span className="mt-1 block">
-                No walk-in visit or birthday at any salon has this number, so there is nothing to delete. Check the number with them.
+                No walk-in visit, birthday or loyalty at any salon has this number, so there is nothing to delete. Check the number with them.
               </span>
             </Banner>
             <div className="flex gap-2">
@@ -208,7 +210,7 @@ export function WalkInNumberSheet({ prefill, onClose }: { prefill: string | null
                   <span className="font-semibold [overflow-wrap:anywhere]">{salonLabel(r.holder.shopCode, r.holder.salonName)}</span>
                   {r.state === 'waiting' && <span className="text-muted">Waiting…</span>}
                   {r.state === 'deleting' && <span className="text-muted">Deleting…</span>}
-                  {r.state === 'done' && r.result && <span className="text-good">{deletedText(r.result)}</span>}
+                  {r.state === 'done' && r.result && <span className="text-good">{deletedText(r.result, r.holder)}</span>}
                   {r.state === 'failed' && (
                     <span className="text-bad">
                       {isNetwork(r.error)
@@ -289,6 +291,7 @@ function PickSalons({
             <span className="flex min-w-0 flex-col">
               <span className="font-semibold [overflow-wrap:anywhere]">{salonLabel(h.shopCode, h.salonName)}</span>
               <span className="text-muted">{heldText(h)}</span>
+              {loyaltyOnly(h) && <span className="mt-1">{LOYALTY_ONLY_NOTE}</span>}
             </span>
           </label>
         ))}

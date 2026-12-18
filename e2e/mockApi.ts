@@ -75,9 +75,46 @@ export interface MockTicket {
   requestHash?: string
   /** A ticket made by hand with a phone: support confirmed it is their own (tickets.phone_confirmed). */
   phoneConfirmed?: boolean
+  /** From someone of a Pro salon (tickets.pro, priority support). */
+  pro?: boolean
+  /** A Pro owner's "Call me back" (callback_at) and when support marked it called (callback_done_at). */
+  callbackAt?: string | null
+  callbackDoneAt?: string | null
+  /** callback_due_at: left out, worked out when asked (the next 10 am India time); null: an old call-back without one */
+  callbackDueAt?: string | null
+  /** The tries nobody answered (No answer, backend e42a052) and the last one's time. */
+  callbackAttempts?: number
+  callbackLastAttemptAt?: string | null
+  /** GET …/shop-plan's answer (the person's salon plan); missing: they work in no salon (404 SALON_NOT_FOUND). */
+  shopPlan?: Json
+  /** The salon a call-back's owner owns now (CallbackService.Waiting); missing: none. */
+  callbackSalon?: { shopId: string; name: string } | null
 }
 
 /** A delivery as the backend answers it (the fake keeps which message it belongs to in messageSeq). */
+/** CallbackService.dueBy: the next 10 am India time after it was asked (before 10: that day's). */
+function callbackDueBy(asked: string): string {
+  const ist = new Date(new Date(asked).getTime() + 330 * 60_000)
+  const ten = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate(), 10) - 330 * 60_000
+  return new Date(ten > new Date(asked).getTime() ? ten : ten + 86_400_000).toISOString()
+}
+
+/** The call-back's due time as the backend sends it (backend PR #152): stored, or for an old one callbackAt itself. */
+export function callbackDue(t: Pick<MockTicket, 'callbackAt' | 'callbackDueAt'>): string | null {
+  if (!t.callbackAt) return null
+  return t.callbackDueAt === null ? t.callbackAt : t.callbackDueAt ?? callbackDueBy(t.callbackAt)
+}
+
+/** A call-back waiting (asked, not called): in Due soon / Overdue by its own due time (TicketStore.list). */
+function callbackWaitingDue(t: MockTicket): number | null {
+  return t.callbackAt && !t.callbackDoneAt && t.status !== 'RESOLVED' ? Date.parse(callbackDue(t)!) : null
+}
+
+/** SubscriptionAdmin.rupees: "₹1,999", or "₹333.50" with paise. */
+function mockRupees(paise: number): string {
+  return paise % 100 === 0 ? `₹${(paise / 100).toLocaleString('en-IN')}` : `₹${(paise / 100).toFixed(2)}`
+}
+
 function withoutSeq(d: Json): Json {
   const out = { ...d }
   delete out.messageSeq
@@ -340,7 +377,32 @@ export class MockApi {
   /** Salons whose owner signed in with an OTP test number (ShopAdminService.endTrialNow allows only these). */
   testSalons = new Set<string>()
   /** SUBSCRIPTIONS_ENFORCED: unpaid salons really hidden. */
+  /** Payments set up (Razorpay's keys and plan): then an unpaid salon is hidden (enforced = paymentsReady). */
   subscriptionsEnforced = false
+  /** A salon's plans (SubscriptionService.PlansView) and Google Play AutoPay, over the default (Grow, nothing waiting). */
+  subscriptionPlans = new Map<string, { plans?: Json; googlePlay?: boolean }>()
+  /**
+   * Check payment again (SubscriptionService.checkPayments, backend #117): per salon, its paid invoices at Razorpay and
+   * the ones whose webhook was lost (applied once, then gone).
+   */
+  razorpayInvoices = new Map<string, { paid: number; missed: Array<{ paymentId: string; periodEnd: string; result: string }> }>()
+  /** Walk-ins' WhatsApp set up (GET /admin/system/whatsapp {live}); null: a backend without it (404). */
+  walkInWhatsAppLive: boolean | null = false
+  /** Stop AutoPay leaves the cancel unconfirmed by Razorpay: autoPayStopPending on its answer and the GET (backend #124). */
+  stopAutoPayPending = false
+  /** Stop AutoPay leaves a Google Play stop unconfirmed by Google (googlePlayStopPending, backend e42a052). */
+  stopGooglePlayPending = false
+  playStopPendingShops = new Set<string>()
+  /** Salons whose AutoPay cancel Razorpay hasn't confirmed yet (autoPayStopPending). */
+  stopPendingShops = new Set<string>()
+  /** AutoPay cancels Razorpay hasn't confirmed after 3 tries or an hour (the menu's cancelsStuck, M3). */
+  cancelsStuck = 0
+  /** Salon plans' refunds that aren't going through (SubscriptionAdmin.failingRefunds), newest first. */
+  planRefundsFailing: Json[] = []
+  /** The By hand list (backend #155): SubscriptionAdmin.ByHandItem, oldest first as given. */
+  byHandItems: Json[] = []
+  /** By hand Play reports (refIds) whose salon's PIN code still has no state: Send again answers 409 PIN_HAS_NO_STATE. */
+  byHandPinNoState = new Set<string>()
   extra = new Map<string, ShopExtra>()
   /** Shops (ids) the signed-in admin works in (owner, helper or barber): decisions and notes answer 403 OWN_SHOP. */
   memberOf = new Set<string>()
@@ -456,9 +518,10 @@ export class MockApi {
   customers = new Map<string, { customerId: string; blockedUntil: string | null; strikes: Json[] }>()
   /**
    * Walk-in numbers a salon holds (M11), by `${shopId}:${phone}`: how many of its walk-in visits have the number and
-   * whether a birthday is saved for it. The delete takes them (SalonSupportService.deleteWalkInNumber).
+   * whether a birthday is saved for it; `loyalty`: Pro loyalty visits or rewards kept for it (backend #120). The delete
+   * takes them all (SalonSupportService.deleteWalkInNumber) and answers only {walkIns, birthday}.
    */
-  walkInNumbers = new Map<string, { walkIns: number; birthday: boolean }>()
+  walkInNumbers = new Map<string, { walkIns: number; birthday: boolean; loyalty?: boolean }>()
   /** Walk-in number lookups made per person this hour (SalonSupportService.LOOKUPS_PER_HOUR: 30, then 429). */
   walkInLookups = new Map<string, number>()
   /** Seconds left in the hour, sent as Retry-After with the 429 (RateLimiter.secondsLeft). */
@@ -915,8 +978,126 @@ export class MockApi {
       })
     }
 
+    // AdminSystemController (backend fix/panel2-kiran): walk-ins' WhatsApp live, for anyone on the team; 404 on an
+    // older backend (`walkInWhatsAppLive` null)
+    if (p === '/admin/system/whatsapp' && method === 'GET') {
+      return this.walkInWhatsAppLive === null ? fail(404, 'NOT_FOUND', 'Not found.') : ok(200, { live: this.walkInWhatsAppLive })
+    }
+
     // ---------- support tickets (TicketService) ----------
     const support = this.user.adminRole === 'ADMIN' && this.user.designation === 'SUPPORT'
+    // M13 (TicketAdminController / SupportAccountDeletion, backend #122): support deletes an account on a verified
+    // request, from its ticket, in two steps. The body's bean validation first (400 VALIDATION_FAILED userId), then
+    // support people and super admins only (403 SUPPORT_ONLY, field agents too), the ticket (404 NOT_FOUND; a support
+    // person's only when it is theirs), the hour's 30 (429 with Retry-After; 503 SERVICE_BUSY: `busy`), then the account
+    const deletion = p.match(/^\/admin\/tickets\/([^/]+)\/account-deletion(\/check|\/send-code|\/verify-code)?$/)
+    if (deletion && method === 'POST') {
+      const checking = deletion[2] === '/check'
+      const sendingCode = deletion[2] === '/send-code'
+      const verifying = deletion[2] === '/verify-code'
+      if (!checking && !sendingCode && (typeof body?.userId !== 'string' || !body.userId)) return invalid({ userId: 'must not be null' })
+      if (verifying && !/^\d{6}$/.test(String(body?.code ?? ''))) return invalid({ code: 'must match "\\d{6}"' })
+      if (!support && !isSuper) return fail(403, 'SUPPORT_ONLY', 'Only support can do this.')
+      const t = this.tickets.find((x) => x.id === decodeURIComponent(deletion[1]))
+      if (!t || (support && t.assigneeId !== this.user.id)) return fail(404, 'NOT_FOUND', 'Ticket not found')
+      const made = (this.accountDeletionCalls.get(this.user.id) ?? 0) + 1
+      if (made > 30) {
+        return ok(429, { code: 'TOO_MANY_REQUESTS', message: 'Too many account deletions in the last hour. Please try again a little later.', details: {} },
+          { 'Retry-After': String(this.accountDeletionRetryAfter) })
+      }
+      this.accountDeletionCalls.set(this.user.id, made)
+      // N1 (backend #126): send-code and verify-code, for a ticket made by hand only
+      if (sendingCode || verifying) {
+        if (t.source !== 'EMAIL_MANUAL') return fail(409, 'CODE_NOT_NEEDED', 'This request came from the app, WhatsApp or the account\'s email: no code is needed.')
+        const named = this.namedAccount(t)
+        if (named === null) return fail(404, 'ACCOUNT_NOT_FOUND', "This ticket doesn't name a Clozest account (or it was deleted already).")
+        if (sendingCode) {
+          const a = this.deletionAccounts.get(named)
+          if (a?.team) return fail(409, 'TEAM_MEMBER', 'This account is on the Apni Dukan team. Take it off the team first.')
+          if (a?.refusal) return fail(409, a.refusal.code, a.refusal.message, a.refusal.details ?? {})
+          const phone = a?.phone ?? Object.entries(this.accountsByPhone).find(([, v]) => v.id === named)?.[0] ?? '9811122233'
+          const recent = (this.deletionCodesSent.get(phone) ?? []).filter((at) => at > Date.now() - 600_000)
+          if (recent.length >= 3) return ok(429, { code: 'TOO_MANY_CODES', message: 'Too many codes. Try again later.', details: {} }, { 'Retry-After': '420' })
+          // M1 (backend 823f1d6): the support code's own template not set: nothing made or sent, nothing on the ticket
+          if (this.supportCodeSmsOff) return ok(503, { code: 'SUPPORT_CODE_SMS_OFF', message: "The support code SMS isn't set up yet (MSG91_SUPPORT_CODE_TEMPLATE_ID). Verify this request another way, or ask the owner to set it up.", details: {} })
+          if (this.smsPaused) return ok(503, { code: 'SMS_PAUSED', message: "We can't send codes right now. Please try again later.", details: {} }, { 'Retry-After': '3600' })
+          this.deletionCodesSent.set(phone, [...recent, Date.now()])
+          this.deletionCodes.set(t.id, { userId: named, code: MockApi.DELETION_CODE, tries: 0, sentAt: Date.now() })
+          t.events.push({ event: 'ACCOUNT_CODE_SENT', actor: this.user.name, detail: 'A code was sent by SMS to the account\'s phone, to confirm the deletion request', at: new Date().toISOString() })
+          return ok(202, { userId: named, sentTo: `ending ${phone.slice(-2)}` })
+        }
+        if (named !== body.userId) return fail(409, 'ACCOUNT_CHANGED', 'This ticket now names another account. Check it again.')
+        const c = this.deletionCodes.get(t.id)
+        if (!c || c.userId !== named || Date.now() - c.sentAt > 600_000) return fail(400, 'CODE_EXPIRED', 'This code has expired. Ask for a new one.')
+        if (body.code !== c.code) {
+          c.tries += 1
+          if (c.tries >= 5) {
+            this.deletionCodes.delete(t.id)
+            return ok(429, { code: 'TOO_MANY_ATTEMPTS', message: 'Too many wrong codes. Ask for a new one.', details: {} }, { 'Retry-After': '1' })
+          }
+          return fail(400, 'WRONG_CODE', 'That code is not correct', { attemptsLeft: 5 - c.tries })
+        }
+        this.deletionCodes.delete(t.id)
+        const until = new Date(Date.now() + 30 * 60_000).toISOString()
+        this.deletionCodeVerified.set(t.id, { userId: named, until })
+        t.events.push({ event: 'ACCOUNT_CODE_VERIFIED', actor: this.user.name, detail: "The account's owner read back the code sent to the account's phone", at: new Date().toISOString() })
+        return ok(200, { userId: named, verifiedUntil: until })
+      }
+      const accountOf = this.accountOfTicket(t)
+      if ('codeNeeded' in accountOf) return fail(409, 'CODE_NEEDED', "Send a code to the account's phone and enter the code the person reads out to you.")
+      if ('refused' in accountOf) return fail(409, 'REQUEST_NOT_VERIFIED', "We can't be sure this request came from the account's owner. Ask them to write from the app, from WhatsApp on the account's number, or from the account's email.")
+      const notFound = () => fail(404, 'ACCOUNT_NOT_FOUND', "This ticket doesn't name a Clozest account (or it was deleted already).")
+      const canDelete = (id: string) => {
+        const a = this.deletionAccounts.get(id)
+        if (a?.team) return fail(409, 'TEAM_MEMBER', 'This account is on the Apni Dukan team. Take it off the team first.')
+        if (a?.refusal) return fail(409, a.refusal.code, a.refusal.message, a.refusal.details ?? {})
+        return null
+      }
+      if (checking) {
+        if (accountOf.id === null) {
+          // Deleted from this ticket already: a second check says so (AccountDeletionLog.deletedFrom)
+          if (t.requesterId && this.deletedBySupport(t.requesterId)) return ok(200, { userId: t.requesterId, kind: 'CUSTOMER', name: null, shop: null, deleted: true })
+          return notFound()
+        }
+        const refused = canDelete(accountOf.id)
+        if (refused) return refused
+        const a = this.deletionAccounts.get(accountOf.id)
+        const shop = a?.shop ?? null
+        return ok(200, { userId: accountOf.id, kind: shop ? 'SHOP_OWNER' : 'CUSTOMER', name: a ? a.name : t.requester, shop, deleted: false })
+      }
+      const userId = String(body.userId)
+      // Under the account's lock: deleted before (a second tap, two people at once) answers alreadyDeleted
+      if (!this.accountLive(userId)) {
+        if (this.deletedBySupport(userId)) return ok(200, { userId, shopClosed: null, autoPayStopped: false, autoPayStopPending: false, googlePlayStopped: false, googlePlayStopPending: false, alreadyDeleted: true })
+        return notFound()
+      }
+      if (accountOf.id === null) return notFound()
+      if (accountOf.id !== userId) return fail(409, 'ACCOUNT_CHANGED', 'This ticket now names another account. Check it again.')
+      const refused = canDelete(userId)
+      if (refused) return refused
+      const a = this.deletionAccounts.get(userId) ?? { name: t.requester }
+      const shop = (a.shop ?? null) as Json | null
+      // The owner's own close first (OwnedShops.closeForAccountDeletion), then the app's own deletion
+      if (shop) {
+        const mine = this.shops.find((x) => x.id === shop.shopId)
+        if (mine) mine.status = 'CLOSED'
+      }
+      this.deletionAccounts.set(userId, { ...a, active: false, shop: null })
+      this.deletedFromTickets.add(`${t.number}:${userId}`)
+      const now = new Date().toISOString()
+      t.events.push({ event: 'ACCOUNT_DELETED', actor: this.user.name, detail: shop ? 'Their account was deleted on their request, after their shop was closed' : 'Their account was deleted on their request', at: now })
+      if (t.requesterId === userId) {
+        // As the ticket reads once the account is anonymised: no account to reply to in the app or by its email
+        t.requester = 'Deleted account'
+        t.requesterEmail = null
+        t.profile = []
+      }
+      // autoPayStopPending: the cancel was asked of Razorpay and it hasn't confirmed yet (retried by the hourly job)
+      const autoPayStopped = shop ? shop.autoPay === true : false
+      const googlePlayStopped = shop ? shop.googlePlay === true : false
+      return ok(200, { userId, shopClosed: shop ? shop.shopId : null, autoPayStopped, autoPayStopPending: autoPayStopped && a.autoPayStopPending === true, googlePlayStopped, googlePlayStopPending: googlePlayStopped && a.googlePlayStopPending === true, alreadyDeleted: false })
+    }
+
     if (p.startsWith('/admin/tickets')) {
       if (!support && !isSuper) return fail(404, 'NOT_FOUND', 'Not found.')
       const names = (id: string | null) => (id === null ? null : (this.team.find((m) => m.userId === id)?.name as string | undefined) ?? 'Someone')
@@ -924,12 +1105,16 @@ export class MockApi {
         id: t.id, number: t.number, subject: t.subject, status: t.status, source: t.source, requester: t.requester,
         assigneeId: t.assigneeId, assigneeName: names(t.assigneeId), createdAt: t.createdAt, lastMessageAt: t.lastMessageAt,
         requesterPhone: t.whatsapp?.wa ? shownPhone(t.whatsapp.wa) : null,
-        // The grievance promise: resolved within 15 days of coming in, or of the last reopen (TicketService.DUE_DAYS)
-        dueBy: t.status === 'RESOLVED' ? null : new Date(new Date(t.reopenedAt ?? t.createdAt).getTime() + 15 * 86_400_000).toISOString(),
+        // The grievance promise: resolved within 15 days of coming in, or of the last reopen (TicketService.DUE_DAYS); a
+        // call-back waiting: its own due time (TicketService.summary)
+        dueBy: t.status === 'RESOLVED' ? null : callbackWaitingDue(t) !== null ? callbackDue(t)
+          : new Date(new Date(t.reopenedAt ?? t.createdAt).getTime() + 15 * 86_400_000).toISOString(),
         notAcknowledged: t.notAcknowledged ?? false,
         reopenedAt: t.reopenedAt ?? null,
         tellBy: t.notAcknowledged ? new Date(new Date(t.reopenedAt ?? t.createdAt).getTime() + 86_400_000).toISOString() : null,
         preview: null as string | null, previewFrom: null as string | null, unread: false,
+        pro: t.pro ?? false, callbackAt: t.callbackAt ?? null, callbackDoneAt: t.callbackDoneAt ?? null,
+        ...(this.withoutCallbackFields ? {} : { callbackDueAt: callbackDue(t) }),
       })
       // Lists and search (TicketStore.previews): the newest message's first 140 characters, and whether they wrote after
       // support last opened it
@@ -950,7 +1135,7 @@ export class MockApi {
       const older = (x: Json): Json => {
         if (!this.olderBackend) return x
         const out = { ...x }
-        for (const k of ['requesterPhone', 'dueBy', 'notAcknowledged', 'replyVia', 'whatsapp', 'matchedByWhatsApp', 'reopenedAt', 'preview', 'previewFrom', 'unread', 'previewBy', 'previewById', 'toTell', 'tellBy']) delete out[k]
+        for (const k of ['requesterPhone', 'dueBy', 'notAcknowledged', 'replyVia', 'whatsapp', 'matchedByWhatsApp', 'reopenedAt', 'preview', 'previewFrom', 'unread', 'previewBy', 'previewById', 'toTell', 'tellBy', 'pro', 'callbackAt', 'callbackDoneAt', 'callbackDueAt']) delete out[k]
         if (out.ticket) out.ticket = older(out.ticket as Json)
         if (Array.isArray(out.messages)) out.messages = (out.messages as Json[]).map((m) => {
           const n = { ...m }
@@ -1028,25 +1213,36 @@ export class MockApi {
         // TO_TELL keeps resolved ones too (until "I've sent the acknowledgement"), as V117
         const statuses = view === 'OPEN' ? ['OPEN'] : view === 'WAITING' ? ['WAITING'] : view === 'RESOLVED' ? ['RESOLVED'] : view === 'TO_TELL' ? ['OPEN', 'WAITING', 'RESOLVED'] : ['OPEN', 'WAITING']
         const assignee = support ? this.user.id : url.searchParams.get('assignee')
-        // DUE_SOON: 12 to 15 days since it came in; OVERDUE: over 15 (TicketService.list)
+        // DUE_SOON: 12 to 15 days since it came in; OVERDUE: over 15 (TicketService.list); and the call-backs waiting by
+        // their own due time: past it Overdue, before it Due soon (TicketStore.list, backend PR #152)
         const age = (t: MockTicket) => (Date.now() - new Date(t.reopenedAt ?? t.createdAt).getTime()) / 86_400_000
+        const cb = (t: MockTicket) => callbackWaitingDue(t)
         const rows = this.tickets
           .filter((t) => statuses.includes(t.status))
-          .filter((t) => (view === 'OVERDUE' ? age(t) > 15 : view === 'DUE_SOON' ? age(t) > 12 && age(t) <= 15 : true))
+          .filter((t) => (view === 'OVERDUE' ? age(t) > 15 || (cb(t) !== null && cb(t)! <= Date.now())
+            : view === 'DUE_SOON' ? (age(t) > 12 && age(t) <= 15) || (cb(t) !== null && cb(t)! > Date.now()) : true))
           // TO_TELL ("Tell them yourself"): not acknowledged (resolved ones too)
           .filter((t) => view !== 'TO_TELL' || t.notAcknowledged === true)
           .filter((t) => (view === 'UNASSIGNED' ? t.assigneeId === null : assignee ? t.assigneeId === assignee : true))
-          .sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt) || a.id.localeCompare(b.id))
+          // ?pro=true: only tickets from Pro salons (TicketStore.list: AND pro)
+          .filter((t) => url.searchParams.get('pro') !== 'true' || t.pro === true)
+          // TicketStore.list (backend #117): Pro salons' tickets first on every page, then newest activity, then id
+          .sort((a, b) => Number(b.pro === true) - Number(a.pro === true) || b.lastMessageAt.localeCompare(a.lastMessageAt) || a.id.localeCompare(b.id))
         const before = url.searchParams.get('before')
         const beforeId = url.searchParams.get('beforeId')
+        // beforePro: the previous page's last ticket's pro; left out: read from that ticket
+        const beforeProParam = url.searchParams.get('beforePro')
         if (view === 'TO_TELL') {
           // One page, the most urgent first (TicketStore.list: by when the 24 hours run out)
           if (before) return ok(200, [])
           const from = (t: MockTicket) => t.reopenedAt ?? t.createdAt
           return ok(200, [...rows].sort((a, b) => from(a).localeCompare(from(b)) || a.id.localeCompare(b.id)).slice(0, 50).map(listed).map(older))
         }
-        // As TicketStore.list: after the cursor by time, then by id among equal times (a row that moved doesn't matter)
-        const after = before ? rows.filter((t) => t.lastMessageAt < before || (t.lastMessageAt === before && t.id > String(beforeId))) : rows
+        // As TicketStore.list: after the cursor (pro, lastMessageAt, id): the rest of its group by time, then by id among
+        // equal times, then every non-Pro ticket after a Pro one (a row that moved doesn't matter)
+        const beforePro = beforeProParam !== null ? beforeProParam === 'true' : this.tickets.find((x) => x.id === beforeId)?.pro === true
+        const later = (t: MockTicket) => t.lastMessageAt < before! || (t.lastMessageAt === before && t.id > String(beforeId))
+        const after = before ? rows.filter((t) => ((t.pro === true) === beforePro ? later(t) : beforePro && t.pro !== true)) : rows
         return ok(200, after.slice(0, 50).map(listed).map(older))
       }
       if (p === '/admin/tickets/whatsapp' && method === 'GET') {
@@ -1141,8 +1337,14 @@ export class MockApi {
         // TicketService.counts: a support person's own, a super admin's everyone's
         const theirs = this.tickets.filter((t) => t.status !== 'RESOLVED' && (isSuper || t.assigneeId === this.user.id))
         const age = (t: MockTicket) => (Date.now() - new Date(t.reopenedAt ?? t.createdAt).getTime()) / 86_400_000
+        const now = Date.now()
+        const cbLate = (t: MockTicket) => callbackWaitingDue(t) !== null && callbackWaitingDue(t)! <= now
+        const cbSoon = (t: MockTicket) => callbackWaitingDue(t) !== null && callbackWaitingDue(t)! > now
         return ok(200, this.olderBackend ? { mineOpen, unassigned } : {
-          mineOpen, unassigned, dueSoon: theirs.filter((t) => age(t) > 12 && age(t) <= 15).length, overdue: theirs.filter((t) => age(t) > 15).length,
+          mineOpen, unassigned,
+          // With the call-backs by their own due time (TicketStore.CALLBACKS_DUE_SOON / CALLBACKS_OVERDUE), each once
+          dueSoon: theirs.filter((t) => (age(t) > 12 && age(t) <= 15) || cbSoon(t)).length, overdue: theirs.filter((t) => age(t) > 15 || cbLate(t)).length,
+          ...(this.withoutCallbackFields ? {} : { callbacksWaiting: theirs.filter((t) => callbackWaitingDue(t) !== null).length, callbacksOverdue: theirs.filter(cbLate).length }),
           // Resolved ones too, until "I've sent the acknowledgement" (V117)
           toTell: this.tickets.filter((t) => t.notAcknowledged === true && (isSuper || t.assigneeId === this.user.id)).length,
           toTellLate: this.tickets.filter((t) => t.notAcknowledged === true && (isSuper || t.assigneeId === this.user.id)
@@ -1164,11 +1366,68 @@ export class MockApi {
         const r = this.fromEmail(body ?? {}, detail)
         return ok(r.status, r.body)
       }
-      const m = p.match(/^\/admin\/tickets\/([^/]+)(\/messages\/\d+\/move|\/reply|\/close|\/assign|\/reopen|\/whatsapp\/[^/]+\/retry|\/whatsapp\/opt-out|\/whatsapp\/forget|\/from-email|\/acknowledged)?$/)
+      // CallbackService.waitingList (backend #117): asked and not called, oldest due first (due: 10 am India time after
+      // it was asked; before 10, that day's), at most 200; a support person's own, a super admin's all
+      if (p === '/admin/tickets/callbacks' && method === 'GET') {
+        // The next page (backend #124): after (dueAt, ticketId), both or neither
+        const afterDue = url.searchParams.get('afterDue')
+        const afterId = url.searchParams.get('afterId')
+        if ((afterDue === null) !== (afterId === null)) return invalid({ afterId: 'send afterDue and afterId together' })
+        const phoneOf = (t: MockTicket) => {
+          const line = t.profile.flatMap((x) => x.lines as string[]).find((l) => l.startsWith('Phone: '))
+          const digits = line?.slice(7).replace(/\D/g, '') ?? ''
+          return digits.length === 10 ? `${digits.slice(0, 5)} ${digits.slice(5)}` : null
+        }
+        const rows = this.tickets
+          .filter((t) => t.callbackAt && !t.callbackDoneAt)
+          .filter((t) => !support || t.assigneeId === this.user.id)
+          .map((t) => {
+            const due = callbackDue(t)!
+            return {
+              ticketId: t.id, number: t.number, status: t.status, askedAt: t.callbackAt, dueAt: due, overdue: Date.parse(due) <= Date.now(),
+              shopId: t.callbackSalon?.shopId ?? null, salonName: t.callbackSalon?.name ?? null, phone: phoneOf(t), requester: t.requester,
+              assigneeId: t.assigneeId, assigneeName: names(t.assigneeId),
+              attempts: t.callbackAttempts ?? 0, lastAttemptAt: t.callbackLastAttemptAt ?? null,
+            }
+          })
+          .sort((a, b) => a.dueAt.localeCompare(b.dueAt) || a.ticketId.localeCompare(b.ticketId))
+          .filter((r) => afterDue === null || r.dueAt > afterDue || (r.dueAt === afterDue && r.ticketId > afterId!))
+          .slice(0, 200)
+        return ok(200, rows)
+      }
+      const m = p.match(/^\/admin\/tickets\/([^/]+)(\/messages\/\d+\/move|\/reply|\/close|\/assign|\/reopen|\/whatsapp\/[^/]+\/retry|\/whatsapp\/opt-out|\/whatsapp\/forget|\/from-email|\/acknowledged|\/called|\/no-answer|\/shop-plan)?$/)
       // The backend's ids are UUIDs (the fake's are t1001…): anything else is a 400 from the path's conversion
       if (m && !/^(t\d+|[0-9a-f-]{36})$/.test(decodeURIComponent(m[1]))) return fail(400, 'VALIDATION_FAILED', 'Some fields are not valid', { id: 'not valid' })
       const t = m ? this.tickets.find((x) => x.id === decodeURIComponent(m[1])) : undefined
       if (!m || !t) return fail(404, 'NOT_FOUND', 'Ticket not found.')
+      // CallbackService.called: whoever may open it (404 otherwise, as TicketService.get), then 409 WRONG_STATUS when
+      // it isn't a call-back waiting; CALLED_BACK in its history; the ticket
+      // CallbackService.noAnswer (backend e42a052): as /called, but it stays waiting with one more try
+      if (m[2] === '/no-answer' && method === 'POST') {
+        if (support && t.assigneeId !== this.user.id) return fail(404, 'NOT_FOUND', 'Ticket not found.')
+        if (!t.callbackAt || t.callbackDoneAt) return fail(409, 'WRONG_STATUS', "This isn't a call-back waiting.")
+        // CallbackStore.noAnswer (scenario 22.98): a second tap within 60 s (NO_ANSWER_TWICE) is the same try: ignored,
+        // the ticket answered unchanged
+        const now = Date.now()
+        if (t.callbackLastAttemptAt && Date.parse(t.callbackLastAttemptAt) > now - 60_000) return ok(200, detail(t))
+        t.callbackAttempts = (t.callbackAttempts ?? 0) + 1
+        t.callbackLastAttemptAt = new Date(now).toISOString()
+        t.events.push({ event: 'CALLBACK_NO_ANSWER', actor: this.user.name, detail: null, at: t.callbackLastAttemptAt })
+        return ok(200, detail(t))
+      }
+      // TicketService.shopPlan (backend e42a052): read only; the ticket as it may be opened, then the person's salon
+      if (m[2] === '/shop-plan' && method === 'GET') {
+        if (support && t.assigneeId !== this.user.id) return fail(404, 'NOT_FOUND', 'Ticket not found.')
+        // autoPayFailed (backend 7bc8a4e) and failedWith (823f1d6): always sent, false / null unless the test sets them
+        return t.shopPlan ? ok(200, { autoPayFailed: false, failedWith: null, ...t.shopPlan }) : fail(404, 'SALON_NOT_FOUND', 'They work in no salon.')
+      }
+      if (m[2] === '/called' && method === 'POST') {
+        if (support && t.assigneeId !== this.user.id) return fail(404, 'NOT_FOUND', 'Ticket not found.')
+        if (!t.callbackAt || t.callbackDoneAt) return fail(409, 'WRONG_STATUS', "This isn't a call-back waiting.")
+        t.callbackDoneAt = new Date().toISOString()
+        t.events.push({ event: 'CALLED_BACK', actor: this.user.name, detail: null, at: t.callbackDoneAt })
+        return ok(200, detail(t))
+      }
       // TicketService.assign: super admins only, checked first
       if (m[2] === '/assign' && !isSuper) return superOnly()
       if (m[2] === '/assign' && body.assigneeId && this.away.has(body.assigneeId as string)) {
@@ -1504,16 +1763,90 @@ export class MockApi {
         })
         .map((s) => this.view(s)))
     }
+    // Salon plans' refunds that aren't going through (SubscriptionAdmin, backend #117 D6): super admins only
+    // backend 36352fb (V247): each row's paidElsewherePaise, remainingPaise and todo (SubscriptionAdmin.failingRefunds)
+    if (p === '/admin/subscriptions/refunds/failing' && method === 'GET') {
+      if (!isSuper) return superOnly()
+      return ok(200, this.planRefundsFailing.slice(0, 200).map((r) => {
+        if (this.olderBackend) return r
+        const amount = r.amountPaise as number
+        const paid = (r.paidElsewherePaise as number | null | undefined) ?? null
+        const remaining = amount - (paid ?? 0)
+        const todo = paid === null
+          ? "Razorpay didn't take this refund. Check it in Razorpay's dashboard; if you pay it back another way, mark it paid back by hand."
+          : `Part-paid: Razorpay already refunds ${mockRupees(paid)} of ${mockRupees(amount)}. Refund the remaining ${mockRupees(remaining)} in Razorpay's dashboard; it leaves this list by itself once Razorpay's refunds cover it.`
+        return { paidElsewherePaise: paid, remainingPaise: remaining, todo, ...r }
+      }))
+    }
+    if (p === '/admin/subscriptions/waiting' && method === 'GET') return isSuper ? ok(200, { failingRefunds: this.planRefundsFailing.length, cancelsStuck: this.cancelsStuck, byHand: this.byHandItems.length }) : superOnly()
+    // SubscriptionAdmin.byHand / byHandDone / byHandResend (backend #155): super admins only
+    if (p === '/admin/subscriptions/by-hand' && method === 'GET') return isSuper ? ok(200, this.byHandItems.slice(0, 200)) : superOnly()
+    const byHand = p.match(/^\/admin\/subscriptions\/by-hand\/([^/]+)\/([^/]+)\/(done|resend)$/)
+    if (byHand && method === 'POST') {
+      if (!isSuper) return superOnly()
+      const kind = decodeURIComponent(byHand[1])
+      const refId = decodeURIComponent(byHand[2])
+      const note = typeof body?.note === 'string' ? body.note.trim() : ''
+      if (byHand[3] === 'done' && (note.length < 3 || note.length > 200)) return invalid({ note: '3 to 200 characters' })
+      const item = this.byHandItems.find((x) => x.kind === kind && x.refId === refId)
+      if (!item) return fail(404, 'NOT_WAITING', "This item isn't waiting for a person.")
+      if (byHand[3] === 'resend') {
+        if (kind !== 'PLAY_REPORT' && kind !== 'PLAY_REFUND_REPORT') return fail(409, 'NOT_RESENDABLE', 'Only Play reports are sent again; mark this one done when it is finished.')
+        if (kind === 'PLAY_REPORT' && this.byHandPinNoState.has(refId)) return fail(409, 'PIN_HAS_NO_STATE', "The salon's PIN code has no known state: fix it first.")
+      }
+      this.byHandItems = this.byHandItems.filter((x) => x !== item)
+      return ok(204)
+    }
+    const settled = p.match(/^\/admin\/subscriptions\/refunds\/([^/]+)\/settled$/)
+    if (settled && method === 'POST') {
+      if (!isSuper) return superOnly()
+      const how = typeof body?.note === 'string' ? body.note.trim() : ''
+      if (how.length < 3 || how.length > 200) return invalid({ note: '3 to 200 characters' })
+      // backend 36352fb: a part refund made in Razorpay's dashboard: never by hand (it would pay twice); the rest goes there
+      const row = this.planRefundsFailing.find((r) => r.paymentId === decodeURIComponent(settled[1]))
+      const paid = (row?.paidElsewherePaise as number | null | undefined) ?? null
+      if (row && paid !== null) {
+        const due = row.amountPaise as number
+        return fail(409, 'REFUND_AT_RAZORPAY',
+          `Razorpay already has a refund of ${mockRupees(paid)} of this payment's ${mockRupees(due)} (processed): don't pay it back by hand. Refund the remaining ${mockRupees(due - paid)} in Razorpay's dashboard; it leaves this list by itself once Razorpay's refunds cover it.`,
+          { refundId: 'rfnd_Part1', status: 'processed', paidElsewherePaise: paid, remainingPaise: due - paid })
+      }
+      const before = this.planRefundsFailing.length
+      this.planRefundsFailing = this.planRefundsFailing.filter((r) => r.paymentId !== decodeURIComponent(settled[1]))
+      if (this.planRefundsFailing.length === before) return fail(409, 'NOT_FAILING', "This refund isn't one still to make.")
+      return ok(204)
+    }
     // A salon's subscription (ShopAdminController): anyone who sees the salon reads it; a super admin ends a test salon's trial
-    const subPath = p.match(/^\/admin\/shops\/([^/]+)\/subscription(\/end-trial)?$/)
+    const subPath = p.match(/^\/admin\/shops\/([^/]+)\/subscription(\/end-trial|\/stop-autopay|\/check-payment)?$/)
     if (subPath) {
       const shop = this.shops.find((s) => s.id === subPath[1])
       if (!shop || !this.sees(shop)) return fail(404, 'NOT_FOUND', 'No such shop.')
       const view = () => {
         const s = this.subscriptions.get(shop.id as string)
-        const base = { pricePerMonth: 500, enforced: this.subscriptionsEnforced, paymentsReady: true, testMode: true, canPay: false }
+        // Hidden whenever payments are set up: enforced is paymentsReady (SubscriptionService.view)
+        const extra = this.subscriptionPlans.get(shop.id as string) ?? {}
+        const prices: Record<string, number> = { START: 499, GROW: 999, PRO: 1999 }
+        // backend ac92b3f: the free trial is Pro (PlanRules.inEffect); the AutoPay's plan, none recorded: Grow (Plan.DEFAULT)
+        const base = (inEffect: string, autoPayPlan: string | null, from: string | null) => {
+          const plans = {
+            plan: inEffect, trialPlan: 'PRO', prices, autoPayPlan,
+            scheduledPlan: autoPayPlan && from && autoPayPlan !== inEffect ? autoPayPlan : null, scheduledFrom: autoPayPlan && from && autoPayPlan !== inEffect ? from : null,
+            inAppProducts: {}, change: null, changeBlocked: null, changesFrom: null, autoPayCard: null, dropped: null, upgradeBlocked: null, upgradesUntil: null,
+            originalExternalTransactionId: null, whatsAppCaps: { START: 0, GROW: 150, PRO: 300 }, ...extra.plans,
+          }
+          return {
+            // M3 (backend #124): until Razorpay confirms the cancel
+            autoPayStopPending: this.stopPendingShops.has(shop.id as string),
+            googlePlayStopPending: this.playStopPendingShops.has(shop.id as string),
+            // SubscriptionService.priceFor: the salon's own plan (its AutoPay's), else Grow
+            pricePerMonth: prices[(plans.autoPayPlan as string | null) ?? 'GROW'] ?? 999,
+            enforced: this.subscriptionsEnforced, paymentsReady: this.subscriptionsEnforced, testMode: true, canPay: false,
+            googlePlay: extra.googlePlay ?? false,
+            plans,
+          }
+        }
         if (!s) {
-          return { state: 'NONE', trialEndsAt: null, paidUntil: null, accessUntil: null, hiddenFrom: null, razorpayStatus: null, autoPayFailed: false, testSalon: false, ...base }
+          return { state: 'NONE', trialEndsAt: null, paidUntil: null, accessUntil: null, hiddenFrom: null, razorpayStatus: null, autoPayFailed: false, testSalon: false, ...base('START', null, null) }
         }
         const trial = Date.parse(s.trialEndsAt)
         const access = Math.max(trial, s.paidUntil ? Date.parse(s.paidUntil) : 0)
@@ -1523,15 +1856,54 @@ export class MockApi {
         const now = Date.now()
         const setUp = s.status === 'AUTHENTICATED' || s.status === 'ACTIVE'
         const autoPay = setUp && now < access + 86_400_000
-        const state = autoPay ? 'AUTOPAY' : now < access ? (s.paidUntil && Date.parse(s.paidUntil) > trial ? 'PAID' : 'TRIAL') : now < hidden ? 'GRACE' : 'HIDDEN'
+        const inTrial = !s.paidUntil || Date.parse(s.paidUntil) <= trial
+        const state = autoPay ? 'AUTOPAY' : now < access ? (inTrial ? 'TRIAL' : 'PAID') : now < hidden ? 'GRACE' : 'HIDDEN'
+        // PlanRules.trialInEffect: before its end, or after it while nothing was paid and AutoPay's first charge is on its way
+        const trialNow = now < trial || (inTrial && autoPay)
+        const autoPayPlan = setUp ? 'GROW' : null
+        const inEffect = trialNow ? 'PRO' : now < access ? 'GROW' : autoPay ? (autoPayPlan ?? 'GROW') : 'START'
         return {
           state, trialEndsAt: s.trialEndsAt, paidUntil: s.paidUntil, accessUntil: new Date(access).toISOString(), hiddenFrom: new Date(hidden).toISOString(),
           razorpayStatus: s.status, autoPayFailed: s.status === 'PENDING' || s.status === 'HALTED' || (setUp && !autoPay),
-          testSalon: this.testSalons.has(shop.id as string), ...base,
+          testSalon: this.testSalons.has(shop.id as string),
+          ...base(inEffect, autoPayPlan, now < access ? new Date(access).toISOString() : null),
         }
       }
       if (!subPath[2] && method === 'GET') return ok(200, view())
-      if (subPath[2] && method === 'POST') {
+      // SubscriptionAdmin (backend #117): super admins only, then the reason (3 to 300), then the subscription
+      if (subPath[2] === '/stop-autopay' && method === 'POST') {
+        if (!isSuper) return superOnly()
+        const why = typeof body?.reason === 'string' ? body.reason.trim() : ''
+        if (why.length < 3 || why.length > 300) return invalid({ reason: '3 to 300 characters' })
+        const s = this.subscriptions.get(shop.id as string)
+        if (!s) return fail(409, 'SUBSCRIPTION_NOT_STARTED', "This salon's subscription hasn't started yet.")
+        const extra = this.subscriptionPlans.get(shop.id as string) ?? {}
+        const running = s.status === 'AUTHENTICATED' || s.status === 'ACTIVE' || s.status === 'PENDING'
+        if (!running && !extra.googlePlay) return fail(409, 'NO_AUTOPAY', 'This salon has no AutoPay to stop.')
+        // Razorpay's subscription (and a Google Play renewal) cancelled; paid time stays
+        s.status = 'CANCELLED'
+        this.subscriptionPlans.set(shop.id as string, { ...extra, googlePlay: false })
+        this.extra.get(shop.id as string)?.timeline.unshift({ at: new Date().toISOString(), event: 'NOTE', byName: this.user.name, byAdmin: true, reason: null, note: `AutoPay stopped by a super admin: ${why}`, checklist: [] })
+        // Divya's coming change: autoPayStopPending while Razorpay hasn't confirmed the cancel (left out before it)
+        if (this.stopAutoPayPending) this.stopPendingShops.add(shop.id as string)
+        if (this.stopGooglePlayPending && extra.googlePlay) this.playStopPendingShops.add(shop.id as string)
+        return ok(200, view())
+      }
+      if (subPath[2] === '/check-payment' && method === 'POST') {
+        if (!isSuper) return superOnly()
+        const s = this.subscriptions.get(shop.id as string)
+        if (!s) return fail(409, 'SUBSCRIPTION_NOT_STARTED', "This salon's subscription hasn't started yet.")
+        if (!s.status) return fail(409, 'NO_AUTOPAY', 'This salon has no Razorpay subscription.')
+        const inv = this.razorpayInvoices.get(shop.id as string) ?? { paid: 0, missed: [] }
+        const applied = inv.missed
+        // Each applied once, exactly as its subscription.charged webhook would have been (paid time)
+        for (const a of applied) if ((a.result === 'CREDITED' || a.result === 'UPDATED') && (!s.paidUntil || a.periodEnd > s.paidUntil)) s.paidUntil = a.periodEnd
+        this.razorpayInvoices.set(shop.id as string, { paid: inv.paid, missed: [] })
+        const found = applied.length === 0 ? 'nothing missed' : `${applied.length} applied (${applied.map((a) => `${a.paymentId}: ${a.result}`).join(', ')})`
+        this.extra.get(shop.id as string)?.timeline.unshift({ at: new Date().toISOString(), event: 'NOTE', byName: this.user.name, byAdmin: true, reason: null, note: `Payment checked again with Razorpay by a super admin: ${inv.paid} paid invoices, ${found}`, checklist: [] })
+        return ok(200, { paidInvoices: inv.paid, applied, subscription: view() })
+      }
+      if (subPath[2] === '/end-trial' && method === 'POST') {
         if (!isSuper) return superOnly()
         const s = this.subscriptions.get(shop.id as string)
         // SubscriptionService.endTrialNow: the trial ends now; what was paid and AutoPay stay (an unapproved checkout goes)
@@ -1735,7 +2107,8 @@ export class MockApi {
     // nothing there: 0 and false (so a second delete answers that too)
     // M11 lookup (SalonSupportController.lookUpWalkInNumber): VALIDATION_FAILED, then 403 SUPPORT_ONLY, 400
     // INVALID_PHONE, then the hour's count (429 TOO_MANY_REQUESTS with Retry-After past 30; 503 SERVICE_BUSY: `busy`).
-    // 200: the salons holding the number (walk-in rows or a birthday), by lower(name) then id, at most 50; [] if none
+    // 200: the salons holding the number (walk-in rows, a birthday or Pro loyalty: CustomerStore.salonsWithNumber,
+    // backend #120), by lower(name) then id, at most 50; [] if none
     if (p === '/admin/salon/walk-in-numbers/lookup' && method === 'POST') {
       if (typeof body?.phone !== 'string' || !body.phone.trim()) return invalid({ phone: 'must not be blank' })
       if (body.phone.length > 20) return invalid({ phone: 'size must be between 0 and 20' })
@@ -1751,10 +2124,10 @@ export class MockApi {
       }
       this.walkInLookups.set(this.user.id, made)
       const held = [...this.walkInNumbers.entries()]
-        .filter(([key, v]) => key.endsWith(`:${digits}`) && (v.walkIns > 0 || v.birthday))
+        .filter(([key, v]) => key.endsWith(`:${digits}`) && (v.walkIns > 0 || v.birthday || v.loyalty === true))
         .map(([key, v]) => {
           const shop = this.shops.find((x) => x.id === key.slice(0, key.lastIndexOf(':')))
-          return shop ? { shopId: shop.id as string, shopCode: Number(shop.shopCode), salonName: shop.name as string, walkIns: v.walkIns, birthday: v.birthday } : null
+          return shop ? { shopId: shop.id as string, shopCode: Number(shop.shopCode), salonName: shop.name as string, walkIns: v.walkIns, birthday: v.birthday, loyalty: v.loyalty ?? false } : null
         })
         .filter((x): x is NonNullable<typeof x> => x !== null)
         .sort((a, b) => a.salonName.toLowerCase().localeCompare(b.salonName.toLowerCase()) || a.shopId.localeCompare(b.shopId))
@@ -1777,7 +2150,8 @@ export class MockApi {
       const key = `${body.shopId}:${digits}`
       const had = this.walkInNumbers.get(key) ?? { walkIns: 0, birthday: false }
       this.walkInNumbers.delete(key)
-      return ok(200, had)
+      // SalonSupportService.NumberDeleted: the loyalty goes too, but the answer doesn't count it
+      return ok(200, { walkIns: had.walkIns, birthday: had.birthday })
     }
     if (p.startsWith('/admin/salon/strikes') && !isSuper) return superOnly()
     if (p === '/admin/salon/strikes/lookup' && method === 'POST') {
@@ -2813,6 +3187,8 @@ export class MockApi {
 
   /** Answers as a backend before WhatsApp tickets: no replyVia, whatsapp, dueBy, notAcknowledged or grievance counts. */
   olderBackend = false
+  /** A backend before PR #152: no callbackDueAt on tickets, no callbacksWaiting / callbacksOverdue in the counts. */
+  withoutCallbackFields = false
   /** WHATSAPP_ENABLED off on the server: no reply goes on WhatsApp (TicketService.whatsAppNumber). */
   whatsappOff = false
   /** Meta reported the support number disconnected (GET /admin/tickets/whatsapp). */
@@ -2873,6 +3249,77 @@ export class MockApi {
     })
     t.messages[0].whatsapp = true
     return t
+  }
+
+  /**
+   * M13 (SupportAccountDeletion): the accounts a ticket can lead to, by user id. Missing: a live customer named as the
+   * ticket's requester. `active` false: deleted; `team`: on the Apni Dukan team (409 TEAM_MEMBER); `refusal`: the app's
+   * own 409 (a booking about to start, BOOKING_SOON); `shop`: the shop they own (OwnedShops.OwnedShop).
+   */
+  deletionAccounts = new Map<string, { name: string | null; active?: boolean; team?: boolean; refusal?: { code: string; message: string; details?: Json }; shop?: Json | null; phone?: string; autoPayStopPending?: boolean; googlePlayStopPending?: boolean }>()
+  /** Accounts support deleted, as `${ticketNumber}:${userId}` (AccountDeletionLog.deletedFrom). */
+  deletedFromTickets = new Set<string>()
+  /** Account checks and deletions per person this hour (SupportAccountDeletion.PER_HOUR: 30, then 429). */
+  accountDeletionCalls = new Map<string, number>()
+  accountDeletionRetryAfter = 1500
+  /** N1 (backend #126): a ticket made by hand's code read back: for which account, and until when (30 minutes). */
+  deletionCodeVerified = new Map<string, { userId: string; until: string }>()
+  /** The code sent for a ticket (the login code's rules: 10 minutes, 5 tries), as the fake knows it. */
+  deletionCodes = new Map<string, { userId: string; code: string; tries: number; sentAt: number }>()
+  /** Codes sent per phone in the last 10 minutes (the login code's limit: 3, then 429 TOO_MANY_CODES). */
+  deletionCodesSent = new Map<string, number[]>()
+  /** The day's SMS budget is used up: 503 SMS_PAUSED. */
+  smsPaused = false
+  /** MSG91_SUPPORT_CODE_TEMPLATE_ID not set: send-code answers 503 SUPPORT_CODE_SMS_OFF. */
+  supportCodeSmsOff = false
+  /** The code the fake sends. */
+  static readonly DELETION_CODE = '246810'
+  /** Live accounts by verified email (UserDirectory.findByVerifiedEmail): an emailed ticket's account. */
+  accountsByEmail: Record<string, string> = {}
+
+  /** Whether an account is live (UserDirectory.isActive): any id not marked deleted. */
+  private accountLive(id: string): boolean {
+    return this.deletionAccounts.get(id)?.active !== false
+  }
+
+  /**
+   * SupportAccountDeletion.accountOf: a verified request (the app, WhatsApp, an email whose sender was proven, a ticket
+   * made by hand whose phone was confirmed), then the account it came from, else the number's, else the proven email's.
+   */
+  private accountOfTicket(t: MockTicket): { id: string | null } | { refused: true } | { codeNeeded: true } {
+    // A ticket made by hand (backend #126, N1): only the code read back for the account it names, in the last 30
+    // minutes; support's "confirmed" tick is never enough
+    if (t.source === 'EMAIL_MANUAL') {
+      const id = this.namedAccount(t)
+      if (id !== null) {
+        const v = this.deletionCodeVerified.get(t.id)
+        if (!v || v.userId !== id || Date.parse(v.until) <= Date.now()) return { codeNeeded: true }
+      }
+      return { id }
+    }
+    const verified = t.source === 'EMAIL' ? (t.senderVerified ?? true) : true
+    if (!verified) return { refused: true }
+    return { id: this.namedAccount(t) }
+  }
+
+  /** SupportAccountDeletion.named: the live account a ticket names (the one it came from, else its phone's, else the proven email's). */
+  private namedAccount(t: MockTicket): string | null {
+    if (t.requesterId !== null) return this.accountLive(t.requesterId) ? t.requesterId : null
+    const digits = (t.whatsapp?.wa ?? '').replace(/^91(?=\d{10}$)/, '')
+    if (digits) {
+      const id = this.accountsByPhone[digits]?.id ?? null
+      return id && this.accountLive(id) ? id : null
+    }
+    if (t.source === 'EMAIL' && t.requesterEmail) {
+      const id = this.accountsByEmail[t.requesterEmail.toLowerCase()] ?? null
+      return id && this.accountLive(id) ? id : null
+    }
+    return null
+  }
+
+  /** Deleted by support, from any ticket (AccountDeletionLog.deletedBySupport). */
+  private deletedBySupport(userId: string): boolean {
+    return [...this.deletedFromTickets].some((k) => k.endsWith(`:${userId}`))
   }
 
   /** Live accounts by phone (UserDirectory.findByPhone): a ticket made by hand with this phone is theirs. */

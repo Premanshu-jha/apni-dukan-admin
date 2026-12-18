@@ -45,6 +45,8 @@ for (const size of SIZES) {
       const t = api.addTicket({ subject: 'Offer not applied to my booking SB12' })
       await page.goto(`/tickets/${t.id}`)
       await expect(page.getByRole('heading', { name: t.number })).toBeVisible()
+      // The reply box is one line until it's used (Ananya): open it
+      await page.locator('#ticket-reply').focus()
       for (const name of ['Send reply', 'Send & resolve']) await onTop(page, name)
     })
 
@@ -66,6 +68,16 @@ test.describe('a short phone (360x640)', () => {
     const t = api.addTicket({ subject: 'Offer not applied to my booking SB12' })
     await page.goto(`/tickets/${t.id}`)
     await expect(page.getByRole('heading', { name: t.number })).toBeVisible()
+    // Until it's used the reply box is one line, without its buttons (Ananya): small beside the tab bar
+    const box = page.locator('#ticket-reply')
+    const closed = await box.evaluate((el) => {
+      let p = el as HTMLElement | null
+      while (p && !p.className.includes('sticky')) p = p.parentElement
+      return p!.getBoundingClientRect().height
+    })
+    expect(closed).toBeLessThanOrEqual(110)
+    await expect(page.getByRole('button', { name: 'Send reply', exact: true })).toBeHidden()
+    await box.focus()
     const send = page.getByRole('button', { name: 'Send reply', exact: true })
     const footerHeight = () =>
       send.evaluate((el) => {
@@ -106,6 +118,7 @@ test.describe('a short phone (360x640)', () => {
     await signedIn(context, api)
     const t = api.addTicket()
     await page.goto(`/tickets/${t.id}`)
+    await page.locator('#ticket-reply').focus()
     const pb = await page.getByRole('button', { name: 'Send reply', exact: true }).evaluate((el) => {
       let p = el as HTMLElement | null
       while (p && !p.className.includes('sticky')) p = p.parentElement
@@ -120,6 +133,7 @@ test('a laptop or tall phone keeps the "Add photo, video or file" button above t
   await signedIn(context, api)
   const t = api.addTicket()
   await page.goto(`/tickets/${t.id}`)
+  await page.locator('#ticket-reply').focus()
   const add = page.getByRole('button', { name: 'Add photo, video or file' })
   await expect(add).toHaveCount(1)
   await expect(add).toHaveText(/📎 Add photo, video or file/)

@@ -410,9 +410,81 @@ export interface WalkInHolder {
   shopId: string
   shopCode: number
   salonName: string
-  /** Its walk-in visits with the number; 0 when only a birthday is kept there. */
+  /** Its walk-in visits with the number; 0 when only a birthday or loyalty is kept there. */
   walkIns: number
   birthday: boolean
+  /**
+   * Pro loyalty kept for the number there: visits counted toward a reward, or rewards not used yet (backend #120). A
+   * salon holding only that is listed too (walkIns 0, birthday false). Missing from an older backend.
+   */
+  loyalty?: boolean
+}
+
+/**
+ * M13 (backend #122, api.md §7b), step 1: POST /admin/tickets/{ticketId}/account-deletion/check (no body)
+ * (SupportAccountDeletion.AccountToDelete): the account this ticket's verified request names, for support to confirm
+ * with the person before deleting. `deleted`: deleted from this ticket already (then kind CUSTOMER, shop null).
+ */
+export interface AccountToDelete {
+  userId: string
+  /** CUSTOMER (a helper's or barber's place at a salon ends with it) or SHOP_OWNER (the shop is closed first) */
+  kind: 'CUSTOMER' | 'SHOP_OWNER'
+  /** The account's name; null when it has none */
+  name: string | null
+  shop: OwnedShop | null
+  deleted: boolean
+}
+
+/** OwnedShops.OwnedShop: the shop an owner has, and what closing it stops. */
+export interface OwnedShop {
+  shopId: string
+  shopCode: number
+  name: string
+  type: ShopType
+  status: ShopStatus
+  /** A Razorpay AutoPay is on: closing cancels it at Razorpay */
+  autoPay: boolean
+  /** A Google Play subscription renews by itself: closing stops it renewing */
+  googlePlay: boolean
+}
+
+/**
+ * M13, step 2: POST /admin/tickets/{ticketId}/account-deletion {userId} (SupportAccountDeletion.AccountDeleted).
+ * `alreadyDeleted`: deleted before (a second tap, or another support person); nothing done now.
+ */
+export interface AccountDeleted {
+  userId: string
+  /** The shop closed first; null for a customer */
+  shopClosed: string | null
+  autoPayStopped: boolean
+  /**
+   * With autoPayStopped: the cancel was asked of Razorpay and it hasn't confirmed yet (tried again until it does).
+   * Missing from a backend before #126.
+   */
+  autoPayStopPending?: boolean
+  googlePlayStopped: boolean
+  /**
+   * With googlePlayStopped: the stop of its Google Play renewal was asked of Google and it hasn't confirmed yet (tried
+   * again until it does; backend fix/panel2-kiran). Missing from an older backend.
+   */
+  googlePlayStopPending?: boolean
+  alreadyDeleted: boolean
+}
+
+/**
+ * M13 (backend #126, api.md §7b): a ticket made by hand (EMAIL_MANUAL) is verified only by a code sent by SMS to the
+ * account's phone and read back by the person. POST …/account-deletion/send-code (no body) → 202 this.
+ */
+export interface DeletionCodeSent {
+  userId: string
+  /** "ending 45": the last two digits of the account's phone (never the number) */
+  sentTo: string
+}
+
+/** POST …/account-deletion/verify-code {userId, code} → 200: check and delete work on this ticket until then. */
+export interface DeletionCodeVerified {
+  userId: string
+  verifiedUntil: string
 }
 
 // ---------- super admin ----------
@@ -537,6 +609,81 @@ export interface TicketSummary {
   previewById?: string | null
   /** While not acknowledged: by when to tell them (24 hours from when it came in, or was opened again by them). Since V117. */
   tellBy?: string | null
+  /** From someone of a salon on Pro (priority support: we reply to them first). Missing before Grow/Pro. */
+  pro?: boolean
+  /** A Pro owner's "Call me back": when they asked (call their sign-in number); null for other tickets. */
+  callbackAt?: string | null
+  /** When support marked that call-back done ("Called them"); null while it waits. */
+  callbackDoneAt?: string | null
+  /**
+   * By when to call (the stored due time, backend PR #152): with callbackAt; an old call-back with none stored has
+   * callbackAt itself (due at once); null without a call-back. Missing from an older backend.
+   */
+  callbackDueAt?: string | null
+}
+
+/**
+ * GET /admin/tickets/callbacks (CallbackService.Waiting, backend #117): a Pro owner's call-back not done yet, for the
+ * "Call-backs waiting" view: oldest due first, at most 200; a support person sees the ones they hold.
+ */
+export interface CallbackWaiting {
+  ticketId: string
+  /** "CLZ-1042" */
+  number: string
+  status: TicketStatus
+  askedAt: string
+  /** By when to call: 10 am India time after they asked (asked before 10: that day's 10 am) */
+  dueAt: string
+  /** Due by the time the list was read */
+  overdue: boolean
+  /** The salon they own now; null when they no longer own one */
+  shopId: string | null
+  salonName: string | null
+  /** Their sign-in number, "98480 12345"; null for a deleted account */
+  phone: string | null
+  /** Their name, or "Deleted account" */
+  requester: string
+  assigneeId: string | null
+  assigneeName: string | null
+  /** The tries nobody answered, each marked No answer (0 / null); missing from an older backend */
+  attempts?: number
+  lastAttemptAt?: string | null
+}
+
+/**
+ * GET /admin/tickets/{id}/shop-plan (backend e42a052, Deepak's 1): the salon the ticket's person works in, its plan
+ * and payments, read only, for support. 404 when the ticket isn't theirs, 404 SALON_NOT_FOUND when the person works in
+ * no salon.
+ */
+export interface TicketShopPlan {
+  shopName: string
+  /** The ticket person's role there */
+  role: 'OWNER' | 'HELPER' | 'BARBER'
+  /** In effect now: START, GROW or PRO */
+  plan: string
+  /** That plan's, in rupees; in the free trial its AutoPay's price when autoPay is ON, else 0 (backend ac92b3f) */
+  pricePerMonth: number
+  state: 'NONE' | 'TRIAL' | 'PAID' | 'AUTOPAY' | 'GRACE' | 'HIDDEN'
+  trialEndsAt: string | null
+  paidUntil: string | null
+  autoPay: 'ON' | 'STOP_PENDING' | 'OFF'
+  paysWith: 'RAZORPAY' | 'GOOGLE_PLAY' | null
+  /** How that AutoPay is paid (backend 10963e6); null when not known or no AutoPay; missing from an older backend */
+  autoPayMethod?: 'CARD' | 'UPI' | 'NETBANKING' | 'GOOGLE_PLAY' | null
+  /** A plan change waiting: to which plan and from when (null: at the next payment); missing from an older backend */
+  planChangeWaiting?: { to: string; from: string | null } | null
+  lastPayment: { paidAt: string; status: 'PAID' | 'REFUNDING' | 'REFUNDED'; test: boolean } | null
+  /**
+   * The salon's AutoPay couldn't take a payment, as the owner's screen's autoPayFailed (backend 7bc8a4e): Razorpay
+   * retrying or given up, a charge over a day overdue, Google Play retrying a renewal. autoPay is then OFF or
+   * STOP_PENDING. Missing from an older backend.
+   */
+  autoPayFailed?: boolean
+  /**
+   * Where that AutoPay failed (backend 823f1d6), only with autoPayFailed: GOOGLE_PLAY (Google retrying its renewal) or
+   * Razorpay's method; null otherwise, or when Razorpay's method isn't known. Missing from an older backend.
+   */
+  failedWith?: 'GOOGLE_PLAY' | 'RAZORPAY_UPI' | 'RAZORPAY_CARD' | 'RAZORPAY_NETBANKING' | null
 }
 
 /** One WhatsApp message we sent or will send (TicketService.Delivery). */
@@ -740,6 +887,10 @@ export interface TicketCounts {
   toTell?: number
   /** Of those, past their 24 hours: the count turns red ("3 late"). Missing before this round. */
   toTellLate?: number
+  /** Call-backs waiting, in the same scope as the other counts (backend PR #152); missing from an older backend */
+  callbacksWaiting?: number
+  /** Of those, due now or past */
+  callbacksOverdue?: number
 }
 
 /** GET /admin/tickets/stats (super admins) */
@@ -769,6 +920,134 @@ export interface SalonSubscription {
   autoPayFailed?: boolean
   /** Its owner is an OTP test account: a super admin may end its trial (Razorpay's review) */
   testSalon?: boolean
+  /** AutoPay runs through Google Play (bought in the Play Store app): changed or stopped in the Play Store */
+  googlePlay?: boolean
+  /** The plans (Grow/Pro backend); missing from an older backend */
+  plans?: SalonPlans | null
+  /**
+   * The cancel was asked of Razorpay and it hasn't confirmed yet (tried again until it does): on the Stop AutoPay
+   * answer and on GET …/subscription (backend #124, M3; also after a closing). Missing from an older backend.
+   */
+  autoPayStopPending?: boolean
+  /** Until Google confirms a Google Play stop (backend e42a052, A2). Missing from an older backend. */
+  googlePlayStopPending?: boolean
+}
+
+/**
+ * POST /admin/shops/{id}/subscription/check-payment (SubscriptionService.PaymentCheck, backend #117): the salon's paid
+ * invoices read back from Razorpay (the latest 100), those applied now (a lost webhook's), and the subscription after.
+ */
+export interface PaymentCheck {
+  paidInvoices: number
+  applied: AppliedPayment[]
+  subscription: SalonSubscription
+}
+
+/** One missed payment applied: its webhook's answer (UPDATED, CREDITED, REFUNDING, DUPLICATE…). */
+export interface AppliedPayment {
+  paymentId: string
+  periodEnd: string | null
+  result: string
+}
+
+/** GET /admin/subscriptions/waiting: the More menu's alert (super admins). */
+export interface SubscriptionsWaiting {
+  failingRefunds: number
+  /**
+   * AutoPay cancels Razorpay hasn't confirmed after 3 tries or an hour: they may still charge (backend #124, M3).
+   * Missing from an older backend.
+   */
+  cancelsStuck?: number
+  /** Payment items only a person can finish (the By hand list, backend #155); missing from an older backend */
+  byHand?: number
+}
+
+/** The kinds of By hand items (SubscriptionAdmin.ByHandItem.kind, backend #155). */
+export type ByHandKind =
+  | 'CAPTURE_FAILED'
+  | 'PLAY_ORDER_REFUND_FAILED'
+  | 'PLAY_REFUND_REPORT'
+  | 'PLAY_REPORT'
+  | 'CHARGE_NO_SALON'
+  | 'CHARGE_GONE_SHOP_UNKNOWN'
+  | 'CHARGE_CLOSED_NO_PAYMENT'
+  | 'PLAY_DROP_NO_REASON'
+
+/**
+ * GET /admin/subscriptions/by-hand (SubscriptionAdmin.ByHandItem, backend #155): a payment item only a person can
+ * finish, oldest first. kind and refId name it (its actions' path).
+ */
+export interface ByHandItem {
+  kind: ByHandKind | string
+  refId: string
+  /** The salon, when known */
+  shopId: string | null
+  shopName: string | null
+  /** Its state where it is kept: FAILED, REFUSED, NO_STATE, LATE (a Play report pending over 20 hours), OPEN */
+  status: string
+  since: string
+  /** An id to find it by (Razorpay's order, Google's transaction…); null when none */
+  detail: string | null
+  /** What a person does, in plain words (the backend's) */
+  todo: string
+  /** DONE, and RESEND for Google Play reports */
+  actions: Array<'DONE' | 'RESEND' | string>
+}
+
+/**
+ * GET /admin/subscriptions/refunds/failing (SubscriptionAdmin.FailingRefund, backend #117): a salon plan's refund not
+ * made yet that Razorpay failed at least once, or that was tried 3 times. Newest first, at most 200.
+ */
+export interface SubscriptionRefundFailing {
+  paymentId: string
+  shopId: string
+  shopName: string
+  amountPaise: number
+  /** SAME_MONTH (paid twice for one month) or LATE_DIFFERENCE (a plan change's difference paid too late) */
+  reason: string
+  attempts: number
+  failures: number
+  createdAt: string
+  lastTriedAt: string | null
+  /**
+   * Part-paid (backend 36352fb, V247): what a refund made in Razorpay's dashboard already covers; null unless it covers
+   * only part (the row stays until Razorpay's refunds cover it all). Missing from an older backend.
+   */
+  paidElsewherePaise?: number | null
+  /** amountPaise less paidElsewherePaise */
+  remainingPaise?: number
+  /** The step for support, in the backend's words ("Part-paid: … Refund the remaining ₹… in Razorpay's dashboard…") */
+  todo?: string
+}
+
+/** A salon's plan (SubscriptionService.PlansView: the fields the admin shows). */
+export interface SalonPlans {
+  /** The plan in effect now: START, GROW or PRO (the free trial is PRO from 18 Dec 2026, backend ac92b3f) */
+  plan: string
+  /** The free trial's plan: PRO */
+  trialPlan?: string | null
+  /** The plans on sale and their monthly prices in rupees (a plan without its Razorpay plan isn't listed) */
+  prices?: Record<string, number>
+  /** The plan the next AutoPay charge is on; null without AutoPay */
+  autoPayPlan?: string | null
+  /** A lower plan the salon moves to at the next payment, from scheduledFrom; null when none */
+  scheduledPlan?: string | null
+  scheduledFrom?: string | null
+  /** A plan change waiting (being paid, approved or confirmed); null when none */
+  change?: PlanChangeWaiting | null
+}
+
+/** PlanChanges.Waiting: OPEN (started, the difference not paid), PAID (paid, the new AutoPay to approve), APPROVED. */
+export interface PlanChangeWaiting {
+  id: string
+  plan: string
+  status: string
+  amountRupees: number
+  from: string | null
+  approveBy: string | null
+  startedAt: string
+  /** A card's AutoPay changed in place (no new approval) */
+  card: boolean
 }
 
 

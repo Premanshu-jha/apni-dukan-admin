@@ -209,3 +209,50 @@ test("walk-in lookup: a super admin can use it from a ticket too; the backend's 
   await sheet.getByRole('button', { name: 'Find salons' }).click()
   await expect(sheet.getByRole('checkbox')).toHaveCount(2)
 })
+
+test('walk-in lookup (#120): a salon holding the number only in Pro loyalty is listed as "Loyalty only", explained, and deleted like the others', async ({ page, context, api }) => {
+  await asSupport(context, api)
+  const { sharma, style } = salons(api)
+  const zed = api.addShop({ name: 'Zed Barbers', type: 'SALON', status: 'APPROVED' }, { approvedBefore: true })
+  api.walkInNumbers.set(`${zed.id}:9000000777`, { walkIns: 0, birthday: false, loyalty: true })
+  api.walkInNumbers.set(`${style.id}:9000000777`, { walkIns: 2, birthday: true, loyalty: true })
+  const t = api.addWhatsAppTicket({ subject: 'Delete my number' })
+  await page.goto(`/tickets/${t.id}`)
+  await page.getByRole('button', { name: "Delete a walk-in's number" }).click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('button', { name: 'Find salons' }).click()
+
+  // By name: Sharma Hair, Style Point, Zed Barbers; each with what it holds
+  const labels = sheet.locator('label')
+  await expect(labels).toHaveCount(3)
+  await expect(labels.nth(0)).toContainText('Birthday saved')
+  await expect(labels.nth(1)).toContainText('2 walk-in visits · birthday saved · loyalty')
+  await expect(labels.nth(2)).toContainText(`#${zed.shopCode} Zed Barbers`)
+  await expect(labels.nth(2)).toContainText('Loyalty only')
+  await expect(labels.nth(2)).toContainText('the salon still keeps it for loyalty (visits counted toward a reward, rewards not used yet). Deleting here takes that.')
+  // The explanation only under the loyalty-only salon
+  await expect(sheet.getByText('Deleting here takes that.')).toHaveCount(1)
+  await expect(sheet.getByRole('list', { name: 'What goes' })).toContainText('Their loyalty there')
+
+  await labels.nth(2).getByRole('checkbox').check()
+  await sheet.getByRole('button', { name: 'Next' }).click()
+  const confirm = page.getByRole('dialog', { name: 'Delete +91 90000 00777?' })
+  await expect(confirm).toContainText(`#${zed.shopCode} Zed Barbers`)
+  await expect(confirm).toContainText('their loyalty there')
+  await confirm.getByRole('button', { name: 'Yes, delete +91 90000 00777' }).click()
+  // The delete answers {0, false}: the screen says the loyalty went, never "nothing left"
+  const rows = page.getByRole('list', { name: 'Deleting' }).getByRole('listitem')
+  await expect(rows.nth(0)).toContainText('Deleted: their loyalty here (visits counted toward a reward, rewards not used yet).')
+  await expect(rows.nth(0)).not.toContainText('Nothing left')
+  await expect(page.getByRole('status')).toContainText(`Deleted +91 90000 00777 at #${zed.shopCode} Zed Barbers`)
+  expect(api.calls.filter((c) => c.path === DELETE).map((c) => c.body)).toEqual([{ shopId: zed.id, phone: '9000000777' }])
+  expect(api.walkInNumbers.has(`${zed.id}:9000000777`)).toBe(false)
+  expect(api.walkInNumbers.has(`${sharma.id}:9000000777`)).toBe(true)
+
+  // Looked up again: that salon is gone from the list
+  await page.getByRole('button', { name: 'Done' }).click()
+  await page.getByRole('button', { name: "Delete a walk-in's number" }).click()
+  await sheet.getByRole('button', { name: 'Find salons' }).click()
+  await expect(sheet.locator('label')).toHaveCount(2)
+  await expect(sheet).not.toContainText('Zed Barbers')
+})

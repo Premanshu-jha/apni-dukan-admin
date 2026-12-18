@@ -1,4 +1,4 @@
-import type { TicketSource, TicketStatus, TicketView } from '../../api/types'
+import type { TicketSource, TicketStatus, TicketSummary, TicketView } from '../../api/types'
 
 export const STATUS_LABELS: Record<TicketStatus, string> = {
   OPEN: 'Waiting on us',
@@ -67,6 +67,25 @@ export const EVENT_LABELS: Record<string, string> = {
   COPY_SENT: 'Copy sent to them',
   LATE_RETURN: 'Came back late',
   ACK_COVERED: 'Covered by the earlier acknowledgement',
+  CALLED_BACK: 'Called them back',
+  ACCOUNT_DELETED: 'Account deleted on their request',
+}
+
+/**
+ * By when to call them back: the next 10 am India time after they asked (asked before 10: that day's), as
+ * CallbackService.dueBy. Only a fallback, for a backend without callbackDueAt (backend PR #152 sends the stored one).
+ */
+export function callbackDueBy(askedAt: string): string {
+  const asked = Date.parse(askedAt)
+  const IST = 330 * 60_000
+  const ist = new Date(asked + IST)
+  const ten = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate(), 10) - IST
+  return new Date(asked < ten ? ten : ten + 86_400_000).toISOString()
+}
+
+/** A call-back waiting: asked, not marked done. */
+export function callbackWaiting(t: Pick<TicketSummary, 'callbackAt' | 'callbackDoneAt'>): boolean {
+  return Boolean(t.callbackAt) && !t.callbackDoneAt
 }
 
 /**

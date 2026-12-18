@@ -19,6 +19,9 @@ import { Analytics } from '../features/analytics/Analytics'
 import { AppReleases } from '../features/releases/AppReleases'
 import { TicketDetail } from '../features/tickets/TicketDetail'
 import { TicketList } from '../features/tickets/TicketList'
+import { CallbacksWaiting } from '../features/tickets/CallbacksWaiting'
+import { PlanRefunds } from '../features/shops/PlanRefunds'
+import { ByHand } from '../features/shops/ByHand'
 import { NewFromEmail } from '../features/tickets/NewFromEmail'
 import { Catalogue } from '../features/kirana/Catalogue'
 import { FailedRefunds } from '../features/kirana/FailedRefunds'
@@ -62,6 +65,7 @@ export function App() {
             <Route element={<TicketsOnly />}>
               <Route path="/tickets" element={<TicketList />} />
               <Route path="/tickets/new-from-email" element={<NewFromEmail />} />
+              <Route path="/tickets/callbacks" element={<CallbacksWaiting />} />
               <Route path="/tickets/:id" element={<TicketDetail />} />
             </Route>
             <Route path="/more" element={<More />} />
@@ -73,6 +77,8 @@ export function App() {
               <Route path="/test-mode" element={<TestMode />} />
               <Route path="/app-releases" element={<AppReleases />} />
               <Route path="/analytics" element={<Analytics />} />
+              <Route path="/payments/refunds" element={<PlanRefunds />} />
+              <Route path="/payments/by-hand" element={<ByHand />} />
             </Route>
             {/* Kirana (VITE_KIRANA_ENABLED): each address only for the roles the backend allows (features/kirana/menu.ts) */}
             <Route element={<KiranaOnly />}>
