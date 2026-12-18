@@ -71,6 +71,18 @@ export const EVENT_LABELS: Record<string, string> = {
   ACCOUNT_DELETED: 'Account deleted on their request',
 }
 
+/**
+ * By when to call them back: the next 10 am India time after they asked (asked before 10: that day's), as
+ * CallbackService.dueBy. The ticket itself doesn't carry the backend's callback_due_at, so its page works it out.
+ */
+export function callbackDueBy(askedAt: string): string {
+  const asked = Date.parse(askedAt)
+  const IST = 330 * 60_000
+  const ist = new Date(asked + IST)
+  const ten = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate(), 10) - IST
+  return new Date(asked < ten ? ten : ten + 86_400_000).toISOString()
+}
+
 /** A call-back waiting: asked, not marked done. */
 export function callbackWaiting(t: Pick<TicketSummary, 'callbackAt' | 'callbackDoneAt'>): boolean {
   return Boolean(t.callbackAt) && !t.callbackDoneAt
