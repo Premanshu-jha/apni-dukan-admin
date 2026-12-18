@@ -668,6 +668,12 @@ export interface TicketShopPlan {
   /** A plan change waiting: to which plan and from when (null: at the next payment); missing from an older backend */
   planChangeWaiting?: { to: string; from: string | null } | null
   lastPayment: { paidAt: string; status: 'PAID' | 'REFUNDING' | 'REFUNDED'; test: boolean } | null
+  /**
+   * The salon's AutoPay couldn't take a payment, as the owner's screen's autoPayFailed (backend 7bc8a4e): Razorpay
+   * retrying or given up, a charge over a day overdue, Google Play retrying a renewal. autoPay is then OFF or
+   * STOP_PENDING. Missing from an older backend.
+   */
+  autoPayFailed?: boolean
 }
 
 /** One WhatsApp message we sent or will send (TicketService.Delivery). */

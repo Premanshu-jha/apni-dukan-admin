@@ -1380,7 +1380,8 @@ export class MockApi {
       // TicketService.shopPlan (backend e42a052): read only; the ticket as it may be opened, then the person's salon
       if (m[2] === '/shop-plan' && method === 'GET') {
         if (support && t.assigneeId !== this.user.id) return fail(404, 'NOT_FOUND', 'Ticket not found.')
-        return t.shopPlan ? ok(200, t.shopPlan) : fail(404, 'SALON_NOT_FOUND', 'They work in no salon.')
+        // autoPayFailed (backend 7bc8a4e): always sent, false unless the test sets it
+        return t.shopPlan ? ok(200, { autoPayFailed: false, ...t.shopPlan }) : fail(404, 'SALON_NOT_FOUND', 'They work in no salon.')
       }
       if (m[2] === '/called' && method === 'POST') {
         if (support && t.assigneeId !== this.user.id) return fail(404, 'NOT_FOUND', 'Ticket not found.')
