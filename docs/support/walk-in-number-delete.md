@@ -24,6 +24,8 @@ mean those go yet.
 1. Open the ticket. Under **Who asked**, tap **Delete a walk-in's number**.
 2. The number they wrote from on WhatsApp is already filled in. If they asked about another number, change it (any
    form is fine: `+91 98480 12345`, `098480 12345`, `9848012345`). Tap **Find salons**.
+   Only the person's own number. If they're not writing from WhatsApp, don't read out the salons; ask them to
+   WhatsApp from that number.
 3. You see every salon that has the number, with what it keeps ("2 walk-in visits · birthday saved", or
    "… · loyalty" when the salon also counts their visits toward a reward).
    - **Loyalty only**: no visit or birthday has the number there any more, but the salon still keeps it for loyalty
@@ -117,8 +119,8 @@ confirmed their number is not enough.
    - **A ticket made by hand starts with "First, a code to their phone".** Tap **Send code**. Tell them: *"We've
      sent a code to the number ending 45."* (The sheet shows the last two digits; it never shows the number.)
      **Then, before asking for the code, always say:** *"This code is to DELETE your Clozest account. Only read it
-     to me if you asked us to delete it."* The SMS is the ordinary sign-in code and doesn't say it is for deleting,
-     so they must hear it from you. If they hesitate or say they didn't ask, stop: don't take the code.
+     to me if you asked us to delete it."* The SMS comes on Clozest's own support-code template, not the sign-in
+     code's; still say this yourself, so they hear what the code is for. If they hesitate or say they didn't ask, stop: don't take the code.
      Then ask them to read it out. Type the 6 digits and tap **Check the code**. When it says **"Code checked: 30 minutes left
      to check and delete"**, go on below. If the 30 minutes run out, the sheet asks for a new code.
 2. Tap **Check who it is**. You see the name, and either "A customer's account" or "Owner of #1042 {salon}" with
@@ -161,6 +163,7 @@ confirmed their number is not enough.
 | "Too many wrong codes" / "This code has run out" | Tap **Send a new code** (codes last 10 minutes and work once; 5 wrong tries end a code). |
 | "Too many codes were sent to this number just now" | At most 3 codes to a phone in 10 minutes. Wait the minutes it says. |
 | "We can't send codes right now" | Today's SMS limit was reached. Try later, or ask them to write from the app or WhatsApp on the account's number. |
+| "The code SMS isn't set up yet, so a ticket made by hand can't be deleted" | The support-code SMS isn't set up on the server yet (`SUPPORT_CODE_SMS_OFF`): no code was made or sent. Ask them to send "Delete my Clozest account" on WhatsApp from the account's number, or from its email, and delete it on that ticket. |
 | "…a different account than the one the code went to" | The ticket was linked to someone else meanwhile. Send a new code and confirm the name with them. |
 
 ### Questions support may get

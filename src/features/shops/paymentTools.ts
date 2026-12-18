@@ -49,26 +49,16 @@ export function cancelsStuckText(n: number): string {
   return `${n === 1 ? '1 AutoPay cancel' : `${n} AutoPay cancels`} Razorpay hasn't confirmed: they may still charge.`
 }
 
-/** Razorpay's refund status (REFUND_AT_RAZORPAY's details.status), in words. */
-const RAZORPAY_REFUND: Record<string, string> = {
-  processed: 'processed: the money is on its way back',
-  pending: 'pending at Razorpay',
-  created: 'created at Razorpay, not sent yet',
-}
-
 /**
  * Paid back by hand's refusals (backend #124): a try on its way (check again in 10 minutes), or Razorpay already has
- * a refund (its id and status: don't pay by hand, or they are paid twice). Else as explain.
+ * a refund (Deepak: nothing more to do, it leaves the list by itself). Else as explain.
  */
 export function settleErrorText(e: unknown): string {
   if (e instanceof ApiError && e.code === 'REFUND_IN_PROGRESS') {
     return "A refund try is on its way to Razorpay right now. Don't pay it back by hand yet: check again in 10 minutes."
   }
   if (e instanceof ApiError && e.code === 'REFUND_AT_RAZORPAY') {
-    const status = typeof e.details.status === 'string' ? e.details.status : null
-    const id = typeof e.details.refundId === 'string' ? e.details.refundId : null
-    const words = status ? `: ${RAZORPAY_REFUND[status.toLowerCase()] ?? status.toLowerCase()}` : ''
-    return `Razorpay already has a refund of this payment${id ? ` (${id})` : ''}${words}. Don't pay it back by hand: they would get the money twice.`
+    return 'Razorpay already has a refund of this payment: nothing more to do, it leaves this list by itself.'
   }
   return explain(e)
 }

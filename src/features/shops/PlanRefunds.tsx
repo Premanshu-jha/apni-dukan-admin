@@ -24,8 +24,8 @@ export function PlanRefunds() {
   return (
     <Page title="Refunds failing (salon plans)" back="/more">
       <p className="text-sm text-muted">
-        Refunds of salon plan payments that Razorpay keeps failing, newest first. Refund it by hand in Razorpay&apos;s dashboard with the payment id, then tap
-        Paid back by hand and say how.
+        Refunds of salon plan payments that Razorpay keeps failing, newest first. Refund it in Razorpay&apos;s dashboard with the payment id: it leaves this list by
+        itself within about 10 minutes. Use Paid back by hand only for money returned outside Razorpay.
       </p>
       {cancelsStuck > 0 && (
         <Banner tone="bad">
