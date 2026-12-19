@@ -1,4 +1,5 @@
 import source from '../public/sw.js?raw'
+import routes from './app/App.tsx?raw'
 
 /**
  * public/sw.js, run against a stand-in for the browser's service worker globals: the offline page and the wait for
@@ -15,8 +16,12 @@ function loadWorker() {
     addEventListener: (type: string, fn: Handler) => (handlers[type] = fn),
     skipWaiting: vi.fn(),
     location: { origin: ORIGIN },
-    registration: { navigationPreload: { enable: vi.fn(async () => {}) } },
-    clients: { claim: vi.fn(async () => {}) },
+    registration: { navigationPreload: { enable: vi.fn(async () => {}) }, showNotification: vi.fn(async (_title: string, _options: Record<string, unknown>) => {}) },
+    clients: {
+      claim: vi.fn(async () => {}),
+      matchAll: vi.fn(async (): Promise<unknown[]> => []),
+      openWindow: vi.fn(async (_url: string) => null),
+    },
   }
   const caches = {
     open: vi.fn(async (_name: string) => ({
@@ -109,5 +114,95 @@ describe('service worker', () => {
     network.mockRejectedValue(new TypeError('Failed to fetch'))
     const css = await fire('fetch', { request: { mode: 'no-cors', url: `${ORIGIN}/offline.css` } })
     expect(await (await css.response!).text()).toBe('kept /offline.css')
+  })
+})
+
+/** An open page: `answers` whether it takes "go there" itself (a page still loading doesn't). */
+function openPage({ answers = true, focused = false } = {}) {
+  const w = {
+    focused,
+    visibilityState: focused ? 'visible' : 'hidden',
+    postMessage: vi.fn((said: { kind: string }, ports?: MessagePort[]) => {
+      if (said.kind === 'open' && answers) ports![0].postMessage(true)
+    }),
+    navigate: vi.fn(async () => w),
+    focus: vi.fn(async () => w),
+  }
+  return w
+}
+
+describe('notifications', () => {
+  const push = (data: unknown) => ({ data: { json: () => (typeof data === 'string' ? JSON.parse(data) : data) } })
+  const tap = (url: unknown) => ({ notification: { close: vi.fn(), data: { url } } })
+  const ticket = { type: 'TEAM_TICKET', title: 'Asha wrote in ticket CLZ-1042', body: 'Tap to open it.', url: '/tickets/7d7d0d0e-1111-4222-8333-444455556666' }
+
+  it('shows what the backend sent, one per ticket (the newer takes its place and sounds again), and tells open pages', async () => {
+    const { self, fire } = loadWorker()
+    const page = openPage()
+    self.clients.matchAll.mockResolvedValue([page])
+    await fire('push', push(ticket))
+    const [title, options] = self.registration.showNotification.mock.calls[0]
+    expect(title).toBe('Asha wrote in ticket CLZ-1042')
+    expect(options).toMatchObject({ body: 'Tap to open it.', tag: `TEAM_TICKET ${ticket.url}`, renotify: true, data: { url: ticket.url, type: 'TEAM_TICKET' } })
+    expect(page.postMessage).toHaveBeenCalledWith({ kind: 'push', type: 'TEAM_TICKET' })
+  })
+
+  it('a security alert has no page: each stays, and a tap opens the start', async () => {
+    const { self, fire } = loadWorker()
+    await fire('push', push({ type: 'TEAM_SECURITY', title: 'Security alert', body: 'A copied sign-in was used.', url: null }))
+    const [, options] = self.registration.showNotification.mock.calls[0]
+    expect(options).not.toHaveProperty('tag')
+    expect(options.data).toEqual({ url: '/', type: 'TEAM_SECURITY' })
+  })
+
+  it('something unreadable still shows a notification (browsers ask for one), never its raw text', async () => {
+    const { self, fire } = loadWorker()
+    await fire('push', push('not json: call 98480 12345'))
+    expect(self.registration.showNotification.mock.calls[0]).toEqual(['Clozest Admin', expect.objectContaining({ body: 'Something needs you. Tap to open.' })])
+    await fire('push', { data: null })
+    expect(self.registration.showNotification).toHaveBeenCalledTimes(2)
+  })
+
+  it('a tap with the website closed opens the page', async () => {
+    const { self, fire } = loadWorker()
+    for (const url of [ticket.url, '/tickets', '/tickets/callbacks', '/shops', '/shops/ab-1', '/payments/refunds', '/payments/by-hand']) {
+      await fire('notificationclick', tap(url))
+      expect(self.clients.openWindow).toHaveBeenLastCalledWith(ORIGIN + url)
+    }
+  })
+
+  it('never opens another website or a page that is not for a notification', async () => {
+    const { self, fire } = loadWorker()
+    for (const url of ['https://evil.example/tickets', '//evil.example', '/tickets/../team', '/tickets/a?next=//x', '/team', 'javascript:alert(1)', null, undefined, 5]) {
+      await fire('notificationclick', tap(url))
+      expect(self.clients.openWindow, String(url)).toHaveBeenLastCalledWith(`${ORIGIN}/`)
+    }
+  })
+
+  it('a tap with the website open: the page in front goes there itself, without loading again', async () => {
+    const { self, fire } = loadWorker()
+    const behind = openPage()
+    const front = openPage({ focused: true })
+    self.clients.matchAll.mockResolvedValue([behind, front])
+    await fire('notificationclick', tap(ticket.url))
+    expect(front.focus).toHaveBeenCalled()
+    expect(front.postMessage).toHaveBeenCalledWith({ kind: 'open', path: ticket.url }, expect.anything())
+    expect(front.navigate).not.toHaveBeenCalled()
+    expect(behind.focus).not.toHaveBeenCalled()
+    expect(self.clients.openWindow).not.toHaveBeenCalled()
+  })
+
+  it('a page that does not answer is loaded there', async () => {
+    const { self, fire } = loadWorker()
+    const page = openPage({ answers: false })
+    self.clients.matchAll.mockResolvedValue([page])
+    await fire('notificationclick', tap('/tickets'))
+    expect(page.navigate).toHaveBeenCalledWith(`${ORIGIN}/tickets`)
+  })
+
+  it('every page a notification opens is a page of the app', () => {
+    for (const path of ['/tickets', '/tickets/callbacks', '/tickets/:id', '/shops', '/shops/:id', '/payments/refunds', '/payments/by-hand']) {
+      expect(routes, path).toContain(`path="${path}"`)
+    }
   })
 })

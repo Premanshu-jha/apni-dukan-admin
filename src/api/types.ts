@@ -569,12 +569,33 @@ export type TicketStatus = 'OPEN' | 'WAITING' | 'RESOLVED'
 /** Where it came from: an email, either app, or a WhatsApp message to the support number. */
 export type TicketSource = 'EMAIL' | 'CUSTOMER' | 'PARTNER' | 'WHATSAPP' | 'EMAIL_MANUAL'
 /**
- * The lists: ACTIVE = open or waiting; UNASSIGNED is for super admins; DUE_SOON and OVERDUE: not resolved 12 to 15 days,
- * and over 15 days, after they came in (the grievance promise).
+ * The lists: ACTIVE = open or waiting; UNASSIGNED is for super admins; DUE_SOON and OVERDUE: not resolved, close to the promised day,
+ * and past it, by the backend's own count of days (the grievance promise).
  */
 export type TicketView = 'ACTIVE' | 'OPEN' | 'WAITING' | 'RESOLVED' | 'UNASSIGNED' | 'DUE_SOON' | 'OVERDUE' | 'TO_TELL'
 
 /** GET /admin/tickets: one row. */
+/** The quick choice tapped in the support chat (SupportTopic). */
+export type SupportTopic = 'BOOKING' | 'SALON_PROBLEM' | 'MY_SALON' | 'OTHER'
+
+/** The visit a person picked when they wrote (SupportVisits.Visit): their own booking. */
+export interface SupportVisit {
+  bookingId: string
+  bookingNo: string
+  salonId: string
+  salonName: string
+  startsAt: string
+  /** CONFIRMED, IN_SERVICE, COMPLETED, CANCELLED_BY_CUSTOMER, CANCELLED_BY_SALON, NO_SHOW */
+  status: string
+  barberName: string | null
+  /** When they booked it */
+  bookedAt: string
+  /** Null until the salon started it */
+  startedAt: string | null
+  /** Null unless it was completed */
+  finishedAt: string | null
+}
+
 export interface TicketSummary {
   id: string
   /** CLZ-1042 */
@@ -591,7 +612,7 @@ export interface TicketSummary {
   lastMessageAt: string
   /** The WhatsApp number they wrote from ("+91 98480 12345"); null when nobody wrote from WhatsApp. Missing before WhatsApp tickets. */
   requesterPhone?: string | null
-  /** Resolved by then, as the grievance promise says (came in + 15 days); null once resolved. Missing before WhatsApp tickets. */
+  /** Resolved by then, as the grievance promise says (the backend counts the days); null once resolved. Missing before WhatsApp tickets. */
   dueBy?: string | null
   /** The "we've got it" (email or WhatsApp) was skipped, cancelled or not delivered. */
   notAcknowledged?: boolean
@@ -620,6 +641,8 @@ export interface TicketSummary {
    * callbackAt itself (due at once); null without a call-back. Missing from an older backend.
    */
   callbackDueAt?: string | null
+  /** The quick choice they last tapped in the support chat; null for none. Missing before round 2026-12. */
+  topic?: SupportTopic | null
 }
 
 /**
@@ -740,6 +763,17 @@ export interface TicketMessage {
   movable?: boolean
   /** How they'd be told it moved: WHATSAPP, EMAIL (and their app), APP or BY_HAND. */
   moveVia?: 'WHATSAPP' | 'EMAIL' | 'APP' | 'BY_HAND' | null
+  /** The quick choice tapped with it in the support chat; null for none. Missing before round 2026-12. */
+  topic?: SupportTopic | null
+  /** The visit they picked with it; null for none. Missing before round 2026-12. */
+  visit?: SupportVisit | null
+}
+
+/** GET /admin/tickets/{id}/messages?before=: the 100 messages before a seq, oldest first. */
+export interface TicketMessagePage {
+  messages: TicketMessage[]
+  /** There are more before these */
+  olderMessages: boolean
 }
 
 /** A file on a ticket message (a photo, video or PDF shown; any other kind only downloaded). */
@@ -754,6 +788,8 @@ export interface MessageFile {
   downloadUrl?: string | null
   /** Deleted (6 months after the ticket was resolved, or the person deleted their account) */
   removed: boolean
+  /** How long a voice message plays; null for every other file. Missing before round 2026-12. */
+  durationSeconds?: number | null
 }
 
 export interface TicketEvent {
@@ -811,6 +847,8 @@ export interface TicketDetail {
   phoneConfirmed?: boolean | null
   /** BY_HAND: the acknowledgement to copy and send (English first, then their language when known); null otherwise. */
   manualAck?: ManualAck[] | null
+  /** There are messages before the (newest 100) ones here. Missing before round 2026-12: all are here. */
+  olderMessages?: boolean
 }
 
 /** The acknowledgement support sends by hand, in one language. */
@@ -839,7 +877,7 @@ export interface TicketFromEmail {
   /** Empty: the email's first words. */
   subject: string
   message: string
-  /** "When it came in" (ISO): the ticket's start; its 24 hours and 15 days count from it. Not in the future, at most 7 days back. */
+  /** "When it came in" (ISO): the ticket's start; its 24 hours and its Due by count from it. Not in the future, at most 7 days back. */
   arrivedAt: string
   fileIds: string[]
 }
@@ -879,9 +917,9 @@ export interface AwayChange {
 export interface TicketCounts {
   mineOpen: number
   unassigned: number
-  /** Not resolved, 12 to 15 days after they came in (yours; a super admin's: everyone's). Missing before WhatsApp tickets. */
+  /** Not resolved and close to the promised day (yours; a super admin's: everyone's). Missing before WhatsApp tickets. */
   dueSoon?: number
-  /** Not resolved, over 15 days after they came in. */
+  /** Not resolved, past the promised day. */
   overdue?: number
   /** "Tell them yourself": not resolved, with an acknowledgement or "we moved your message" to send by hand. Missing before V115. */
   toTell?: number

@@ -45,6 +45,7 @@ import type {
   TicketCounts,
   TicketAddEmail,
   TicketDetail,
+  TicketMessagePage,
   TicketFromEmail,
   TicketStats,
   TicketSummary,
@@ -289,6 +290,9 @@ export const adminApi = {
     write<AwayChange>('PUT', `${A}/tickets/away/${encodeURIComponent(userId)}`, { away }),
   ticketStats: () => api<TicketStats>('GET', `${A}/tickets/stats`),
   ticket: (id: string) => api<TicketDetail>('GET', `${A}/tickets/${encodeURIComponent(id)}`),
+  /** The 100 messages before `before` (the first one's seq on screen), oldest first. */
+  ticketMessages: (id: string, before: number, signal?: AbortSignal) =>
+    api<TicketMessagePage>('GET', `${A}/tickets/${encodeURIComponent(id)}/messages?before=${before}`, { signal }),
   /** "New ticket by hand": the ticket (the same one again when this form's requestId made it already). */
   ticketFromEmail: (form: TicketFromEmail) => write<TicketDetail>('POST', `${A}/tickets/from-email`, form),
   /** "Add to CLZ-1042 as their message": an email about that ticket (their message only from the ticket's own address, else an internal note). */
@@ -411,6 +415,8 @@ export const keys = {
   ticketStats: ['admin', 'tickets', 'stats'] as const,
   ticket: (id: string) => ['admin', 'tickets', 'one', id] as const,
   ticketShopPlan: (id: string) => ['admin', 'tickets', 'one', id, 'shop-plan'] as const,
+  ticketOlder: (id: string, start: number | null) => ['admin', 'tickets', 'one', id, 'older', start] as const,
+  pushKey: ['admin', 'push-key'] as const,
 }
 
 /**
@@ -418,6 +424,9 @@ export const keys = {
  * once when it comes back), so a salon or document that arrives while one sits open shows up without a reload.
  */
 export const LIST_REFRESH_MS = 30_000
+
+/** An open ticket is a chat: what they write shows within this long (at once with notifications on, see PushMessages). */
+export const TICKET_REFRESH_MS = 15_000
 
 /** Pages of a shop list kept fresh on the timer: beyond this, re-reading every loaded page each time costs too much. */
 const REFRESHED_PAGES = 2
@@ -648,7 +657,24 @@ export function useTicket(id: string) {
   return useQuery({
     queryKey: keys.ticket(id),
     queryFn: () => adminApi.ticket(id),
-    refetchInterval: (q) => (q.state.data?.ticket.status === 'RESOLVED' ? false : LIST_REFRESH_MS),
+    // Never while the tab is hidden (TanStack's default). A resolved one too: they may write again in the chat
+    refetchInterval: (q) => (q.state.data?.ticket.status === 'RESOLVED' ? 60_000 : TICKET_REFRESH_MS),
+  })
+}
+
+/**
+ * The messages before `start` (null: not asked for), 100 a page, the newest page first. Read again every 10 minutes while
+ * shown: their files' links last about 15.
+ */
+export function useOlderMessages(id: string, start: number | null) {
+  return useInfiniteQuery({
+    queryKey: keys.ticketOlder(id, start),
+    initialPageParam: start ?? 0,
+    queryFn: ({ pageParam, signal }) => adminApi.ticketMessages(id, pageParam, signal),
+    getNextPageParam: (last: TicketMessagePage) => (last.olderMessages && last.messages.length > 0 ? last.messages[0].seq : undefined),
+    enabled: start !== null,
+    staleTime: 10 * 60_000,
+    refetchInterval: 10 * 60_000,
   })
 }
 

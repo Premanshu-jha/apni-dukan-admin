@@ -1,4 +1,5 @@
 import { Link, useSearchParams } from 'react-router'
+import { NotificationsLine } from '../notifications/Notifications'
 import { useDashboard, useLicenceAiUsage, useLicencesToFollowUp } from '../../api/admin'
 import { dueCountText, useDue } from '../../api/leads'
 import { explain, messageOf } from '../../api/errors'
@@ -34,6 +35,7 @@ export function Dashboard() {
   return (
     <Page title="Businesses">
       {!superAdmin && <p className="text-sm text-muted">Only the businesses assigned to you (by the pincodes you cover).</p>}
+      <NotificationsLine />
       <LeadsDue />
       <KiranaWaitingNote />
       <Tabs

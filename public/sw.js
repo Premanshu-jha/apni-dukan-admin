@@ -1,4 +1,5 @@
-// Service worker: shows a small "You're offline" page when the app is opened without a connection. Nothing else is
+// Service worker: shows the team's notifications the backend sends by Web Push (also with the website closed) and opens the
+// right page on tap; and a small "You're offline" page when the app is opened without a connection. Nothing else is
 // cached: the team always works on live data.
 // A new version of this file installs and then waits: the app shows "New version available — Reload", and only that
 // button switches over (never in the middle of a decision).
@@ -50,4 +51,81 @@ self.addEventListener('fetch', (event) => {
   if (url.origin === self.location.origin && OFFLINE_FILES.includes(url.pathname)) {
     event.respondWith(fetch(request).catch(() => caches.match(url.pathname, { cacheName: OFFLINE_CACHE })))
   }
+})
+
+// ---------- notifications ----------
+// The backend's payload: {"type","title","body","url"}. It never holds what someone wrote, a phone number or an email.
+
+// The pages a notification may open; anything else opens the start (src/sw.test.ts checks each is a page of the app)
+const PAGES = [
+  /^\/tickets$/,
+  /^\/tickets\/callbacks$/,
+  /^\/tickets\/[0-9A-Za-z-]{1,64}$/,
+  /^\/shops$/,
+  /^\/shops\/[0-9A-Za-z-]{1,64}$/,
+  /^\/payments\/refunds$/,
+  /^\/payments\/by-hand$/,
+]
+
+function pageOf(url) {
+  return typeof url === 'string' && PAGES.some((p) => p.test(url)) ? url : null
+}
+
+self.addEventListener('push', (event) => {
+  let data = {}
+  try {
+    data = (event.data && event.data.json()) || {}
+  } catch {
+    // Not ours to read: only that something came
+  }
+  const type = typeof data.type === 'string' ? data.type : null
+  const page = pageOf(data.url)
+  event.waitUntil(
+    Promise.all([
+      // Open pages read what changed at once
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => windows.forEach((w) => w.postMessage({ kind: 'push', type }))),
+      self.registration.showNotification(data.title || 'Clozest Admin', {
+        body: data.body || (data.title ? '' : 'Something needs you. Tap to open.'),
+        icon: '/icon-192.png',
+        badge: '/icon-192.png',
+        // One per ticket (or page) and kind: the newer one takes its place, and sounds again. Without a page (a security
+        // alert) each stays
+        ...(type && page ? { tag: `${type} ${page}`, renotify: true } : {}),
+        data: { url: page || '/', type },
+      }),
+    ]),
+  )
+})
+
+/** Asks an open page to go there itself, so nothing typed on it is lost; false when it doesn't answer. */
+function askToOpen(client, path) {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel()
+    const timer = setTimeout(() => resolve(false), 1000)
+    channel.port1.onmessage = () => {
+      clearTimeout(timer)
+      resolve(true)
+    }
+    client.postMessage({ kind: 'open', path }, [channel.port2])
+  })
+}
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const path = pageOf(event.notification.data && event.notification.data.url) || '/'
+  const url = self.location.origin + path
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      const open = windows.find((w) => w.focused) || windows.find((w) => w.visibilityState === 'visible') || windows[0]
+      if (!open) return self.clients.openWindow(url)
+      try {
+        const front = await open.focus()
+        if (await askToOpen(front, path)) return front
+        return await front.navigate(url)
+      } catch {
+        return self.clients.openWindow(url)
+      }
+    })(),
+  )
 })
