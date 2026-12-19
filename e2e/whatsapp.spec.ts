@@ -75,7 +75,7 @@ test("after an account's phone changed, a WhatsApp ticket's reply is emailed", a
   const t = api.addWhatsAppTicket({ requesterId: 'c1', requester: 'Ravi Customer', requesterEmail: 'ravi@gmail.com' })
   t.whatsapp!.notTheirs = true
   await page.goto(`/tickets/${t.id}`)
-  await expect(page.getByLabel('Your reply (emailed to them)')).toBeVisible()
+  await expect(page.getByLabel('Your reply (shown in their app and emailed)')).toBeVisible()
 })
 
 test('outside the 24-hour window the reply box says the template goes first, or that it waits without one', async ({ page, context, api }) => {
@@ -231,7 +231,7 @@ test('an older backend (before WhatsApp): the screen works as before, by email',
   const row = page.getByRole('link', { name: /From an older server/ })
   await expect(row).not.toContainText('Due by')
   await row.click()
-  await expect(page.getByLabel('Your reply (emailed to them)')).toBeVisible()
+  await expect(page.getByLabel('Your reply (shown in their app and emailed)')).toBeVisible()
   await expect(page.getByText('Matched by WhatsApp number only')).toHaveCount(0)
   expect(t.id).toBe('t1001')
 })

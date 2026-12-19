@@ -437,7 +437,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
               <p className="text-xs text-muted [overflow-wrap:anywhere]">Nothing is sent from here: {byHandWays} yourself, and keep what you told them here.</p>
             )}
             {replyOpen && inChat && (
-              <p className="text-xs text-muted [overflow-wrap:anywhere]" data-testid="shown-as">
+              <p className="text-xs text-muted [overflow-wrap:anywhere] short:hidden" data-testid="shown-as">
                 In their chat it says: <strong className="font-semibold text-ink">{shownAs(me.name)}</strong>
                 {via === 'APP' && fromEmail && '. They get a notification; nothing is emailed.'}
               </p>
@@ -736,6 +736,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
                 ? `Internal note by ${m.author} (not shown to them)`
                 : m.direction === 'OUT' && !m.whatsapp ? `${m.author} (support)` : m.author}{' '}
               · {dateTimeIst(m.at)}
+              {m.direction === 'OUT' && !m.whatsapp && inChat && ` · they see "${shownAs(m.author)}"`}
               {m.direction === 'IN' && m.senderVerified === false && ' · sender not proven'}
               {m.whatsapp && m.direction === 'IN' && ' · on WhatsApp'}
             </p>
@@ -910,7 +911,8 @@ function NewMessage({ from, onShow }: { from: string; onShow: () => void }) {
   return (
     <Banner>
       New message from {from}.{' '}
-      <button type="button" className="min-h-9 font-semibold text-link underline" onClick={onShow}>
+      {/* The pointer doesn't take the focus: the reply box would open or close under the finger, and the tap miss */}
+      <button type="button" className="min-h-9 font-semibold text-link underline" onMouseDown={(e) => e.preventDefault()} onClick={onShow}>
         Show it
       </button>
     </Banner>

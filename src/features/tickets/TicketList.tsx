@@ -424,11 +424,12 @@ export function TellBy({ tellBy, now }: { tellBy: string; now: number }) {
   return <Pill tone={late ? 'bad' : 'warn'}>{late ? `Should have been told by ${when}` : `Tell them by ${when}`}</Pill>
 }
 
-/** Due by (the grievance promise, the day as the backend counts it): overdue in red, due soon (3 days or less left) in amber. */
+/** Due by (the grievance promise, the day as the backend counts it): overdue in red, due soon in amber. */
 export function Due({ dueBy, now }: { dueBy: string; now: number }) {
   const left = new Date(dueBy).getTime() - now
   if (left < 0) return <Pill tone="bad">Overdue since {dateTimeIst(dueBy)}</Pill>
-  if (left <= 3 * 24 * 3600_000) return <Pill tone="warn">Due by {dateTimeIst(dueBy)}</Pill>
+  // As the backend's Due soon (its last 2 days)
+  if (left <= 2 * 24 * 3600_000) return <Pill tone="warn">Due by {dateTimeIst(dueBy)}</Pill>
   return <span className="text-muted">Due by {dateTimeIst(dueBy)}</span>
 }
 

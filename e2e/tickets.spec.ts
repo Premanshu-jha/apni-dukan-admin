@@ -340,7 +340,7 @@ test("an email's files show on its message; the ones we don't bring in are count
   await expect(page.getByText('📎 1 more file only in the email: open it in the support Gmail inbox.')).toBeVisible()
 })
 
-test('a resolved ticket on the screen is not re-read every 30 s; an open one is', async ({ page, context, api }) => {
+test('a resolved ticket on the screen is re-read once a minute (they may write again in the chat); an open one every 15 s', async ({ page, context, api }) => {
   await page.clock.install()
   await asSupport(context, api)
   const done = api.addTicket({ status: 'RESOLVED', assigneeId: api.user.id as string })
@@ -351,8 +351,10 @@ test('a resolved ticket on the screen is not re-read every 30 s; an open one is'
   await page.goto(`/tickets/${done.id}`)
   await expect(page.getByRole('heading', { name: new RegExp(done.number) })).toBeVisible()
   const first = reads
-  await page.clock.fastForward('02:00')
+  await page.clock.fastForward('00:50')
   expect(reads).toBe(first)
+  await page.clock.fastForward('00:15')
+  await expect.poll(() => reads).toBe(first + 1)
 
   const open = api.addTicket({ assigneeId: api.user.id as string })
   let openReads = 0
@@ -362,7 +364,7 @@ test('a resolved ticket on the screen is not re-read every 30 s; an open one is'
   await page.goto(`/tickets/${open.id}`)
   await expect(page.getByRole('heading', { name: new RegExp(open.number) })).toBeVisible()
   const before = openReads
-  await page.clock.fastForward('00:35')
+  await page.clock.fastForward('00:16')
   await expect.poll(() => openReads).toBeGreaterThan(before)
 })
 

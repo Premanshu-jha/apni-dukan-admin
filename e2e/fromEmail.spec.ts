@@ -51,13 +51,28 @@ test('each field is checked before anything is sent, in plain words', async ({ p
   await expect(page.getByText("That's in the future: type when it came in.")).toBeVisible()
   await page.getByLabel('When it came in (India time)').fill(istInput(8 * 24 * HOUR))
   await expect(page.getByText("That's more than 7 days ago: answer them directly instead.")).toBeVisible()
-  await page.getByLabel('Their email address').fill('Vikram <vikram@gmail.com>')
+  await page.getByLabel('Their email address').fill('vikram@gmail.com, v2@gmail.com')
   await page.getByLabel('Their mobile number (if they gave one)').fill('12345')
   await expect(page.getByText('Type only the address, like name@gmail.com (not their name or two addresses).')).toBeVisible()
   await expect(page.getByText("That isn't an Indian mobile number: check the 10 digits, or leave it empty.")).toBeVisible()
   await page.getByRole('button', { name: 'Create ticket' }).click()
   await expect(page.getByText('Check the fields marked in red.')).toBeVisible()
   expect(fromEmailCalls(api)).toHaveLength(0)
+})
+
+test('a sender copied from the inbox fills name and address, and a call is dated with one tap', async ({ page, context, api }) => {
+  await asSupport(context, api)
+  await openForm(page)
+  await page.getByLabel('Their email address').fill('"లక్ష్మీ ప్రసన్న" <l.prasanna@gmail.com>')
+  await expect(page.getByLabel('Their email address')).toHaveValue('l.prasanna@gmail.com')
+  await expect(page.getByLabel('Their name')).toHaveValue('లక్ష్మీ ప్రసన్న')
+  await page.getByRole('button', { name: 'It came just now' }).click()
+  await page.getByLabel('What they said').fill('My booking was cancelled.')
+  await page.getByRole('button', { name: 'Create ticket' }).click()
+  await expect(page.getByText("Ticket CLZ-1001 made. It's yours.")).toBeVisible()
+  const sent = fromEmailCalls(api)[0].body as Record<string, unknown>
+  expect(sent).toMatchObject({ email: 'l.prasanna@gmail.com', name: 'లక్ష్మీ ప్రసన్న' })
+  expect(Date.now() - new Date(String(sent.arrivedAt)).getTime()).toBeLessThan(2 * 60_000)
 })
 
 test('an email with no phone: a ticket of yours from when it arrived, acknowledged by hand, answered by hand', async ({ page, context, api }) => {
