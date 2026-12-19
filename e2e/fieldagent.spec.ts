@@ -32,6 +32,7 @@ test('a field agent sees only the businesses assigned to them: counts, lists and
   await expect(page.getByRole('button', { name: 'Suspend', exact: true })).toBeHidden()
   await expect(page.getByText(/Visit by|Unassigned/)).toBeHidden()
   await page.getByRole('button', { name: 'Approve', exact: true }).click()
+  await page.getByRole('dialog').getByLabel('The same person as on our call or video').check()
   await page.getByRole('dialog').getByRole('button', { name: 'Approve' }).click()
   await expect(page.getByText('Approved. The business is live now.')).toBeVisible()
   // Live: nothing more for a field agent to decide
@@ -46,6 +47,7 @@ test('a field agent reassigned while the page is open is told on the next decisi
   mine.assignedTo = { id: 'u5', name: 'Ravi Field' }
   const meReads = api.calledTimes('GET', '/api/v1/admin/me')
   await page.getByRole('button', { name: 'Approve', exact: true }).click()
+  await page.getByRole('dialog').getByLabel('The same person as on our call or video').check()
   await page.getByRole('dialog').getByRole('button', { name: 'Approve' }).click()
   await expect(page.getByRole('dialog').getByText(/No such shop|not found/i)).toBeVisible()
   expect(api.calledTimes('GET', '/api/v1/admin/me')).toBeGreaterThan(meReads)
