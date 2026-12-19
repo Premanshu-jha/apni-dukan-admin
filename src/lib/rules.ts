@@ -71,11 +71,11 @@ export interface ReasonErrors {
 
 /**
  * Checks ticked reasons and the owner's note as the backend does: at least one reason; the note is optional (2–200
- * when written) but needed with Other.
+ * when written) but needed with Other. `photos`: how many go back with reasons of their own, which is reason enough.
  */
-export function checkReasons(codes: ReviewReason[], note: string): ReasonErrors {
+export function checkReasons(codes: ReviewReason[], note: string, photos = 0): ReasonErrors {
   const errors: ReasonErrors = {}
-  if (codes.length === 0) errors.reasonCodes = 'Tick at least one reason'
+  if (codes.length === 0 && photos === 0) errors.reasonCodes = 'Tick at least one reason'
   const other = codes.includes('OTHER')
   if (other || clean(note) || hasHiddenCharacters(note)) {
     const n = checkText(note, REASON_MAX, 'Write what is wrong: you ticked Other')
@@ -148,8 +148,8 @@ export function checkText(text: string, max: number, empty: string): string | un
  * Checks a decision form the way the backend does: Send back and Ask to fix, at least one reason ticked and the owner's
  * note optional (needed with Other); Suspend, a reason 2–200; the internal note 2–500 when given.
  */
-export function checkDecision(d: Decision, reason: string, note: string, codes: ReviewReason[] = []): DecisionErrors {
-  const errors: DecisionErrors = usesReasonCodes(d) ? checkReasons(codes, reason) : {}
+export function checkDecision(d: Decision, reason: string, note: string, codes: ReviewReason[] = [], photos = 0): DecisionErrors {
+  const errors: DecisionErrors = usesReasonCodes(d) ? checkReasons(codes, reason, photos) : {}
   if (needsReason(d) && !usesReasonCodes(d)) {
     const r = checkText(reason, REASON_MAX, 'Write a reason for the owner')
     if (r) errors.reason = r

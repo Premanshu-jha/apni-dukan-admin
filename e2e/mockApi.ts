@@ -165,7 +165,29 @@ export interface ShopExtra {
   timeline: Json[]
   /** The owner's address change request waiting for the field team (AddressRequestStore), or null. */
   addressRequest?: Json | null
+  /** Each photo with its check (round 2026-12, api.md §5); null: an older backend, which sends none of this round's fields. */
+  photos: MockPhoto[] | null
+  videoFromCamera?: boolean | null
+  level: { now: string | null; requested: string | null; brandName: string | null; branchName: string | null; brandId: string | null }
 }
+
+export interface MockPhoto {
+  id: string
+  kind: 'OWNER' | 'FRONT' | 'INSIDE'
+  url: string
+  state: 'CHECKING' | 'OK' | 'SENT_BACK'
+  reasons: string[]
+  fromCamera: boolean | null
+}
+
+/** The reasons that fit each kind of photo (api.md §5), and the general code of each for older apps. */
+const PHOTO_REASONS: Record<MockPhoto['kind'], string[]> = {
+  OWNER: ['OWNER_PHOTO_UNCLEAR'],
+  FRONT: ['BOARD_NOT_VISIBLE', 'TOO_DARK', 'SHAKY', 'SHOWS_A_FACE', 'NOT_THIS_SALON'],
+  INSIDE: ['TOO_DARK', 'SHAKY', 'SHOWS_A_FACE', 'NOT_THIS_SALON'],
+}
+const BRAND_LEVELS = ['CITY_BRAND', 'BIG_BRAND']
+const LEVELS = ['NEIGHBOURHOOD', 'PREMIUM', ...BRAND_LEVELS]
 
 /** A real 20-second video (64×64, VP9 in MP4). */
 const VIDEO = readFileSync(resolve('e2e/fixtures/salon-20s.mp4'))
@@ -175,6 +197,8 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
 export const REVIEW_REASONS = [
   'SHOP_FRONT_PHOTO', 'BOARD_NOT_VISIBLE', 'INSIDE_PHOTOS', 'LICENCE_UNREADABLE', 'LICENCE_NAME_MISMATCH', 'LICENCE_EXPIRED',
   'LICENCE_WRONG_TYPE', 'ADDRESS_WRONG', 'PIN_WRONG_PLACE', 'SERVICES_MISSING', 'HOURS_MISSING', 'VIDEO_UNCLEAR', 'OWNER_NAME', 'OTHER',
+  // Told to older apps for an owner's photo sent back (round 2026-12)
+  'OWNER_PHOTO_UNCLEAR',
 ]
 
 /** Each reason in English, as the owner's notice says it (notices/en.properties, reason.*). OTHER is never listed. */
@@ -192,6 +216,7 @@ export const REASON_ENGLISH: Record<string, string> = {
   SERVICES_MISSING: 'services or prices are missing',
   HOURS_MISSING: 'opening hours are missing',
   VIDEO_UNCLEAR: "the salon video isn't clear",
+  OWNER_PHOTO_UNCLEAR: "the owner's photo isn't clear",
 }
 
 type Reasons = { codes: string[]; words: string | null }
@@ -697,10 +722,27 @@ export class MockApi {
       previousOwnerPhotoUrl: null,
       previousShopPhotoUrl: null,
       videoUrl: shop.type === 'SALON' ? `${PHOTOS}/salon-${shop.id as string}.mp4` : null,
+      photos: this.photosOf(shop, shop.status === 'APPROVED' || extra.approvedBefore === true ? 'OK' : 'CHECKING'),
+      videoFromCamera: shop.type === 'SALON' ? true : null,
+      level: { now: shop.type === 'SALON' ? 'NEIGHBOURHOOD' : null, requested: null, brandName: null, branchName: null, brandId: null },
       timeline: [{ at: ago(3 * 24 * 60), event: 'SUBMITTED', byName: 'Ravi Kumar', byAdmin: false, reason: null, note: null, checklist: [] }],
       ...extra,
     })
     return shop
+  }
+
+  private photosOf(shop: Json, state: MockPhoto['state']): MockPhoto[] {
+    const id = shop.id as string
+    const one = (kind: MockPhoto['kind'], name: string, url: string): MockPhoto => ({ id: `${id}-${name}`, kind, url, state, reasons: [], fromCamera: shop.type === 'SALON' ? true : null })
+    return [
+      one('OWNER', 'owner', shop.ownerPhotoUrl as string), one('FRONT', 'front', shop.shopPhotoUrl as string),
+      ...(shop.type === 'SALON' ? [1, 2, 3].map((n) => one('INSIDE', `in${n}`, `${PHOTOS}/inside-${id}-${n}.png`)) : []),
+    ]
+  }
+
+  private brandOf(x: ShopExtra): Json | null {
+    const b = this.brands.find((k) => k.id === x.level.brandId)
+    return b ? { ...b } : null
   }
 
   /** The owner edits the shop on their phone: a new version (and whatever fields change). */
@@ -1789,7 +1831,8 @@ export class MockApi {
       if (!isSuper) return superOnly()
       const halfHourAgo = Date.now() - 30 * 60_000
       return ok(200, this.shops
-        .filter((s) => s.type === 'SALON' && s.status !== 'CLOSED')
+        // Only a kirana's since round 2026-12
+        .filter((s) => s.type === 'KIRANA' && s.status !== 'CLOSED')
         .filter((s) => {
           const d = this.extra.get(s.id as string)!.registrationDoc
           return d !== null && (d.check === 'FAILED' || (d.check === 'PENDING' && d.since && Date.parse(d.since as string) <= halfHourAgo))
@@ -2018,6 +2061,45 @@ export class MockApi {
       shop.version = (shop.version as number) + 1
       return ok(200, this.view(shop))
     }
+    // A salon's level and brand (round 2026-12, api.md §5)
+    if (p === '/admin/brands') {
+      const key = (n: string) => n.replace(/\s+/g, '').toLowerCase()
+      if (method === 'GET') {
+        const q = (url.searchParams.get('q') ?? '').trim()
+        if (q.length < 2) return invalid({ q: 'at least 2 letters' })
+        return ok(200, this.brands.filter((b) => b.name.toLowerCase().includes(q.toLowerCase())).slice(0, 20))
+      }
+      const name = cleanText(String(body?.name ?? ''))
+      if (name.length < 2 || name.length > 60) return invalid({ name: '2 to 60 characters' })
+      const had = this.brands.find((b) => key(b.name) === key(name))
+      if (had) return fail(409, 'BRAND_EXISTS', 'That brand is here already.', { id: had.id })
+      const made = { id: `brand-${this.brands.length + 1}`, name, branches: 0 }
+      this.brands.push(made)
+      return ok(201, made)
+    }
+    const levelPath = p.match(/^\/admin\/shops\/([^/]+)\/(level|brand)$/)
+    if (levelPath && method === 'PUT') {
+      const shop = this.shops.find((s) => s.id === levelPath[1])
+      if (!shop || !this.sees(shop)) return fail(404, 'NOT_FOUND', 'No such shop.')
+      const x = this.extra.get(shop.id as string)!
+      if (shop.status === 'CLOSED') return fail(409, 'WRONG_STATUS', 'The shop is CLOSED.', { status: 'CLOSED' })
+      if (body.version !== shop.version) return fail(409, 'SHOP_CHANGED', 'The shop was changed. Reload and check again.')
+      if (levelPath[2] === 'level') {
+        if (!LEVELS.includes(body.level)) return invalid({ level: 'unknown' })
+        if (BRAND_LEVELS.includes(body.level) && !x.level.brandId) return fail(409, 'BRAND_NOT_LINKED', 'Link the brand first.')
+        Object.assign(x.level, { now: body.level, requested: null })
+      } else {
+        if (body.brandId === null && x.level.now && BRAND_LEVELS.includes(x.level.now)) return fail(409, 'BRAND_NEEDED', 'Its level needs a brand.')
+        const was = this.brands.find((b) => b.id === x.level.brandId)
+        const now = this.brands.find((b) => b.id === body.brandId)
+        if (body.brandId !== null && !now) return invalid({ brandId: 'unknown' })
+        if (was) was.branches -= 1
+        if (now) now.branches += 1
+        x.level.brandId = body.brandId
+      }
+      shop.version = (shop.version as number) + 1
+      return ok(200, this.view(shop))
+    }
     const shopPath = p.match(/^\/admin\/shops\/([^/]+)(?:\/(approve|reject|suspend|reinstate|ask-to-fix|notes))?$/)
     if (shopPath) {
       const action = shopPath[2]
@@ -2040,6 +2122,10 @@ export class MockApi {
           // Signed again on each read, as the backend does (a new query each time)
           videoUrl: x.videoUrl ? `${x.videoUrl}?sig=${++this.videoSigs}` : null,
           registrationDoc: x.registrationDoc,
+          ...(x.photos === null ? {} : {
+            photos: x.photos.map((f) => ({ ...f, url: `${f.url}?sig=${this.videoSigs}` })), videoFromCamera: x.videoFromCamera ?? null,
+            level: shop.type === 'SALON' ? { now: x.level.now, requested: x.level.requested, brandName: x.level.brandName, branchName: x.level.branchName, brand: this.brandOf(x) } : null,
+          }),
           addressRequest: x.addressRequest ?? null,
           timeline: first.items,
           timelineNext: first.next,
@@ -2078,7 +2164,22 @@ export class MockApi {
         if (body.version !== shop.version) return fail(409, 'SHOP_CHANGED', 'The shop was changed. Reload and check again.')
         // Send back and Ask to fix: fixed reasons and an optional note; Suspend: a reason
         const withCodes = action === 'reject' || action === 'ask-to-fix'
-        const read = withCodes ? readReasons(body.reasonCodes, body.reason) : null
+        // Photos sent back one by one (round 2026-12): then the reasons for the whole business may be left out
+        const back = withCodes && Array.isArray(body.photos) ? (body.photos as Array<{ photoId: string; reasons: string[] }>) : []
+        for (const b of back) {
+          const f = x.photos?.find((k) => k.id === b.photoId)
+          if (!f) return invalid({ photos: "a photo isn't this salon's" })
+          if (!Array.isArray(b.reasons) || b.reasons.length < 1 || b.reasons.length > 3) return invalid({ photos: '1 to 3 reasons a photo' })
+          if (b.reasons.some((r) => !PHOTO_REASONS[f.kind].includes(r))) return invalid({ photos: "a reason doesn't fit the photo" })
+        }
+        if (action === 'approve' && shop.type === 'SALON' && x.photos) {
+          if (x.photos.some((f) => f.state === 'SENT_BACK')) return fail(409, 'PHOTOS_NOT_CHECKED', 'A photo was sent back and not taken again yet.')
+          if (!x.photos.some((f) => f.kind === 'OWNER' && f.state === 'OK') && body.sameOwner !== true) return fail(409, 'OWNER_NOT_CHECKED', 'Check the owner first.')
+          if (x.level.requested && BRAND_LEVELS.includes(x.level.requested) && !x.level.brandId) return fail(409, 'BRAND_NOT_LINKED', 'Link the brand first.')
+        }
+        const noCodes = back.length > 0 && !(Array.isArray(body.reasonCodes) && body.reasonCodes.length)
+        const read: ReturnType<typeof readReasons> | null = !withCodes ? null
+          : noCodes ? (body.reason === undefined ? { codes: [], words: null } : readReasons(undefined, body.reason)) : readReasons(body.reasonCodes, body.reason)
         const details: Json = read && 'problem' in read ? { ...read.problem } : {}
         const reasonProblem = needsReason && !withCodes ? textProblem(body.reason, 2, 200) : null
         if (reasonProblem) details.reason = reasonProblem
@@ -2105,7 +2206,24 @@ export class MockApi {
         shop.statusReason = reasons.words || null
         shop.statusReasonCodes = reasons.codes
         shop.version = (shop.version as number) + 1
+        const ownerChecked = action === 'approve' && body.sameOwner === true
+        if (withCodes && back.length > 0) {
+          for (const f of x.photos!) {
+            const b = back.find((k) => k.photoId === f.id)
+            f.state = b ? 'SENT_BACK' : 'OK'
+            f.reasons = b ? b.reasons : []
+          }
+          // For older apps: the general code of each
+          const general = back.map((b) => {
+            const f = x.photos!.find((k) => k.id === b.photoId)!
+            return f.kind === 'OWNER' ? 'OWNER_PHOTO_UNCLEAR' : f.kind === 'INSIDE' ? 'INSIDE_PHOTOS' : b.reasons.includes('BOARD_NOT_VISIBLE') ? 'BOARD_NOT_VISIBLE' : 'SHOP_FRONT_PHOTO'
+          })
+          reasons.codes = [...new Set([...general, ...reasons.codes])]
+          shop.statusReasonCodes = reasons.codes
+        }
         if (action === 'approve') {
+          x.photos?.forEach((f) => Object.assign(f, { state: 'OK', reasons: [] }))
+          if (x.level.requested) Object.assign(x.level, { now: x.level.requested, requested: null })
           // The owner's waiting address change request is applied with it
           const r = x.addressRequest
           if (r) {
@@ -2128,6 +2246,7 @@ export class MockApi {
           reasonCodes: reasons.codes,
           note: note || null,
           checklist: needsReason && Array.isArray(body.checklist) ? body.checklist : [],
+          ownerChecked,
         })
         return ok(200, this.view(shop))
       }
@@ -3228,6 +3347,8 @@ export class MockApi {
   whatsappDisconnectedAt: string | null = null
   /** WhatsApp events given up on (super admins see the count). */
   whatsappFailedEvents = 0
+  /** Brands our team made (round 2026-12). */
+  brands: Array<{ id: string; name: string; branches: number }> = []
   /** The server's VAPID public key; empty: Web Push isn't set up. */
   pushPublicKey = Buffer.from([4, ...Array.from({ length: 64 }, (_, i) => i)]).toString('base64url')
   /** The browsers told, by endpoint, and for whom (TeamDeviceStore). */

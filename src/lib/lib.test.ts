@@ -1,5 +1,5 @@
 import type { LicenceAiUsage } from '../api/types'
-import { ADDRESS_DECLINE_REASONS, CHECKLIST, CHECKLIST_LABELS, checklistFor, eventLabel, languageName, readsText, REVIEW_REASON_LABELS, REVIEW_REASONS, reviewReasonLabel, reviewReasonsFor, fixReasonsFor, GROUP_LABELS, GROUPS, isGroup, isShopType, licenceAiProblem, licenceAiText, licenceCheckText, sinceText, usd } from './labels'
+import { ADDRESS_DECLINE_REASONS, CHECKLIST, CHECKLIST_LABELS, checklistFor, eventLabel, languageName, readsText, REVIEW_REASON_LABELS, REVIEW_REASONS, reviewReasonLabel, reviewReasonsFor, fixReasonsFor, GROUP_LABELS, GROUPS, isGroup, isShopType, licenceAiProblem, licenceAiText, sinceText, usd } from './labels'
 import { dateOnly, todayInIndia } from './time'
 import { directionsUrl, distanceLabel, telUrl } from './links'
 import { formatPhone, normalizePhone } from './phone'
@@ -65,20 +65,7 @@ describe('groups and labels', () => {
     expect(checklistFor('KIRANA')).toEqual(CHECKLIST)
   })
 
-  it('says where a trade licence check stands', () => {
-    const passed = { type: 'TRADE_LICENCE', check: 'PASSED', licenceNumber: 'TR-1', validUntil: '2027-03-31' }
-    expect(licenceCheckText(passed, '2027-03-31')).toBe('Passed: TR-1, valid until 31 Mar 2027. Customers see "Licensed".')
-    expect(licenceCheckText(passed, '2027-04-01')).toBe('Passed (TR-1), but expired on 31 Mar 2027: no "Licensed" badge.')
-    expect(licenceCheckText({ type: 'TRADE_LICENCE', check: 'FAILED', reason: 'DUPLICATE' })).toBe(
-      'Not accepted: another salon already has this licence. No "Licensed" badge; the owner was told why.',
-    )
-    expect(licenceCheckText({ type: 'TRADE_LICENCE', check: 'FAILED', reason: 'SOMETHING_NEW' })).toContain('SOMETHING_NEW')
-    expect(licenceCheckText({ type: 'TRADE_LICENCE', check: 'PENDING' })).toMatch(/^Being checked/)
-    const pending = { type: 'TRADE_LICENCE', check: 'PENDING', since: '2026-11-14T04:30:00Z' }
-    expect(licenceCheckText(pending)).toContain('since Sat 14 Nov, 10:00 AM')
-    expect(licenceCheckText(pending, '2026-11-14', Date.parse('2026-11-14T04:30:10Z'))).not.toContain('AI')   // just sent
-    expect(licenceCheckText(pending, '2026-11-14', Date.parse('2026-11-14T05:01:00Z'))).toContain('the AI may be down')
-    expect(licenceCheckText({ type: 'TRADE_LICENCE' })).toMatch(/^Being checked/)   // an older backend
+  it('writes a date as it is, and the day in India', () => {
     expect(dateOnly('2027-03-31')).toBe('31 Mar 2027')
     expect(todayInIndia(Date.parse('2026-11-14T18:31:00Z'))).toBe('2026-11-15')
   })
@@ -202,8 +189,7 @@ describe('decisions and form checks', () => {
 
   it('has an English label for every reason, salon-only reasons left out for a kirana, and a short list for addresses', () => {
     expect(REVIEW_REASONS).toEqual([
-      'SHOP_FRONT_PHOTO', 'BOARD_NOT_VISIBLE', 'INSIDE_PHOTOS', 'LICENCE_UNREADABLE', 'LICENCE_NAME_MISMATCH', 'LICENCE_EXPIRED',
-      'LICENCE_WRONG_TYPE', 'ADDRESS_WRONG', 'PIN_WRONG_PLACE', 'SERVICES_MISSING', 'HOURS_MISSING', 'VIDEO_UNCLEAR', 'OWNER_NAME', 'OTHER',
+      'SHOP_FRONT_PHOTO', 'BOARD_NOT_VISIBLE', 'INSIDE_PHOTOS', 'ADDRESS_WRONG', 'PIN_WRONG_PLACE', 'SERVICES_MISSING', 'HOURS_MISSING', 'VIDEO_UNCLEAR', 'OWNER_NAME', 'OTHER',
     ])
     for (const r of REVIEW_REASONS) expect(REVIEW_REASON_LABELS[r]).toBeTruthy()
     expect(reviewReasonsFor('SALON')).toEqual(REVIEW_REASONS)
@@ -214,8 +200,7 @@ describe('decisions and form checks', () => {
 
   it('lists the photo and video reasons first for a live re-check, the rest in their order', () => {
     expect(fixReasonsFor('SALON')).toEqual([
-      'SHOP_FRONT_PHOTO', 'BOARD_NOT_VISIBLE', 'INSIDE_PHOTOS', 'VIDEO_UNCLEAR', 'LICENCE_UNREADABLE', 'LICENCE_NAME_MISMATCH',
-      'LICENCE_EXPIRED', 'LICENCE_WRONG_TYPE', 'ADDRESS_WRONG', 'PIN_WRONG_PLACE', 'SERVICES_MISSING', 'HOURS_MISSING', 'OWNER_NAME', 'OTHER',
+      'SHOP_FRONT_PHOTO', 'BOARD_NOT_VISIBLE', 'INSIDE_PHOTOS', 'VIDEO_UNCLEAR', 'ADDRESS_WRONG', 'PIN_WRONG_PLACE', 'SERVICES_MISSING', 'HOURS_MISSING', 'OWNER_NAME', 'OTHER',
     ])
     expect(fixReasonsFor('KIRANA')).toEqual(reviewReasonsFor('KIRANA'))
   })

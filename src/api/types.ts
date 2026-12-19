@@ -116,6 +116,9 @@ export interface AdminShop {
   addressRequested?: boolean
   /** The language the owner reads (saved in the app); null if not chosen (missing from an older backend). */
   ownerLanguage?: Language | null
+  /** A salon's kind and how many work there, as the owner said; null until then. Missing before round 2026-12. */
+  category?: SalonCategory | null
+  staffCount?: StaffCount | null
 }
 
 /** A new address and pin, as the owner asks for it or the field team sets it. */
@@ -190,6 +193,52 @@ export type ReviewReason =
   | 'VIDEO_UNCLEAR'
   | 'OWNER_NAME'
   | 'OTHER'
+  /** Never offered for a salon's photos: the general word for older apps (round 2026-12). */
+  | 'OWNER_PHOTO_UNCLEAR'
+
+/** What is wrong with one photo (round 2026-12): the owner reads each in their language, with how to fix it. */
+export type PhotoReason = 'BOARD_NOT_VISIBLE' | 'OWNER_PHOTO_UNCLEAR' | 'TOO_DARK' | 'SHAKY' | 'SHOWS_A_FACE' | 'NOT_THIS_SALON'
+
+/** A salon's photo as the team checks it. */
+export interface ShopPhoto {
+  id: string
+  kind: 'OWNER' | 'FRONT' | 'INSIDE'
+  url: string | null
+  /** CHECKING: nobody decided yet. OK: approved, customers see it (never the owner's). SENT_BACK: the owner has to take it again. */
+  state: 'CHECKING' | 'OK' | 'SENT_BACK'
+  reasons: PhotoReason[]
+  /** What the app says, never proof: taken with its own camera. Null: it didn't say. */
+  fromCamera: boolean | null
+}
+
+/** A photo to take again, with 1 to 3 reasons. */
+export interface PhotoBack {
+  photoId: string
+  reasons: PhotoReason[]
+}
+
+export type SalonLevel = 'NEIGHBOURHOOD' | 'PREMIUM' | 'CITY_BRAND' | 'BIG_BRAND'
+export type SalonCategory = 'MENS_SALON' | 'BEAUTY_PARLOUR' | 'UNISEX_SALON' | 'SPA_WELLNESS' | 'OTHER'
+export type StaffCount = 'FROM_1_TO_2' | 'FROM_3_TO_5' | 'FROM_6_TO_10' | 'OVER_10'
+
+/** A brand our team made; its branches are linked by us, never by the owner typing its name. */
+export interface Brand {
+  id: string
+  name: string
+  branches: number
+}
+
+export interface ShopLevel {
+  /** What customers see; null until there is one */
+  now: SalonLevel | null
+  /** A brand level the owner asked for, waiting for us; null when none waits */
+  requested: SalonLevel | null
+  /** As the owner typed them */
+  brandName: string | null
+  branchName: string | null
+  /** The brand it is linked to */
+  brand: Brand | null
+}
 
 export type ChecklistItem =
   | 'NAME_BOARD_NOT_VISIBLE'
@@ -226,6 +275,8 @@ export interface TimelineEntry {
   /** Admins only. */
   note: string | null
   checklist: ChecklistItem[]
+  /** An approval where the owner's photo was compared with our call or video. Missing before round 2026-12. */
+  ownerChecked?: boolean
 }
 
 /** A salon's service as the field team checks it (prices in paise). */
@@ -335,6 +386,12 @@ export interface ShopDetail {
   videoUrl?: string | null
   /** The owner's address change request waiting for the field team; null if none (missing from an older backend). */
   addressRequest?: AddressRequest | null
+  /** Each photo with where its check stands: the owner's, the front, the inside ones in order. Missing before round 2026-12. */
+  photos?: ShopPhoto[]
+  /** What the app says about the video's camera (never proof); null: it didn't say. */
+  videoFromCamera?: boolean | null
+  /** A salon's level and brand. Missing before round 2026-12. */
+  level?: ShopLevel | null
   /** Newest first, the first 50 entries. */
   timeline: TimelineEntry[]
   /** Where the next 50 start (GET /admin/shops/{id}/timeline with these); null when there are no more. */
@@ -361,8 +418,12 @@ export interface DecisionIn {
   /** Internal note: admins only. */
   note?: string
   checklist?: ChecklistItem[]
-  /** Send back and Ask to fix: at least one. */
+  /** Send back and Ask to fix: at least one, unless `photos` says what is wrong. */
   reasonCodes?: ReviewReason[]
+  /** Send back and Ask to fix: the photos the owner takes again; the others of this check become OK. */
+  photos?: PhotoBack[]
+  /** Approve, while the owner's photo wasn't approved yet: the same person as on our call or video. */
+  sameOwner?: boolean
 }
 
 /** POST /admin/shops/{id}/address-request/decline */

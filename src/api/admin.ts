@@ -56,6 +56,8 @@ import type {
   TimelinePage,
   AwayChange,
   AwayEntry,
+  Brand,
+  SalonLevel,
   SalonSubscription,
 } from './types'
 import type { Decision } from '../lib/rules'
@@ -126,7 +128,6 @@ export const adminApi = {
     ),
   decide: (id: string, decision: Decision, body: DecisionIn) =>
     write<AdminShop>('POST', `${A}/shops/${encodeURIComponent(id)}/${decision}`, body),
-  /** Send the salon's trade licence for the automatic check again (its details were fixed, or the AI got it wrong). */
   subscription: (id: string) => api<SalonSubscription>('GET', `${A}/shops/${encodeURIComponent(id)}/subscription`),
   /** Super admins: a test salon's free trial ends now (for Razorpay's reviewer). */
   endTestTrial: (id: string) => write<SalonSubscription>('POST', `${A}/shops/${encodeURIComponent(id)}/subscription/end-trial`),
@@ -158,9 +159,7 @@ export const adminApi = {
   /** Paid back by hand: off the list, never tried again (`note` 3 to 200 characters). 409 NOT_FAILING. */
   settleSubscriptionRefund: (paymentId: string, note: string) =>
     write<void>('POST', `${A}/subscriptions/refunds/${encodeURIComponent(paymentId)}/settled`, { note }),
-  recheckLicence: (id: string, version: number) =>
-    write<AdminShop>('POST', `${A}/shops/${encodeURIComponent(id)}/registration-document/recheck`, { version }),
-  /** Super admins: salons whose licence wasn't accepted, or has waited over half an hour, longest first (≤ 100). */
+  /** Super admins: businesses that need a licence (no salon does any more) whose one wasn't accepted, or has waited over half an hour, longest first (≤ 100). */
   licencesToFollowUp: () => api<AdminShop[]>('GET', `${A}/shops/licences-to-follow-up`),
   /** Super admins: what the licence checks' AI has cost this credit period, and whether Anthropic refuses us. */
   licenceAiUsage: () => api<LicenceAiUsage>('GET', `${A}/shops/licence-ai-usage`),
@@ -173,6 +172,16 @@ export const adminApi = {
   /** Set the business's address and pin (no re-check: the field team checked it); the owner is told. */
   changeAddress: (id: string, version: number, address: AddressIn) =>
     write<AdminShop>('PATCH', `${A}/shops/${encodeURIComponent(id)}/address`, { version, ...address }),
+  /** A salon's level, set by us (any status but closed); the owner is told. 409 BRAND_NOT_LINKED, SHOP_CHANGED. */
+  setLevel: (id: string, version: number, level: SalonLevel) =>
+    write<unknown>('PUT', `${A}/shops/${encodeURIComponent(id)}/level`, { version, level }),
+  /** Brands by name (2 letters or more), at most 20. */
+  brands: (q: string, signal?: AbortSignal) => api<Brand[]>('GET', `${A}/brands?${new URLSearchParams({ q })}`, { signal }),
+  /** 409 BRAND_EXISTS with `details.id` (capitals and spaces don't count). */
+  addBrand: (name: string) => write<Brand>('POST', `${A}/brands`, { name }),
+  /** Links the salon to a brand; null takes it off (409 BRAND_NEEDED while its level is a brand's). 409 SHOP_CHANGED. */
+  setBrand: (id: string, version: number, brandId: string | null) =>
+    write<unknown>('PUT', `${A}/shops/${encodeURIComponent(id)}/brand`, { version, brandId }),
   addNote: (id: string, note: string) =>
     write<TimelineEntry>('POST', `${A}/shops/${encodeURIComponent(id)}/notes`, { note }),
   /** Super admins: give a business waiting for a visit to this field agent. */
@@ -389,6 +398,7 @@ export const keys = {
   /** Outside ['admin', 'shop', id]: refreshing the shop page doesn't ask the earlier entries again. */
   timeline: (id: string, start: TimelineNext | null) =>
     ['admin', 'timeline', id, start?.afterAt ?? null, start?.afterSeq ?? null] as const,
+  brands: (q: string) => ['admin', 'brands', q] as const,
   team: ['admin', 'team'] as const,
   coverage: ['admin', 'team', 'coverage'] as const,
   testMode: ['admin', 'test-mode'] as const,
