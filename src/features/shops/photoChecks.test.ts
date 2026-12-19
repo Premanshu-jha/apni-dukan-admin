@@ -11,10 +11,10 @@ it('names each photo; the first inside one is the one customers see first', () =
   expect(all.map((p) => photoLabel(all, p))).toEqual(['Owner photo', 'Front photo', 'Inside 1, shown first', 'Inside 2'])
 })
 
-it('marks and unmarks; a photo with one fitting reason has it chosen already', () => {
+it('marks and unmarks', () => {
   const m = toggleMark(toggleMark({}, owner), front)
-  expect(m).toEqual({ o: ['OWNER_PHOTO_UNCLEAR'], f: [] })
-  expect(toggleMark(m, front)).toEqual({ o: ['OWNER_PHOTO_UNCLEAR'] })
+  expect(m).toEqual({ o: [], f: [] })
+  expect(toggleMark(m, front)).toEqual({ o: [] })
 })
 
 it('takes at most 3 reasons a photo, in the list\'s order', () => {
@@ -43,10 +43,10 @@ it('says why Approve is off: marked, sent back and not taken again, a brand not 
   expect(approveBlocked(all, {}, level({ requested: 'PREMIUM' }))).toBeNull()
 })
 
-it("asks about the owner until their photo was approved, also when there is none", () => {
+it("asks about the owner while their photo waits; with none there is nothing to compare", () => {
   expect(ownerToCheck(all)).toBe(true)
   expect(ownerToCheck([photo('o', 'OWNER', 'OK'), front])).toBe(false)
-  expect(ownerToCheck([front])).toBe(true)
+  expect(ownerToCheck([front])).toBe(false)
 })
 
 it('the other reasons leave out the photo ones, unless there is no such photo to mark', () => {

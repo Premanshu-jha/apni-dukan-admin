@@ -54,7 +54,7 @@ export function LevelSection({
           </p>
           <div className="grid grid-cols-2 gap-2">
             {LEVELS.map((l) => (
-              <Chip key={l} selected={level.now === l} disabled={!canAct} onClick={() => level.now !== l && setChange(l)}>
+              <Chip key={l} selected={level.now === l} disabled={!canAct} onClick={() => (level.now !== l || level.requested) && setChange(l)}>
                 {LEVEL_LABELS[l]}
               </Chip>
             ))}
@@ -89,7 +89,7 @@ export function LevelSection({
       {change && (
         <ChangeLevel
           shop={shop}
-          from={level.now}
+          said={level.requested ?? level.now}
           to={change}
           onClose={() => setChange(null)}
           onDone={(text) => {
@@ -137,7 +137,9 @@ function isConflict(e: unknown): boolean {
   return isApiError(e, 'SHOP_CHANGED') || isApiError(e, 'WRONG_STATUS')
 }
 
-function ChangeLevel({ shop, from, to, onClose, onDone, onConflict }: SheetProps & { from: SalonLevel | null; to: SalonLevel }) {
+/** @param said what the owner said last: he is told only when ours is another */
+function ChangeLevel({ shop, said, to, onClose, onDone, onConflict }: SheetProps & { said: SalonLevel | null; to: SalonLevel }) {
+  const told = to !== said
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   async function save() {
@@ -145,7 +147,7 @@ function ChangeLevel({ shop, from, to, onClose, onDone, onConflict }: SheetProps
     setError(null)
     try {
       await adminApi.setLevel(shop.id, shop.version, to)
-      onDone(`Level set to ${LEVEL_LABELS[to]}. The owner is told.`)
+      onDone(`Level set to ${LEVEL_LABELS[to]}.${told ? ' The owner is told.' : ''}`)
     } catch (e) {
       setBusy(false)
       if (isConflict(e)) onConflict(e)
@@ -156,7 +158,9 @@ function ChangeLevel({ shop, from, to, onClose, onDone, onConflict }: SheetProps
     <Sheet open title={`Set the level to ${LEVEL_LABELS[to]}?`} onClose={busy ? () => {} : onClose}>
       <div className="flex flex-col gap-4">
         <p className="text-muted">
-          {from ? `It is ${LEVEL_LABELS[from]} now. ` : ''}The owner is told in their app, with the old one and the new one.
+          {!told
+            ? 'It is what the owner asked for.'
+            : `${said ? `The owner's is ${LEVEL_LABELS[said]}. ` : ''}The owner is told in their app${said ? ', with the old one and the new one' : ''}.`}
         </p>
         {error !== null && <Banner tone="bad">{explain(error)}</Banner>}
         <div className="flex gap-2">

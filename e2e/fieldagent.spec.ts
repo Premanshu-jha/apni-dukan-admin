@@ -47,7 +47,6 @@ test('a field agent reassigned while the page is open is told on the next decisi
   mine.assignedTo = { id: 'u5', name: 'Ravi Field' }
   const meReads = api.calledTimes('GET', '/api/v1/admin/me')
   await page.getByRole('button', { name: 'Approve', exact: true }).click()
-  await page.getByRole('dialog').getByLabel('The same person as on our call or video').check()
   await page.getByRole('dialog').getByRole('button', { name: 'Approve' }).click()
   await expect(page.getByRole('dialog').getByText(/No such shop|not found/i)).toBeVisible()
   expect(api.calledTimes('GET', '/api/v1/admin/me')).toBeGreaterThan(meReads)

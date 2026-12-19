@@ -62,6 +62,30 @@ export function pushWasOn(): boolean {
   return storage.get(TOLD) !== null
 }
 
+function reached(worker: ServiceWorker, state: ServiceWorkerState): Promise<void> {
+  if (worker.state === state || worker.state === 'activated' || worker.state === 'redundant') return Promise.resolve()
+  return new Promise((done) => {
+    const look = () => {
+      if (worker.state === state || worker.state === 'activated' || worker.state === 'redundant') done()
+    }
+    worker.addEventListener('statechange', look)
+    setTimeout(done, 5000)
+  })
+}
+
+/**
+ * A browser that had this website before keeps its old service worker until "Reload" is tapped, and one from before
+ * notifications can't show them: the newest takes over now. It only serves the offline page, so nothing on screen changes.
+ */
+async function newestWorker(reg: ServiceWorkerRegistration): Promise<void> {
+  await reg.update().catch(() => {})
+  const next = reg.installing ?? reg.waiting
+  if (!next) return
+  await reached(next, 'installed')
+  next.postMessage({ kind: 'skip-waiting' })
+  await reached(next, 'activated')
+}
+
 export type TurnedOn = 'on' | 'blocked' | 'asked' | 'not-set-up'
 
 /**
@@ -77,6 +101,7 @@ export async function turnOnPush(userId: string): Promise<TurnedOn> {
   const key = keyBytes(publicKey)
   const reg = (await navigator.serviceWorker.getRegistration()) ?? (await navigator.serviceWorker.register('/sw.js'))
   await navigator.serviceWorker.ready
+  await newestWorker(reg)
   let sub = await reg.pushManager.getSubscription()
   // Made with a key the server no longer has: nothing would arrive
   if (sub && !sameKey(sub, key)) {

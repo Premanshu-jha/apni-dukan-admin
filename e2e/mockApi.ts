@@ -182,7 +182,7 @@ export interface MockPhoto {
 
 /** The reasons that fit each kind of photo (api.md §5), and the general code of each for older apps. */
 const PHOTO_REASONS: Record<MockPhoto['kind'], string[]> = {
-  OWNER: ['OWNER_PHOTO_UNCLEAR'],
+  OWNER: ['OWNER_PHOTO_UNCLEAR', 'TOO_DARK', 'SHAKY'],
   FRONT: ['BOARD_NOT_VISIBLE', 'TOO_DARK', 'SHAKY', 'SHOWS_A_FACE', 'NOT_THIS_SALON'],
   INSIDE: ['TOO_DARK', 'SHAKY', 'SHOWS_A_FACE', 'NOT_THIS_SALON'],
 }
@@ -2087,12 +2087,13 @@ export class MockApi {
       if (levelPath[2] === 'level') {
         if (!LEVELS.includes(body.level)) return invalid({ level: 'unknown' })
         if (BRAND_LEVELS.includes(body.level) && !x.level.brandId) return fail(409, 'BRAND_NOT_LINKED', 'Link the brand first.')
+        x.timeline.unshift({ at: new Date().toISOString(), event: 'NOTE', byName: this.user.name, byAdmin: true, reason: null, reasonCodes: [], note: `Level set to ${String(body.level)}`, checklist: [] })
         Object.assign(x.level, { now: body.level, requested: null })
       } else {
         if (body.brandId === null && x.level.now && BRAND_LEVELS.includes(x.level.now)) return fail(409, 'BRAND_NEEDED', 'Its level needs a brand.')
         const was = this.brands.find((b) => b.id === x.level.brandId)
         const now = this.brands.find((b) => b.id === body.brandId)
-        if (body.brandId !== null && !now) return invalid({ brandId: 'unknown' })
+        if (body.brandId !== null && !now) return fail(404, 'NOT_FOUND', 'Brand not found.')
         if (was) was.branches -= 1
         if (now) now.branches += 1
         x.level.brandId = body.brandId
@@ -2174,7 +2175,7 @@ export class MockApi {
         }
         if (action === 'approve' && shop.type === 'SALON' && x.photos) {
           if (x.photos.some((f) => f.state === 'SENT_BACK')) return fail(409, 'PHOTOS_NOT_CHECKED', 'A photo was sent back and not taken again yet.')
-          if (!x.photos.some((f) => f.kind === 'OWNER' && f.state === 'OK') && body.sameOwner !== true) return fail(409, 'OWNER_NOT_CHECKED', 'Check the owner first.')
+          if (x.photos.some((f) => f.kind === 'OWNER' && f.state !== 'OK') && body.sameOwner !== true) return fail(409, 'OWNER_NOT_CHECKED', 'Check the owner first.')
           if (x.level.requested && BRAND_LEVELS.includes(x.level.requested) && !x.level.brandId) return fail(409, 'BRAND_NOT_LINKED', 'Link the brand first.')
         }
         const noCodes = back.length > 0 && !(Array.isArray(body.reasonCodes) && body.reasonCodes.length)
@@ -2206,10 +2207,12 @@ export class MockApi {
         shop.statusReason = reasons.words || null
         shop.statusReasonCodes = reasons.codes
         shop.version = (shop.version as number) + 1
-        const ownerChecked = action === 'approve' && body.sameOwner === true
+        const ownerChecked = action === 'approve' && body.sameOwner === true ? true : null
         if (withCodes && back.length > 0) {
           for (const f of x.photos!) {
             const b = back.find((k) => k.photoId === f.id)
+            // Those not marked are fine now, but for the owner's own (compared on approving) and one still to be taken again
+            if (!b && (f.kind === 'OWNER' || f.state === 'SENT_BACK')) continue
             f.state = b ? 'SENT_BACK' : 'OK'
             f.reasons = b ? b.reasons : []
           }

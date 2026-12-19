@@ -10,10 +10,10 @@ export function CameraClaim({ fromCamera }: { fromCamera: boolean | null | undef
   return (
     <p className={`text-xs ${fromCamera === false ? 'text-warn' : 'text-muted'}`}>
       {fromCamera === null
-        ? "The app didn't say how it was taken"
+        ? "The app didn't say which camera"
         : fromCamera
-          ? "The app says: taken with its camera"
-          : "The app says: not taken with its camera"}
+          ? "App says: its own camera"
+          : "App says: not its own camera"}
     </p>
   )
 }

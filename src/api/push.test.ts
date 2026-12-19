@@ -10,6 +10,7 @@ const called = vi.mocked(api)
 let sub: ReturnType<typeof subscription> | null
 let permission: NotificationPermission
 let answer: NotificationPermission
+let waiting: (EventTarget & { state: string; postMessage: (m: unknown) => void }) | null = null
 const shown: Array<{ close: () => void; data: unknown }> = []
 
 function subscription(key?: ArrayBuffer) {
@@ -35,7 +36,8 @@ beforeEach(() => {
   called.mockImplementation(async (method: string) => (method === 'GET' ? { publicKey: KEY } : undefined) as never)
   subscribe.mockClear()
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-19T15:30:00Z') })
-  const reg = { pushManager: { getSubscription: async () => sub, subscribe }, getNotifications: async () => shown }
+  waiting = null
+  const reg = { update: async () => {}, installing: null, get waiting() { return waiting }, pushManager: { getSubscription: async () => sub, subscribe }, getNotifications: async () => shown }
   vi.stubGlobal('PushManager', class {})
   vi.stubGlobal('Notification', {
     get permission() {
@@ -56,6 +58,25 @@ it('turning on: the browser asks first, then subscribes with the server\'s key a
   expect(subscribe.mock.calls[0][0].applicationServerKey).toHaveLength(65)
   expect(called).toHaveBeenLastCalledWith('POST', '/api/v1/admin/push-subscriptions', { body: { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'p', auth: 'a' } } })
   expect(await pushIsOn()).toBe(true)
+})
+
+it('a newer service worker that waits for "Reload" takes over before subscribing: the old one shows no notifications', async () => {
+  const steps: string[] = []
+  const next = Object.assign(new EventTarget(), {
+    state: 'installed',
+    postMessage: (m: unknown) => {
+      steps.push(JSON.stringify(m))
+      next.state = 'activated'
+      next.dispatchEvent(new Event('statechange'))
+    },
+  })
+  waiting = next
+  subscribe.mockImplementationOnce(async (o) => {
+    steps.push(`subscribe while ${next.state}`)
+    return (sub = subscription(o.applicationServerKey.buffer))
+  })
+  expect(await turnOnPush('u1')).toBe('on')
+  expect(steps).toEqual(['{"kind":"skip-waiting"}', 'subscribe while activated'])
 })
 
 it('blocked, no answer, and a server without keys leave nothing on', async () => {

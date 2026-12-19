@@ -366,7 +366,8 @@ nobody covers it: Unassigned. Every assignment is logged (`shop_assignments`) an
 
 ## New ticket by hand (backend V109–V111; extra to the automatic email tickets)
 
-Emails to support@clozest.in still become tickets by themselves (the rows above: 250–252, 296, 302–305, 308 are
+**Since round 2026-12 neither emails nor WhatsApp messages make tickets** (only a reply to one of our own emails, or a WhatsApp on a ticket
+already there, joins it). Before it, emails to support@clozest.in became tickets by themselves (the rows above: 250–252, 296, 302–305, 308 are
 unchanged). "New ticket by hand" is for a complaint that didn't come in as a ticket: by phone, letter, in person, or an
 email that didn't become one. Checked on `feat/email-to-manual-ticket` (backend and admin), the panel round included. Backend tests: `HIT` = HelpdeskIntegrationTest, `WIT` =
 WhatsAppIntegrationTest; the backend's own rows are its `docs/scenarios.md` section 17.
@@ -760,7 +761,7 @@ Checked on this branch, stacked on `af42837` (#48). Look only: no API change.
 | M8 | The ticket changed meanwhile (reassigned, a reply) | 409 TICKET_CHANGED | The sheet closes, the reason shows, the ticket is read again | HelpdeskIT "support moves a message…" | e2e:addToOpen "…changed meanwhile…" | OK-tested |
 | M9 | Another support person's ticket | 404 | (never shown to them) | HelpdeskIT "support moves a message…" | — | OK-tested (backend) |
 | M10 | The person is told | email `email.ticket.moved` (or WhatsApp `whatsapp.ticket.moved` where our replies go there), in-app HELP_MOVED; with neither, History "Tell them yourself" | Shown as the sheet's "how they are told" | HelpdeskIT "support moves a message…" (email) | — | OK-tested (email); WhatsApp and by-hand: OK-untested |
-| M11 | Due by after the person reopened a resolved ticket | `dueBy` = the reopen + 15 days; `reopenedAt`; DUE_SOON / OVERDUE and counts from it | Due by counts from the reopen | HelpdeskIT "after a reopen dueBy counts from the reopen…" | (mock follows it) | OK-tested (backend); legal reading to be confirmed |
+| M11 | Due by after the person reopened a resolved ticket | `dueBy` = the reopen + 7 days (the backend's count, 15 before round 2026-12); `reopenedAt`; DUE_SOON / OVERDUE and counts from it | Due by counts from the reopen | HelpdeskIT "after a reopen dueBy counts from the reopen…" | (mock follows it) | OK-tested (backend); legal reading to be confirmed |
 | M12 | An older backend | No preview, unread, about | List and ticket as before | — | e2e:addToOpen "an older backend…" | OK-tested |
 | M13 | Many at once | One extra query per list page for previews (no query per row); the move holds the helpdesk lock like any change of holder | — | — | — | OK-untested (by design) |
 | M14 | Round 3: a message they can't be proven to have written (an unverified email address, or written by someone else) | `messages[].movable` false; the move itself 400 NOT_THEIRS | No "Move" button on it | HelpdeskIT.onlyTheirOwnProvenMessagesMove… | e2e:addToOpen "round 3: only their own messages can move…" | OK-tested |
@@ -893,3 +894,49 @@ refused 403 `SUPPORT_ONLY`), and every ticket's "Who asked" (support people and 
 | A26 | Typing the code while Send a new code is still on its way (a slow network) | — | The old code is emptied when the send starts, so digits typed meanwhile are kept (they were wiped when the answer came) | — | e2e:accountDeletion "M13 code refusals…" (a slow send) | OK-tested (found by CI, fixed here) |
 | A27 | The SMS is the generic sign-in code (no "delete" in it; a deletion DLT template is for later) | — | On the code step, above the code box: "Say this before asking for the code: "This code is to DELETE your Clozest account. Only read it to me if you asked us to delete it."" and that the SMS doesn't say so; the support note says to stop if they hesitate | — | e2e:accountDeletion "M13, a ticket made by hand…"; unit | OK-tested (until the DLT template: Premanshu) |
 | A28 | Google hasn't confirmed stopping the owner's Google Play renewal | Delete → `googlePlayStopped: true, googlePlayStopPending: true` (backend fix/panel2-kiran; missing before: stopped) | "Google Play stop pending: we asked Google to stop the renewal and it hasn't confirmed yet. It's tried again automatically…", never "stopped" | — | e2e:accountDeletion "…Google Play stop pending"; unit | OK-tested |
+
+## Round 2026-12: support chat, notifications, salon checks (backend `feat/round-2026-12` ce338d5, docs/round-2026-12/api.md) — 2026-12-19
+
+Licence rows above (a salon's trade licence, its check, "Check again", the follow-up list of salons) are replaced by R40-R42.
+
+| # | Scenario | What the API answers | What the screen shows | App test | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| R1 | A ticket from the apps' chat: topic, the visit picked | `ticket.topic`, `messages[].topic`, `messages[].visit` | Topic over the subject (list and ticket; not twice when the subject is the topic); "The visit and the salon": where it stands, with whom, booked on, started ("41 min late" from 5 minutes), finished | e2e:supportChat "a ticket from the chat…"; unit:thread | OK-tested |
+| R2 | Open the salon from the visit | `visit.salonId` | Super admins: Open salon. Support people can't open salon pages: no button. No salon phone in the answer | e2e:supportChat "a super admin opens…" | GAP: support can't call the salon (needs a field from the backend) |
+| R3 | A voice message | `files[]` audio/* with `durationSeconds` | Play, Pause, move along, its length; one at a time; keeps playing while the ticket is read again | e2e:supportChat "a voice message plays…"; unit:VoicePlayer | OK-tested |
+| R4 | It can't be played here, or its link ran out | The player's error | "It couldn't be played here. Tap Play to try again, or download it" (Play takes the newest link) | same | OK-tested |
+| R5 | A message of files alone in the list | `preview: ""` | "They sent a voice message, photo or file" | e2e:supportChat "the list…" | OK-tested |
+| R6 | The chat's lines | `events` CREATED, RESOLVED, REOPENED | "New request" (only when they have other tickets), "Solved by …", "Opened again…", placed as in the person's chat | e2e, unit:thread | OK-tested |
+| R7 | Over 100 messages | Newest 100, `olderMessages: true`; `GET …/messages?before=` | Show older messages, 100 a page, up to the first; what was on screen stays in place | e2e:supportChat "Show older messages…" (250) | OK-tested |
+| R8 | Exactly 100 messages | `olderMessages: false` | No button | e2e:supportChat "exactly 100" | OK-tested |
+| R9 | Older messages can't be loaded | Any error | Said under the button; tapping again tries again | e2e:supportChat "Show older messages…" | OK-tested |
+| R10 | They write while the ticket is open | Read every 15 s in front (resolved: 60 s), at once with notifications on | It appears; out of view: "New message from …. Show it"; nothing already shown goes when the newest 100 move on | e2e:supportChat "they write while…"; unit:thread | OK-tested |
+| R11 | They write while support types | `lastIncomingSeq` higher | What is typed stays; "They wrote again…" with Show it and I've read it; Send waits for it | same | OK-tested |
+| R12 | Over 100 new messages between two readings | No overlap | Starts again from the newest 100 with Show older messages: no hidden hole | unit:thread | OK-tested |
+| R13 | What the person sees as our name | Chat `supportName`: the first name | "In their chat it says: Clozest support · Meena" under the box (a short phone: on our messages) | e2e, unit:thread | OK-tested |
+| R14 | Hidden tab | — | Nothing is polled; a notification that comes makes it read once, so the tab's count is right. Without notifications the count is as of the last look | e2e:notifications | OK-tested |
+| R15 | Allow notifications, first time | `GET /admin/push-key`, `POST /admin/push-subscriptions` 204 | One line on Tickets or Businesses; the browser asks only after the tap; then the line goes | e2e:notifications "support allows…"; unit:push | OK-tested |
+| R16 | Blocked in the browser | — | "Notifications are off on this device"; Turn on shows the steps for Chrome (Android, computer) or iPhone; noticed on coming back | e2e:notifications "blocked…" | OK-tested |
+| R17 | Not answered, offline, 429, no key on the server, the browser's own refusal | 429 `TOO_MANY_REQUESTS`; `publicKey: ""` | Each in words; the line stays; nothing half on | e2e:notifications "it did not work…"; unit:push | OK-tested |
+| R18 | Signing out, here or elsewhere | `DELETE /admin/push-subscriptions` before the sign-out | Off in this browser; notifications still on the phone go | e2e:notifications "support allows…"; unit:push | OK-tested |
+| R19 | A notification with the website closed | Web Push `{type, title, body, url}` | Title and words from the backend (a first name or the salon's name, the ticket's number); one per ticket, the newer in its place, sounding again | unit:sw; e2e "the real service worker…" | OK-tested |
+| R20 | Tapped: website closed, open, or not answering | `url` | Opens that page; an open page goes there itself (nothing typed is lost); else it is loaded there; another website or an unknown page: the start | unit:sw; e2e:notifications "a notification that comes…" | OK-tested |
+| R21 | Opening the ticket another way | — | Its notification goes from the phone | e2e:notifications "the real service worker…" | OK-tested |
+| R22 | An iPhone's browser tab | No Push API | Turn on shows how to add it to the Home Screen | — | OK-untested (a real iPhone needed) |
+| R23 | A browser that still has the old service worker | — | Turning on lets the newest take over first | unit:push | OK-tested |
+| R24 | The count on the browser's tab | `tickets/counts` | "(2) Clozest Admin", the number on Tickets; none waiting: no number | e2e:notifications "the browser's tab…" | OK-tested |
+| R25 | A complaint by email or WhatsApp, added by hand | as before | "Asha Rao <asha@gmail.com>" fills both fields; "It came just now"; a shorter start | e2e:fromEmail; unit:NewFromEmail | OK-tested |
+| R26 | The promised day | `dueBy` (7 days since backend 5f8bc1a) | The day as the backend says; no number of days is written anywhere; amber in the last 2 days, as Due soon | e2e:whatsapp | OK-tested |
+| R30 | Send a salon's photos back one by one | `POST …/reject {photos:[{photoId, reasons}]}` | Send back on that photo, 1 to 3 reasons that fit it, Undo; Approve off meanwhile; the sheet lists them, other reasons optional, and says the unmarked ones count as fine | e2e:salonChecks; unit:photoChecks | OK-tested |
+| R31 | Marked without a reason | Never sent | "Say what is wrong with it first" | e2e:salonChecks | OK-tested |
+| R32 | A live salon's re-check | `…/ask-to-fix {photos}` | The same; a lost answer is proven by the photos | e2e:salonChecks "a live salon's…" | OK-tested |
+| R33 | The owner hasn't taken it again | 409 `PHOTOS_NOT_CHECKED` | Approve is off and says why | same | OK-tested |
+| R34 | The owner's photo | 409 `OWNER_NOT_CHECKED` without `sameOwner` | Approve shows the photo and asks for the tick "The same person as on our call or video"; on the timeline afterwards | e2e:salonChecks "approving a new salon…" | OK-tested |
+| R35 | Where a photo or the video came from | `fromCamera`, `videoFromCamera` | "App says: its own camera / not its own camera": a claim, nothing depends on it | e2e:salonChecks | OK-tested |
+| R36 | A salon from an older app, no inside photos | `photos` without INSIDE | Said; "Inside photos missing or unclear" is offered | e2e:salonChecks "a salon from an older app…" | OK-tested |
+| R37 | Correct the level | `PUT …/level`; 409 `BRAND_NOT_LINKED`, `SHOP_CHANGED` | Asks first; "The owner is told" only when ours is another than his | e2e:salonChecks "the level is corrected…", "keeping the level…" | OK-tested |
+| R38 | A brand level asked for | `level.requested`; `GET/POST /admin/brands`; `PUT …/brand` | Approve waits for the link; found by name, or added once (409 `BRAND_EXISTS`: that one); taken off (409 `BRAND_NEEDED` in words) | e2e:salonChecks "a brand the owner asked for…" | OK-tested |
+| R39 | An older backend | None of these fields | The page as before | e2e:salonChecks "an older backend…" | OK-tested |
+| R40 | No licence | Four licence reasons gone | Not offered; old timeline entries still read them | unit:lib; e2e:detail | OK-tested |
+| R41 | A licence sent before | `registrationDoc` | Open, Remove with a reason; "Salons don't need it any more"; none: no section | e2e:detail "a licence a salon sent before…" | OK-tested |
+| R42 | Licences to follow up | Kiranas only | On the Kirana tab, while there are any; the cost of the AI checks while it read some in this credit period | e2e:detail | OK-tested |

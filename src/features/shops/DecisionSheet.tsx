@@ -144,11 +144,7 @@ export function DecisionSheet({
         {asksOwner && (
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-3">
-              {owner?.url ? (
-                <img src={owner.url} alt="The owner's photo" className="h-28 w-28 shrink-0 rounded-xl border border-line object-cover" />
-              ) : (
-                <p className="text-sm text-warn">No owner photo: send it back and ask for one.</p>
-              )}
+              {owner?.url && <img src={owner.url} alt="The owner's photo" className="h-28 w-28 shrink-0 rounded-xl border border-line object-cover" />}
               <p className="text-sm text-muted">Compare it with the person on your call, or in the salon&apos;s video, before you approve.</p>
             </div>
             <label className="flex min-h-12 items-center gap-3 rounded-xl border border-line px-3">
@@ -170,6 +166,11 @@ export function DecisionSheet({
           </div>
         )}
         {check && back.length > 0 && <PhotosGoingBack photos={check.photos} back={back} />}
+        {back.length > 0 && (
+          <p className="text-sm text-muted">
+            The photos you didn&apos;t mark count as fine{decision === 'ask-to-fix' ? ': customers see them from now on' : ''}. The owner&apos;s is compared when you approve.
+          </p>
+        )}
         {withCodes && (
           <ReasonPicker
             id="decision-reasons"

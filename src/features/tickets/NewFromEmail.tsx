@@ -279,13 +279,14 @@ export function NewFromEmail() {
     >
       <Card className="flex flex-col gap-2 text-sm">
         <p>
-          For a complaint that came <strong>by email, on WhatsApp, by phone, by letter or in person</strong>: those don&apos;t become tickets by
-          themselves, only what people write in the apps does. It becomes a numbered ticket, given to you, and shows the day to solve it by.
+          For a complaint by email, WhatsApp, phone, letter or in person: those don&apos;t become tickets by themselves. It is given to you, with the day
+          to solve it by.
         </p>
-        <p className="text-muted">
+        <details className="text-muted">
+          <summary className="min-h-9 cursor-pointer text-link">How you answer them</summary>
           Nothing is emailed to them from here. You answer them yourself by email or phone, and keep your answer on the ticket. Only if you confirm the
           mobile number is theirs do replies go to it on WhatsApp (or in their Clozest app, if it is a Clozest account&apos;s).
-        </p>
+        </details>
       </Card>
       {existing && (
         <Banner tone="warn">

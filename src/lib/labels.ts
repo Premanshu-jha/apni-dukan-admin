@@ -125,9 +125,9 @@ export const PHOTO_REASON_LABELS: Record<PhotoReason, string> = {
   NOT_THIS_SALON: 'Not this salon',
 }
 
-/** The reasons that fit each kind of photo (the backend refuses any other with 400). */
+/** The reasons that fit each kind of photo, as the backend's PhotoReason (it refuses any other with 400). */
 export const PHOTO_REASONS: Record<ShopPhoto['kind'], PhotoReason[]> = {
-  OWNER: ['OWNER_PHOTO_UNCLEAR'],
+  OWNER: ['OWNER_PHOTO_UNCLEAR', 'TOO_DARK', 'SHAKY'],
   FRONT: ['BOARD_NOT_VISIBLE', 'TOO_DARK', 'SHAKY', 'SHOWS_A_FACE', 'NOT_THIS_SALON'],
   INSIDE: ['SHOWS_A_FACE', 'TOO_DARK', 'SHAKY', 'NOT_THIS_SALON'],
 }

@@ -15,11 +15,10 @@ export function photoLabel(photos: ShopPhoto[], photo: ShopPhoto): string {
   return n === 1 ? 'Inside 1, shown first' : `Inside ${n}`
 }
 
-/** Marks a photo to go back (the only reason that fits it is chosen already), or takes the mark off. */
+/** Marks a photo to go back (what is wrong with it is chosen next), or takes the mark off. */
 export function toggleMark(marks: Marks, photo: ShopPhoto): Marks {
   if (marks[photo.id]) return Object.fromEntries(Object.entries(marks).filter(([id]) => id !== photo.id))
-  const fits = PHOTO_REASONS[photo.kind]
-  return { ...marks, [photo.id]: fits.length === 1 ? [...fits] : [] }
+  return { ...marks, [photo.id]: [] }
 }
 
 /** A reason on or off, in the list's order; a fourth isn't taken. */
@@ -51,9 +50,9 @@ export function isBrandLevel(level: ShopLevel['now']): boolean {
   return level === 'CITY_BRAND' || level === 'BIG_BRAND'
 }
 
-/** The owner's photo was never approved: whoever approves compares it with the person on our call or video. */
+/** The owner's photo waits to be approved: whoever approves compares it with the person on our call or video. */
 export function ownerToCheck(photos: ShopPhoto[]): boolean {
-  return !photos.some((p) => p.kind === 'OWNER' && p.state === 'OK')
+  return photos.some((p) => p.kind === 'OWNER' && p.state !== 'OK')
 }
 
 /**

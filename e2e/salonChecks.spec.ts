@@ -14,7 +14,7 @@ test('send back photo by photo: the reasons on each, Approve off meanwhile, Undo
   await page.goto(`/shops/${shop.id as string}`)
   const approve = page.getByRole('button', { name: 'Approve', exact: true })
   await expect(approve).toBeEnabled()
-  await expect(page.getByText("The app says: taken with its camera").first()).toBeVisible()
+  await expect(page.getByText("App says: its own camera").first()).toBeVisible()
 
   await page.getByRole('button', { name: 'Send back: Front photo' }).click()
   await page.getByRole('button', { name: 'Send back: Owner photo' }).click()
@@ -34,6 +34,7 @@ test('send back photo by photo: the reasons on each, Approve off meanwhile, Undo
   await sheet.getByRole('button', { name: 'Cancel' }).click()
 
   const front = page.getByTestId(`photo-${shop.id as string}-front`)
+  await page.getByTestId(`photo-${shop.id as string}-owner`).getByRole('button', { name: 'Owner photo unclear' }).click()
   await front.getByRole('button', { name: 'Name board not visible' }).click()
   await front.getByRole('button', { name: 'Too dark' }).click()
   await page.getByRole('button', { name: 'Send back', exact: true }).click()
@@ -80,7 +81,7 @@ test("a live salon's re-check: an owner approved before isn't asked about; a pho
   Object.assign(front, { id: 'new-front', state: 'CHECKING', fromCamera: false })
   await signedIn(context, api)
   await page.goto(`/shops/${shop.id as string}`)
-  await expect(page.getByTestId('photo-new-front')).toContainText('The app says: not taken with its camera')
+  await expect(page.getByTestId('photo-new-front')).toContainText('App says: not its own camera')
   await page.getByRole('button', { name: 'Approve', exact: true }).click()
   await expect(page.getByRole('dialog').getByRole('checkbox')).toHaveCount(0)
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
@@ -125,7 +126,7 @@ test('the level is corrected with a question first; someone else changing the sa
   await expect(level.getByRole('button', { name: 'Neighbourhood' })).toHaveAttribute('aria-pressed', 'true')
   await level.getByRole('button', { name: 'Premium' }).click()
   const sheet = page.getByRole('dialog', { name: 'Set the level to Premium?' })
-  await expect(sheet).toContainText('It is Neighbourhood now. The owner is told in their app')
+  await expect(sheet).toContainText("The owner's is Neighbourhood. The owner is told in their app")
   await sheet.getByRole('button', { name: 'Set it' }).click()
   await expect(page.getByText('Level set to Premium. The owner is told.')).toBeVisible()
   await expect(level.getByRole('button', { name: 'Premium' })).toHaveAttribute('aria-pressed', 'true')
@@ -155,6 +156,9 @@ test('a brand the owner asked for: Approve waits for the link; the brand is foun
   await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled()
   const level = page.getByRole('region', { name: 'Kind and level' })
   await expect(level).toContainText('The owner wrote: looks salon, branch Yapral')
+  await level.getByRole('button', { name: 'City Brand' }).click()
+  await expect(page.getByRole('dialog')).toContainText('It is what the owner asked for.')
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
   await level.getByRole('button', { name: 'Link the brand' }).click()
   const sheet = page.getByRole('dialog', { name: 'Link the brand' })
   await expect(sheet.getByRole('list', { name: 'Brands found' })).toContainText('Looks Salon · 4 branches')
@@ -180,6 +184,18 @@ test('a brand the owner asked for: Approve waits for the link; the brand is foun
   await sheet.getByRole('button', { name: /Add “Green Trends” as a new brand and link it/ }).click()
   await expect(page.getByText('Linked to Green Trends.')).toBeVisible()
   expect(api.brands.map((b) => [b.name, b.branches])).toEqual([['Looks Salon', 4], ['Green Trends', 1]])
+})
+
+test('keeping the level customers see answers a brand the owner asked for: he is told, and Approve is on again', async ({ page, context, api }) => {
+  const shop = api.addShop({ name: 'Shine Salon', type: 'SALON', status: 'APPROVED' }, { approvedBefore: true, rechecking: true })
+  api.extra.get(shop.id as string)!.level = { now: 'PREMIUM', requested: 'BIG_BRAND', brandName: 'Naturals', branchName: 'Yapral', brandId: null }
+  await signedIn(context, api)
+  await page.goto(`/shops/${shop.id as string}`)
+  await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled()
+  await page.getByRole('region', { name: 'Kind and level' }).getByRole('button', { name: 'Premium' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Set it' }).click()
+  await expect(page.getByText('Level set to Premium. The owner is told.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeEnabled()
 })
 
 test('an older backend sends none of this: the page is as before', async ({ page, context, api }) => {
