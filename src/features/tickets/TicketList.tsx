@@ -8,10 +8,12 @@ import { useAdmin } from '../../app/guards'
 import { Banner, Button, Card, Chip, EmptyState, ErrorState, Field, Loading, Page, Pill } from '../../components/ui'
 import { useDebounced } from '../../lib/useDebounced'
 import { isSuperAdmin, isSupport } from '../../lib/roles'
+import { NotificationsLine } from '../notifications/Notifications'
 import { MarkAway } from '../team/MarkAway'
 import { dateIst, dateTimeIst, howLong, timeIst } from '../../lib/time'
 import { useNow } from '../../lib/useNow'
 import { callbackCount, callbackCountFromCounts } from './CallbacksWaiting'
+import { topicText } from './thread'
 import { callbackWaiting, isTicketView, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES, VIEW_LABELS } from './labels'
 
 const VIEWS: TicketView[] = ['OPEN', 'WAITING', 'RESOLVED', 'DUE_SOON', 'OVERDUE', 'TO_TELL']
@@ -22,7 +24,7 @@ const VIEWS: TicketView[] = ['OPEN', 'WAITING', 'RESOLVED', 'DUE_SOON', 'OVERDUE
  * The view, the person and the search are in the address, so Back from a ticket comes back to the same list. A
  * search box finds a ticket by its number, a mobile number or an email (?q=); ?requester= lists one person's tickets
  * ("N other tickets from them"; a support person sees only their own). "New ticket by hand" makes one for a complaint
- * that didn't come in as a ticket (by phone, letter, in person, or an email that didn't become one by itself).
+ * that didn't come in as a ticket (by email, WhatsApp, phone, letter or in person).
  */
 export function TicketList() {
   const me = useAdmin()
@@ -94,6 +96,7 @@ export function TicketList() {
 
   return (
     <Page title={superAdmin ? 'Support tickets' : 'My tickets'}>
+      <NotificationsLine />
       {isSupport(me.adminRole, me.designation) && <SelfAway />}
       <WhatsAppStatus superAdmin={superAdmin} />
       <Link
@@ -256,7 +259,7 @@ export function TicketList() {
               : view === 'OPEN'
               ? 'New questions from customers and salons show up here.'
               : view === 'DUE_SOON' || view === 'OVERDUE'
-                ? 'Every ticket is due 15 days after it came in, or after they last wrote on it again (the promise on the Contact page). Due soon: 12 days or more. A Pro owner’s call-back counts by its own Call by time.'
+                ? 'Every ticket shows the day we promised to solve it by (Due by). It counts from the day it came in, or was opened again by them. A Pro owner’s call-back counts by its own Call by time.'
                 : view === 'TO_TELL'
                   ? "Tickets whose acknowledgement, or a \"we moved your message\", couldn't reach them from here. Tell them by email or a call, then tap \"I've sent the acknowledgement\" on the ticket."
                   : undefined
@@ -298,6 +301,7 @@ export function isFindable(text: string): boolean {
 function Row({ t, now, showAssignee }: { t: TicketSummary; now: number; showAssignee: boolean }) {
   const location = useLocation()
   const me = useAdmin()
+  const topic = topicText(t.topic, t.source)
   return (
     <Link to={`/tickets/${t.id}`} state={{ back: location.pathname + location.search }} className="flex flex-col gap-1 rounded-2xl border border-line bg-surface p-4 hover:bg-raised">
       <span className="flex flex-wrap items-center gap-2 text-sm">
@@ -316,6 +320,7 @@ function Row({ t, now, showAssignee }: { t: TicketSummary; now: number; showAssi
           </span>
         )}
       </span>
+      {topic && topic !== t.subject && <span className="text-sm font-semibold text-warn">{topic}</span>}
       <span className={`[overflow-wrap:anywhere] ${t.unread ? 'font-bold' : 'font-semibold'}`}>{t.subject}</span>
       {/* The newest message (theirs, or ours): a message added to an open ticket shows here, not only its old subject */}
       {t.preview && (
@@ -328,6 +333,8 @@ function Row({ t, now, showAssignee }: { t: TicketSummary; now: number; showAssi
           {t.preview}
         </span>
       )}
+      {/* A message of files alone has no words to show */}
+      {t.preview === '' && t.previewFrom === 'IN' && <span className="text-sm text-muted">They sent a voice message, photo or file</span>}
       <span className="text-sm text-muted [overflow-wrap:anywhere]">
         {t.requester}
         {t.requesterPhone && t.requesterPhone !== t.requester && ` · ${t.requesterPhone}`} · {howLong(t.lastMessageAt, now) === 'just now' ? 'just now' : `${howLong(t.lastMessageAt, now)} ago`}
@@ -417,7 +424,7 @@ export function TellBy({ tellBy, now }: { tellBy: string; now: number }) {
   return <Pill tone={late ? 'bad' : 'warn'}>{late ? `Should have been told by ${when}` : `Tell them by ${when}`}</Pill>
 }
 
-/** Due by (the grievance promise: 15 days after it came in): overdue in red, due soon (3 days or less left) in amber. */
+/** Due by (the grievance promise, the day as the backend counts it): overdue in red, due soon (3 days or less left) in amber. */
 export function Due({ dueBy, now }: { dueBy: string; now: number }) {
   const left = new Date(dueBy).getTime() - now
   if (left < 0) return <Pill tone="bad">Overdue since {dateTimeIst(dueBy)}</Pill>
@@ -454,12 +461,12 @@ function WhatsAppStatus({ superAdmin }: { superAdmin: boolean }) {
       {h.disconnectedAt && (
         <Banner tone="bad">
           WhatsApp disconnected ({dateTimeIst(h.disconnectedAt)}): open the WhatsApp Business app on the support phone and reconnect. Until then
-          WhatsApp messages don't become tickets and replies don't go out.
+          replies on WhatsApp don't go out.
         </Banner>
       )}
       {superAdmin && h.failedEvents > 0 && (
         <Banner tone="warn">
-          {h.failedEvents === 1 ? "1 WhatsApp message couldn't" : `${h.failedEvents} WhatsApp messages couldn't`} be made into tickets (kept 8 days).{' '}
+          {h.failedEvents === 1 ? "1 WhatsApp message couldn't" : `${h.failedEvents} WhatsApp messages couldn't`} be read (kept 8 days).{' '}
           <Button variant="secondary" className="min-h-9 px-3 text-xs" busy={busy} onClick={() => void requeue()}>
             Queue again
           </Button>
