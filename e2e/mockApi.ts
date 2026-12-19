@@ -89,7 +89,16 @@ export interface MockTicket {
   shopPlan?: Json
   /** The salon a call-back's owner owns now (CallbackService.Waiting); missing: none. */
   callbackSalon?: { shopId: string; name: string } | null
+  /** The quick choice last tapped in the support chat (tickets.topic). */
+  topic?: 'BOOKING' | 'SALON_PROBLEM' | 'MY_SALON' | 'OTHER' | null
 }
+
+/** TicketService.ADMIN_PAGE: the newest messages a ticket comes with, and the older ones a page at a time. */
+export const TICKET_MESSAGES_PAGE = 100
+/** TicketService.DUE_DAYS, the days a ticket is promised in: the screens never know it, only dueBy. */
+const DUE_DAYS = 7
+/** TicketService.DUE_SOON_DAYS */
+const DUE_SOON_DAYS = 5
 
 /** A delivery as the backend answers it (the fake keeps which message it belongs to in messageSeq). */
 /** CallbackService.dueBy: the next 10 am India time after it was asked (before 10: that day's). */
@@ -156,7 +165,29 @@ export interface ShopExtra {
   timeline: Json[]
   /** The owner's address change request waiting for the field team (AddressRequestStore), or null. */
   addressRequest?: Json | null
+  /** Each photo with its check (round 2026-12, api.md §5); null: an older backend, which sends none of this round's fields. */
+  photos: MockPhoto[] | null
+  videoFromCamera?: boolean | null
+  level: { now: string | null; requested: string | null; brandName: string | null; branchName: string | null; brandId: string | null }
 }
+
+export interface MockPhoto {
+  id: string
+  kind: 'OWNER' | 'FRONT' | 'INSIDE'
+  url: string
+  state: 'CHECKING' | 'OK' | 'SENT_BACK'
+  reasons: string[]
+  fromCamera: boolean | null
+}
+
+/** The reasons that fit each kind of photo (api.md §5), and the general code of each for older apps. */
+const PHOTO_REASONS: Record<MockPhoto['kind'], string[]> = {
+  OWNER: ['OWNER_PHOTO_UNCLEAR', 'TOO_DARK', 'SHAKY'],
+  FRONT: ['BOARD_NOT_VISIBLE', 'TOO_DARK', 'SHAKY', 'SHOWS_A_FACE', 'NOT_THIS_SALON'],
+  INSIDE: ['TOO_DARK', 'SHAKY', 'SHOWS_A_FACE', 'NOT_THIS_SALON'],
+}
+const BRAND_LEVELS = ['CITY_BRAND', 'BIG_BRAND']
+const LEVELS = ['NEIGHBOURHOOD', 'PREMIUM', ...BRAND_LEVELS]
 
 /** A real 20-second video (64×64, VP9 in MP4). */
 const VIDEO = readFileSync(resolve('e2e/fixtures/salon-20s.mp4'))
@@ -166,6 +197,8 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
 export const REVIEW_REASONS = [
   'SHOP_FRONT_PHOTO', 'BOARD_NOT_VISIBLE', 'INSIDE_PHOTOS', 'LICENCE_UNREADABLE', 'LICENCE_NAME_MISMATCH', 'LICENCE_EXPIRED',
   'LICENCE_WRONG_TYPE', 'ADDRESS_WRONG', 'PIN_WRONG_PLACE', 'SERVICES_MISSING', 'HOURS_MISSING', 'VIDEO_UNCLEAR', 'OWNER_NAME', 'OTHER',
+  // Told to older apps for an owner's photo sent back (round 2026-12)
+  'OWNER_PHOTO_UNCLEAR',
 ]
 
 /** Each reason in English, as the owner's notice says it (notices/en.properties, reason.*). OTHER is never listed. */
@@ -183,6 +216,7 @@ export const REASON_ENGLISH: Record<string, string> = {
   SERVICES_MISSING: 'services or prices are missing',
   HOURS_MISSING: 'opening hours are missing',
   VIDEO_UNCLEAR: "the salon video isn't clear",
+  OWNER_PHOTO_UNCLEAR: "the owner's photo isn't clear",
 }
 
 type Reasons = { codes: string[]; words: string | null }
@@ -688,10 +722,27 @@ export class MockApi {
       previousOwnerPhotoUrl: null,
       previousShopPhotoUrl: null,
       videoUrl: shop.type === 'SALON' ? `${PHOTOS}/salon-${shop.id as string}.mp4` : null,
+      photos: this.photosOf(shop, shop.status === 'APPROVED' || extra.approvedBefore === true ? 'OK' : 'CHECKING'),
+      videoFromCamera: shop.type === 'SALON' ? true : null,
+      level: { now: shop.type === 'SALON' ? 'NEIGHBOURHOOD' : null, requested: null, brandName: null, branchName: null, brandId: null },
       timeline: [{ at: ago(3 * 24 * 60), event: 'SUBMITTED', byName: 'Ravi Kumar', byAdmin: false, reason: null, note: null, checklist: [] }],
       ...extra,
     })
     return shop
+  }
+
+  private photosOf(shop: Json, state: MockPhoto['state']): MockPhoto[] {
+    const id = shop.id as string
+    const one = (kind: MockPhoto['kind'], name: string, url: string): MockPhoto => ({ id: `${id}-${name}`, kind, url, state, reasons: [], fromCamera: shop.type === 'SALON' ? true : null })
+    return [
+      one('OWNER', 'owner', shop.ownerPhotoUrl as string), one('FRONT', 'front', shop.shopPhotoUrl as string),
+      ...(shop.type === 'SALON' ? [1, 2, 3].map((n) => one('INSIDE', `in${n}`, `${PHOTOS}/inside-${id}-${n}.png`)) : []),
+    ]
+  }
+
+  private brandOf(x: ShopExtra): Json | null {
+    const b = this.brands.find((k) => k.id === x.level.brandId)
+    return b ? { ...b } : null
   }
 
   /** The owner edits the shop on their phone: a new version (and whatever fields change). */
@@ -978,6 +1029,20 @@ export class MockApi {
       })
     }
 
+    // TeamPushController (round 2026-12, api.md §9): this website's notifications, for anyone on the team
+    if (p === '/admin/push-key' && method === 'GET') return ok(200, { publicKey: this.pushPublicKey })
+    if (p === '/admin/push-subscriptions') {
+      if (typeof body?.endpoint !== 'string' || !body.endpoint) return invalid({ endpoint: 'must not be blank' })
+      if (method === 'DELETE') {
+        this.pushSubscriptions.delete(body.endpoint)
+        return ok(204)
+      }
+      if (++this.pushTries > 10) return ok(429, { code: 'TOO_MANY_REQUESTS', message: 'Too many tries. Try again later.', details: {} }, { 'Retry-After': '3000' })
+      if (!/^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com)\//.test(body.endpoint)) return invalid({ endpoint: 'is not a known push service address' })
+      this.pushSubscriptions.set(body.endpoint, this.user.id)
+      return ok(204)
+    }
+
     // AdminSystemController (backend fix/panel2-kiran): walk-ins' WhatsApp live, for anyone on the team; 404 on an
     // older backend (`walkInWhatsAppLive` null)
     if (p === '/admin/system/whatsapp' && method === 'GET') {
@@ -1105,14 +1170,15 @@ export class MockApi {
         id: t.id, number: t.number, subject: t.subject, status: t.status, source: t.source, requester: t.requester,
         assigneeId: t.assigneeId, assigneeName: names(t.assigneeId), createdAt: t.createdAt, lastMessageAt: t.lastMessageAt,
         requesterPhone: t.whatsapp?.wa ? shownPhone(t.whatsapp.wa) : null,
-        // The grievance promise: resolved within 15 days of coming in, or of the last reopen (TicketService.DUE_DAYS); a
+        // The grievance promise: resolved within DUE_DAYS of coming in, or of the last reopen (TicketService.DUE_DAYS); a
         // call-back waiting: its own due time (TicketService.summary)
         dueBy: t.status === 'RESOLVED' ? null : callbackWaitingDue(t) !== null ? callbackDue(t)
-          : new Date(new Date(t.reopenedAt ?? t.createdAt).getTime() + 15 * 86_400_000).toISOString(),
+          : new Date(new Date(t.reopenedAt ?? t.createdAt).getTime() + DUE_DAYS * 86_400_000).toISOString(),
         notAcknowledged: t.notAcknowledged ?? false,
         reopenedAt: t.reopenedAt ?? null,
         tellBy: t.notAcknowledged ? new Date(new Date(t.reopenedAt ?? t.createdAt).getTime() + 86_400_000).toISOString() : null,
         preview: null as string | null, previewFrom: null as string | null, unread: false,
+        topic: t.topic ?? null,
         pro: t.pro ?? false, callbackAt: t.callbackAt ?? null, callbackDoneAt: t.callbackDoneAt ?? null,
         ...(this.withoutCallbackFields ? {} : { callbackDueAt: callbackDue(t) }),
       })
@@ -1187,10 +1253,12 @@ export class MockApi {
           whatsappDeliveries: (t.whatsapp?.deliveries ?? []).filter((d) => d.messageSeq === m.seq).map(withoutSeq),
           movable: theirs(m) && m.seq !== firstIn(t),
           moveVia: theirs(m) ? moveVia(t, m) : null,
+          topic: m.topic ?? null,
+          visit: m.visit ?? null,
         }))
       const detail = (t: MockTicket) => ({
-        ticket: summary(t), requesterId: t.requesterId, requesterLanguage: t.requesterLanguage ?? null, requesterEmail: t.requesterEmail, messages: withDeliveries(t),
-        events: t.events, profile: t.profile, earlierTickets: t.requesterId ? this.tickets.filter((x) => x.requesterId === t.requesterId).length - 1 : 0, emailsWaiting: t.emailsWaiting, emailsFailed: t.emailsFailed,
+        ticket: summary(t), requesterId: t.requesterId, requesterLanguage: t.requesterLanguage ?? null, requesterEmail: t.requesterEmail, messages: withDeliveries(t).slice(-TICKET_MESSAGES_PAGE),
+        events: t.events, profile: t.profile, olderMessages: t.messages.length > TICKET_MESSAGES_PAGE, earlierTickets: t.requesterId ? this.tickets.filter((x) => x.requesterId === t.requesterId).length - 1 : 0, emailsWaiting: t.emailsWaiting, emailsFailed: t.emailsFailed,
         lastIncomingSeq: Math.max(0, ...t.messages.filter((m) => m.direction === 'IN').map((m) => m.seq as number)),
         version: t.version,
         senderVerified: t.senderVerified ?? true,
@@ -1202,7 +1270,7 @@ export class MockApi {
       })
       // TicketService.manualAck: English (the fake knows no one's language for these), with the Due by day in India
       const manualAck = (t: MockTicket) => {
-        const due = new Date(new Date(t.createdAt).getTime() + 15 * 86_400_000)
+        const due = new Date(new Date(t.createdAt).getTime() + DUE_DAYS * 86_400_000)
         const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric' }).format(due)
         const call = `Clozest Support: we've got your request and opened ticket ${t.number}. We'll resolve it by ${day}.`
         return [{ language: 'en', text: `${call} To add anything, reply to this email and keep ${t.number} in the subject.`, callText: call }]
@@ -1213,14 +1281,14 @@ export class MockApi {
         // TO_TELL keeps resolved ones too (until "I've sent the acknowledgement"), as V117
         const statuses = view === 'OPEN' ? ['OPEN'] : view === 'WAITING' ? ['WAITING'] : view === 'RESOLVED' ? ['RESOLVED'] : view === 'TO_TELL' ? ['OPEN', 'WAITING', 'RESOLVED'] : ['OPEN', 'WAITING']
         const assignee = support ? this.user.id : url.searchParams.get('assignee')
-        // DUE_SOON: 12 to 15 days since it came in; OVERDUE: over 15 (TicketService.list); and the call-backs waiting by
+        // DUE_SOON: DUE_SOON_DAYS to DUE_DAYS since it came in; OVERDUE: past them (TicketService.list); and the call-backs waiting by
         // their own due time: past it Overdue, before it Due soon (TicketStore.list, backend PR #152)
         const age = (t: MockTicket) => (Date.now() - new Date(t.reopenedAt ?? t.createdAt).getTime()) / 86_400_000
         const cb = (t: MockTicket) => callbackWaitingDue(t)
         const rows = this.tickets
           .filter((t) => statuses.includes(t.status))
-          .filter((t) => (view === 'OVERDUE' ? age(t) > 15 || (cb(t) !== null && cb(t)! <= Date.now())
-            : view === 'DUE_SOON' ? (age(t) > 12 && age(t) <= 15) || (cb(t) !== null && cb(t)! > Date.now()) : true))
+          .filter((t) => (view === 'OVERDUE' ? age(t) > DUE_DAYS || (cb(t) !== null && cb(t)! <= Date.now())
+            : view === 'DUE_SOON' ? (age(t) > DUE_SOON_DAYS && age(t) <= DUE_DAYS) || (cb(t) !== null && cb(t)! > Date.now()) : true))
           // TO_TELL ("Tell them yourself"): not acknowledged (resolved ones too)
           .filter((t) => view !== 'TO_TELL' || t.notAcknowledged === true)
           .filter((t) => (view === 'UNASSIGNED' ? t.assigneeId === null : assignee ? t.assigneeId === assignee : true))
@@ -1343,7 +1411,7 @@ export class MockApi {
         return ok(200, this.olderBackend ? { mineOpen, unassigned } : {
           mineOpen, unassigned,
           // With the call-backs by their own due time (TicketStore.CALLBACKS_DUE_SOON / CALLBACKS_OVERDUE), each once
-          dueSoon: theirs.filter((t) => (age(t) > 12 && age(t) <= 15) || cbSoon(t)).length, overdue: theirs.filter((t) => age(t) > 15 || cbLate(t)).length,
+          dueSoon: theirs.filter((t) => (age(t) > DUE_SOON_DAYS && age(t) <= DUE_DAYS) || cbSoon(t)).length, overdue: theirs.filter((t) => age(t) > DUE_DAYS || cbLate(t)).length,
           ...(this.withoutCallbackFields ? {} : { callbacksWaiting: theirs.filter((t) => callbackWaitingDue(t) !== null).length, callbacksOverdue: theirs.filter(cbLate).length }),
           // Resolved ones too, until "I've sent the acknowledgement" (V117)
           toTell: this.tickets.filter((t) => t.notAcknowledged === true && (isSuper || t.assigneeId === this.user.id)).length,
@@ -1395,7 +1463,7 @@ export class MockApi {
           .slice(0, 200)
         return ok(200, rows)
       }
-      const m = p.match(/^\/admin\/tickets\/([^/]+)(\/messages\/\d+\/move|\/reply|\/close|\/assign|\/reopen|\/whatsapp\/[^/]+\/retry|\/whatsapp\/opt-out|\/whatsapp\/forget|\/from-email|\/acknowledged|\/called|\/no-answer|\/shop-plan)?$/)
+      const m = p.match(/^\/admin\/tickets\/([^/]+)(\/messages\/\d+\/move|\/messages|\/reply|\/close|\/assign|\/reopen|\/whatsapp\/[^/]+\/retry|\/whatsapp\/opt-out|\/whatsapp\/forget|\/from-email|\/acknowledged|\/called|\/no-answer|\/shop-plan)?$/)
       // The backend's ids are UUIDs (the fake's are t1001…): anything else is a 400 from the path's conversion
       if (m && !/^(t\d+|[0-9a-f-]{36})$/.test(decodeURIComponent(m[1]))) return fail(400, 'VALIDATION_FAILED', 'Some fields are not valid', { id: 'not valid' })
       const t = m ? this.tickets.find((x) => x.id === decodeURIComponent(m[1])) : undefined
@@ -1443,6 +1511,13 @@ export class MockApi {
         // (TicketService.get, TicketStore.seenBySupport); someone else looking in leaves it for the holder
         if (t.messages.length > 0 && (t.assigneeId === this.user.id || (t.assigneeId === null && isSuper))) t.supportSeenSeq = Math.max(t.supportSeenSeq ?? 0, ...t.messages.map((x) => x.seq as number))
         return ok(200, older(detail(t)))
+      }
+      if (m[2] === '/messages' && method === 'GET') {
+        // TicketService.olderMessages: the 100 before a seq, oldest first; `before` is required
+        const before = url.searchParams.get('before')
+        if (before === null || !/^\d+$/.test(before)) return fail(400, 'VALIDATION_FAILED', 'Some fields are not valid', { before: 'is required' })
+        const all = withDeliveries(t).filter((x) => (x as Json as { seq: number }).seq < Number(before))
+        return ok(200, { messages: all.slice(-TICKET_MESSAGES_PAGE), olderMessages: all.length > TICKET_MESSAGES_PAGE })
       }
       if (m[2].startsWith('/messages/') && method === 'POST') {
         // TicketService.moveMessage: version, then the message (404), theirs (400 NOT_THEIRS), not the first (FIRST_MESSAGE)
@@ -1756,7 +1831,8 @@ export class MockApi {
       if (!isSuper) return superOnly()
       const halfHourAgo = Date.now() - 30 * 60_000
       return ok(200, this.shops
-        .filter((s) => s.type === 'SALON' && s.status !== 'CLOSED')
+        // Only a kirana's since round 2026-12
+        .filter((s) => s.type === 'KIRANA' && s.status !== 'CLOSED')
         .filter((s) => {
           const d = this.extra.get(s.id as string)!.registrationDoc
           return d !== null && (d.check === 'FAILED' || (d.check === 'PENDING' && d.since && Date.parse(d.since as string) <= halfHourAgo))
@@ -1985,6 +2061,46 @@ export class MockApi {
       shop.version = (shop.version as number) + 1
       return ok(200, this.view(shop))
     }
+    // A salon's level and brand (round 2026-12, api.md §5)
+    if (p === '/admin/brands') {
+      const key = (n: string) => n.replace(/\s+/g, '').toLowerCase()
+      if (method === 'GET') {
+        const q = (url.searchParams.get('q') ?? '').trim()
+        if (q.length < 2) return invalid({ q: 'at least 2 letters' })
+        return ok(200, this.brands.filter((b) => b.name.toLowerCase().includes(q.toLowerCase())).slice(0, 20))
+      }
+      const name = cleanText(String(body?.name ?? ''))
+      if (name.length < 2 || name.length > 60) return invalid({ name: '2 to 60 characters' })
+      const had = this.brands.find((b) => key(b.name) === key(name))
+      if (had) return fail(409, 'BRAND_EXISTS', 'That brand is here already.', { id: had.id })
+      const made = { id: `brand-${this.brands.length + 1}`, name, branches: 0 }
+      this.brands.push(made)
+      return ok(201, made)
+    }
+    const levelPath = p.match(/^\/admin\/shops\/([^/]+)\/(level|brand)$/)
+    if (levelPath && method === 'PUT') {
+      const shop = this.shops.find((s) => s.id === levelPath[1])
+      if (!shop || !this.sees(shop)) return fail(404, 'NOT_FOUND', 'No such shop.')
+      const x = this.extra.get(shop.id as string)!
+      if (shop.status === 'CLOSED') return fail(409, 'WRONG_STATUS', 'The shop is CLOSED.', { status: 'CLOSED' })
+      if (body.version !== shop.version) return fail(409, 'SHOP_CHANGED', 'The shop was changed. Reload and check again.')
+      if (levelPath[2] === 'level') {
+        if (!LEVELS.includes(body.level)) return invalid({ level: 'unknown' })
+        if (BRAND_LEVELS.includes(body.level) && !x.level.brandId) return fail(409, 'BRAND_NOT_LINKED', 'Link the brand first.')
+        x.timeline.unshift({ at: new Date().toISOString(), event: 'NOTE', byName: this.user.name, byAdmin: true, reason: null, reasonCodes: [], note: `Level set to ${String(body.level)}`, checklist: [] })
+        Object.assign(x.level, { now: body.level, requested: null })
+      } else {
+        if (body.brandId === null && x.level.now && BRAND_LEVELS.includes(x.level.now)) return fail(409, 'BRAND_NEEDED', 'Its level needs a brand.')
+        const was = this.brands.find((b) => b.id === x.level.brandId)
+        const now = this.brands.find((b) => b.id === body.brandId)
+        if (body.brandId !== null && !now) return fail(404, 'NOT_FOUND', 'Brand not found.')
+        if (was) was.branches -= 1
+        if (now) now.branches += 1
+        x.level.brandId = body.brandId
+      }
+      shop.version = (shop.version as number) + 1
+      return ok(200, this.view(shop))
+    }
     const shopPath = p.match(/^\/admin\/shops\/([^/]+)(?:\/(approve|reject|suspend|reinstate|ask-to-fix|notes))?$/)
     if (shopPath) {
       const action = shopPath[2]
@@ -2007,6 +2123,10 @@ export class MockApi {
           // Signed again on each read, as the backend does (a new query each time)
           videoUrl: x.videoUrl ? `${x.videoUrl}?sig=${++this.videoSigs}` : null,
           registrationDoc: x.registrationDoc,
+          ...(x.photos === null ? {} : {
+            photos: x.photos.map((f) => ({ ...f, url: `${f.url}?sig=${this.videoSigs}` })), videoFromCamera: x.videoFromCamera ?? null,
+            level: shop.type === 'SALON' ? { now: x.level.now, requested: x.level.requested, brandName: x.level.brandName, branchName: x.level.branchName, brand: this.brandOf(x) } : null,
+          }),
           addressRequest: x.addressRequest ?? null,
           timeline: first.items,
           timelineNext: first.next,
@@ -2045,7 +2165,22 @@ export class MockApi {
         if (body.version !== shop.version) return fail(409, 'SHOP_CHANGED', 'The shop was changed. Reload and check again.')
         // Send back and Ask to fix: fixed reasons and an optional note; Suspend: a reason
         const withCodes = action === 'reject' || action === 'ask-to-fix'
-        const read = withCodes ? readReasons(body.reasonCodes, body.reason) : null
+        // Photos sent back one by one (round 2026-12): then the reasons for the whole business may be left out
+        const back = withCodes && Array.isArray(body.photos) ? (body.photos as Array<{ photoId: string; reasons: string[] }>) : []
+        for (const b of back) {
+          const f = x.photos?.find((k) => k.id === b.photoId)
+          if (!f) return invalid({ photos: "a photo isn't this salon's" })
+          if (!Array.isArray(b.reasons) || b.reasons.length < 1 || b.reasons.length > 3) return invalid({ photos: '1 to 3 reasons a photo' })
+          if (b.reasons.some((r) => !PHOTO_REASONS[f.kind].includes(r))) return invalid({ photos: "a reason doesn't fit the photo" })
+        }
+        if (action === 'approve' && shop.type === 'SALON' && x.photos) {
+          if (x.photos.some((f) => f.state === 'SENT_BACK')) return fail(409, 'PHOTOS_NOT_CHECKED', 'A photo was sent back and not taken again yet.')
+          if (x.photos.some((f) => f.kind === 'OWNER' && f.state !== 'OK') && body.sameOwner !== true) return fail(409, 'OWNER_NOT_CHECKED', 'Check the owner first.')
+          if (x.level.requested && BRAND_LEVELS.includes(x.level.requested) && !x.level.brandId) return fail(409, 'BRAND_NOT_LINKED', 'Link the brand first.')
+        }
+        const noCodes = back.length > 0 && !(Array.isArray(body.reasonCodes) && body.reasonCodes.length)
+        const read: ReturnType<typeof readReasons> | null = !withCodes ? null
+          : noCodes ? (body.reason === undefined ? { codes: [], words: null } : readReasons(undefined, body.reason)) : readReasons(body.reasonCodes, body.reason)
         const details: Json = read && 'problem' in read ? { ...read.problem } : {}
         const reasonProblem = needsReason && !withCodes ? textProblem(body.reason, 2, 200) : null
         if (reasonProblem) details.reason = reasonProblem
@@ -2072,7 +2207,26 @@ export class MockApi {
         shop.statusReason = reasons.words || null
         shop.statusReasonCodes = reasons.codes
         shop.version = (shop.version as number) + 1
+        const ownerChecked = action === 'approve' && body.sameOwner === true ? true : null
+        if (withCodes && back.length > 0) {
+          for (const f of x.photos!) {
+            const b = back.find((k) => k.photoId === f.id)
+            // Those not marked are fine now, but for the owner's own (compared on approving) and one still to be taken again
+            if (!b && (f.kind === 'OWNER' || f.state === 'SENT_BACK')) continue
+            f.state = b ? 'SENT_BACK' : 'OK'
+            f.reasons = b ? b.reasons : []
+          }
+          // For older apps: the general code of each
+          const general = back.map((b) => {
+            const f = x.photos!.find((k) => k.id === b.photoId)!
+            return f.kind === 'OWNER' ? 'OWNER_PHOTO_UNCLEAR' : f.kind === 'INSIDE' ? 'INSIDE_PHOTOS' : b.reasons.includes('BOARD_NOT_VISIBLE') ? 'BOARD_NOT_VISIBLE' : 'SHOP_FRONT_PHOTO'
+          })
+          reasons.codes = [...new Set([...general, ...reasons.codes])]
+          shop.statusReasonCodes = reasons.codes
+        }
         if (action === 'approve') {
+          x.photos?.forEach((f) => Object.assign(f, { state: 'OK', reasons: [] }))
+          if (x.level.requested) Object.assign(x.level, { now: x.level.requested, requested: null })
           // The owner's waiting address change request is applied with it
           const r = x.addressRequest
           if (r) {
@@ -2095,6 +2249,7 @@ export class MockApi {
           reasonCodes: reasons.codes,
           note: note || null,
           checklist: needsReason && Array.isArray(body.checklist) ? body.checklist : [],
+          ownerChecked,
         })
         return ok(200, this.view(shop))
       }
@@ -3195,6 +3350,13 @@ export class MockApi {
   whatsappDisconnectedAt: string | null = null
   /** WhatsApp events given up on (super admins see the count). */
   whatsappFailedEvents = 0
+  /** Brands our team made (round 2026-12). */
+  brands: Array<{ id: string; name: string; branches: number }> = []
+  /** The server's VAPID public key; empty: Web Push isn't set up. */
+  pushPublicKey = Buffer.from([4, ...Array.from({ length: 64 }, (_, i) => i)]).toString('base64url')
+  /** The browsers told, by endpoint, and for whom (TeamDeviceStore). */
+  pushSubscriptions = new Map<string, string>()
+  pushTries = 0
   /** Support tickets (TicketService), newest last added. */
   tickets: MockTicket[] = []
   /** Support files (TicketFileService): photos and PDFs, videos to the fake R2; shown from the photo server. */
@@ -3404,10 +3566,15 @@ export class MockApi {
   }
 
   /** The person wrote again (a reply to our email): the ticket waits on us again. */
-  incoming(id: string, text: string) {
+  incoming(id: string, text: string, files: Json[] = []) {
     const t = this.tickets.find((x) => x.id === id)!
     const at = new Date().toISOString()
-    t.messages.push({ seq: t.messages.length + 1, direction: 'IN', author: t.requester, body: text, attachments: 0, senderVerified: true, at })
+    // SupportChat.write on a resolved ticket: opened again at that very moment
+    if (t.status === 'RESOLVED') {
+      t.events.push({ event: 'REOPENED', actor: null, detail: 'They wrote again', at })
+      t.reopenedAt = at
+    }
+    t.messages.push({ seq: t.messages.length + 1, direction: 'IN', author: t.requester, body: text, attachments: 0, senderVerified: true, at, files })
     t.status = 'OPEN'
     t.lastMessageAt = at
     t.version += 1

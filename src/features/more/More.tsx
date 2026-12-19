@@ -5,6 +5,7 @@ import { Button, Card, Page, Pill } from '../../components/ui'
 import { kiranaOn } from '../../lib/config'
 import { DESIGNATION_LABELS, ROLE_LABELS } from '../../lib/labels'
 import { formatPhone } from '../../lib/phone'
+import { NotificationsCard } from '../notifications/Notifications'
 import { signOutHere } from '../auth/signOut'
 import { useKiranaWaiting } from '../../api/kirana'
 import { useSubscriptionsWaiting } from '../../api/admin'
@@ -13,7 +14,7 @@ import { WalkInWhatsAppStatus } from '../../components/WalkInWhatsAppStatus'
 import { badgeText, kiranaScreensFor, waitingTotal } from '../kirana/menu'
 
 /**
- * More: who is signed in, Kirana (while switched on, for the field team: see kiranaScreensFor), Leads, Payments' failing
+ * More: who is signed in, Kirana (while switched on, for the field team: see kiranaScreensFor), Leads, the Notifications switch, Payments' failing
  * refunds (super admins, with their count), Analytics,
  * Test mode and App releases (super admins), and Sign out.
  */
@@ -40,6 +41,7 @@ export function More() {
           </Pill>
         </div>
       </Card>
+      <NotificationsCard />
       <WalkInWhatsAppStatus />
       {kirana.length > 0 && (
         <Link

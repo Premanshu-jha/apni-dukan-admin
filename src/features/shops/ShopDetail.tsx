@@ -21,13 +21,16 @@ import type {
 } from '../../api/types'
 import { Photo } from '../../components/Photo'
 import { Banner, Button, Card, EmptyState, ErrorState, Loading, Page, Pill } from '../../components/ui'
-import { CHECKLIST_LABELS, eventLabel, GROUP_LABELS, languageName, licenceCheckText, STATUS_LABELS, STATUS_TONES, TYPE_LABELS } from '../../lib/labels'
+import { CHECKLIST_LABELS, eventLabel, GROUP_LABELS, languageName, STATUS_LABELS, STATUS_TONES, TYPE_LABELS } from '../../lib/labels'
 import { directionsUrl, distanceLabel, telUrl } from '../../lib/links'
 import { formatPhone } from '../../lib/phone'
 import { clean, DECISION_LABELS, decisionsFor, liveRecheck, waitingForVisit, type Decision } from '../../lib/rules'
-import { dateIst, dateOnly, dateTimeIst } from '../../lib/time'
+import { dateIst, dateTimeIst } from '../../lib/time'
 import { clock12, rupees } from '../../lib/salon'
 import { type Conflict, DecisionSheet, type Draft, EMPTY_DRAFT, NoteSheet } from './DecisionSheet'
+import { LevelSection } from './LevelSection'
+import { CameraClaim, PhotoChecks } from './PhotoChecks'
+import { approveBlocked, marked, type Marks, otherReasons, sentBackAlready } from './photoChecks'
 import { ToldReasons } from './ReasonPicker'
 
 /** The status a decision leads to: after a lost answer, seeing it on a re-read means the decision went through. */
@@ -71,6 +74,8 @@ export function ShopDetail() {
   const [stale, setStale] = useState<{ text: string; reloadError: string | null } | null>(null)
   const [warning, setWarning] = useState<string | null>(null)
   const [reloading, setReloading] = useState(false)
+  // A salon's photos marked to go back, with what is wrong with each; kept through a reload
+  const [marks, setMarks] = useState<Marks>({})
 
   if (detail.isPending) return <Page title="Business" back><Loading /></Page>
   if (detail.isError && !detail.data) {
@@ -87,8 +92,11 @@ export function ShopDetail() {
 
   const data = detail.data
   const shop = data.shop
-  const back = shop.group ? `/shops?type=${shop.type}&group=${shop.group}` : `/?type=${shop.type}`
+  const backTo = shop.group ? `/shops?type=${shop.type}&group=${shop.group}` : `/?type=${shop.type}`
   const tel = telUrl(shop.ownerPhone)
+  // A salon's photos are checked one by one (an older backend sends none; a kirana's stay as they were)
+  const photos = shop.type === 'SALON' ? data.photos : undefined
+  const back = photos ? marked(photos, marks) : []
 
   /** Everything that shows this shop: its page, the lists and the counts. */
   function refreshAll() {
@@ -113,6 +121,7 @@ export function ShopDetail() {
   function decided(decision: Decision, updated: AdminShop, wasLive = false) {
     qc.setQueryData<Detail>(keys.shop(id), (old) => (old ? { ...old, shop: updated } : old))
     setDrafts((d) => ({ ...d, [decision]: undefined }))
+    setMarks({})
     setOpen(null)
     setStale(null)
     setWarning(null)
@@ -154,7 +163,11 @@ export function ShopDetail() {
       if (decision === 'ask-to-fix') {
         const draft = drafts['ask-to-fix']
         const sameNote = (now.shop.statusReason ?? '') === clean(draft?.reason ?? '')
-        if (!(waitingForVisit(now.shop) && sameNote && sameCodes(now.shop.statusReasonCodes ?? [], draft?.reasonCodes ?? []))) return false
+        const codes = draft?.reasonCodes ?? []
+        const told = now.shop.statusReasonCodes ?? []
+        // With photos sent back the general code of each is told too (for older apps): the photos themselves are the proof
+        const same = back.length > 0 ? sentBackAlready(now.photos ?? [], back) && codes.every((c) => told.includes(c)) : sameCodes(told, codes)
+        if (!(waitingForVisit(now.shop) && sameNote && same)) return false
       }
       qc.setQueryData<Detail>(keys.shop(id), now)
       decided(decision, now.shop, liveRecheck(shop))
@@ -162,6 +175,14 @@ export function ShopDetail() {
     } catch {
       return false
     }
+  }
+
+  /** The level or the brand was set: the page is read again (its version moved on). */
+  function changed(text: string) {
+    setStale(null)
+    setWarning(null)
+    setNotice(text)
+    refreshAll()
   }
 
   /** The address request was declined, or the address changed here: the page, lists and counts read again. */
@@ -187,20 +208,24 @@ export function ShopDetail() {
   const waiting = waitingForVisit(shop)
   const canChange = stale === null && shop.status !== 'CLOSED'
   const decisions = decisionsFor(shop.status, superAdmin, waiting)
+  const blocked = photos && decisions.includes('approve') ? approveBlocked(photos, marks, data.level ?? null) : null
+  const canMark = canChange && (decisions.includes('reject') || decisions.includes('ask-to-fix'))
   const current = open !== null && open !== 'note' && open !== 'assign' ? open : null
 
   return (
     <Page
       title={`#${shop.shopCode} ${shop.name}`}
-      back={back}
+      back={backTo}
       footer={
         <div className="flex flex-wrap gap-2">
+          {blocked && <p className="w-full text-sm text-warn">{blocked}</p>}
           {decisions.map((d) => (
             <Button
               key={d}
-              variant={d === 'approve' || d === 'reinstate' ? 'primary' : d === 'reject' || d === 'ask-to-fix' ? 'secondary' : 'danger'}
+              // Photos marked: sending back is what comes next, so it is the one main button
+              variant={d === 'approve' || d === 'reinstate' ? 'primary' : d === 'reject' || d === 'ask-to-fix' ? (back.length > 0 ? 'primary' : 'secondary') : 'danger'}
               className="flex-1 whitespace-nowrap"
-              disabled={stale !== null}
+              disabled={stale !== null || (d === 'approve' && blocked !== null)}
               onClick={() => {
                 setNotice(null)
                 setWarning(null)
@@ -280,28 +305,36 @@ export function ShopDetail() {
 
       {data.changes.length > 0 && <WhatChanged detail={data} />}
 
-      <section aria-labelledby="photos" className="flex flex-col gap-2">
-        <h2 id="photos" className="font-semibold">Photos</h2>
-        <div className="grid grid-cols-2 gap-2">
-          <Photo url={shop.shopPhotoUrl} label="Front photo" />
-          <Photo url={shop.ownerPhotoUrl} label="Owner photo" />
-        </div>
-      </section>
+      {photos ? (
+        <PhotoChecks photos={photos} marks={marks} onMarks={canMark ? setMarks : undefined} />
+      ) : (
+        <section aria-labelledby="photos" className="flex flex-col gap-2">
+          <h2 id="photos" className="font-semibold">Photos</h2>
+          <div className="grid grid-cols-2 gap-2">
+            <Photo url={shop.shopPhotoUrl} label="Front photo" />
+            <Photo url={shop.ownerPhotoUrl} label="Owner photo" />
+          </div>
+        </section>
+      )}
 
-      {shop.type === 'SALON' && <SalonVideo url={data.videoUrl ?? null} />}
+      {shop.type === 'SALON' && <SalonVideo url={data.videoUrl ?? null} fromCamera={data.videoUrl ? data.videoFromCamera : undefined} />}
+
+      {shop.type === 'SALON' && data.level && (
+        <LevelSection shop={shop} level={data.level} canAct={canChange} onDone={changed} onConflict={(e) => void conflicted(isApiError(e, 'SHOP_CHANGED') ? 'SHOP_CHANGED' : 'WRONG_STATUS', e)} />
+      )}
 
       {shop.type === 'SALON' && <SubscriptionSection shopId={shop.id} superAdmin={superAdmin} />}
 
-      {shop.type === 'SALON' && (
+      {/* Nobody is asked for one any more: only a licence sent before, until it is deleted */}
+      {shop.type === 'SALON' && data.registrationDoc && (
         <RegistrationDocument
-          doc={data.registrationDoc ?? null}
+          doc={data.registrationDoc}
           shopId={shop.id}
           version={shop.version}
           canAct={!stale && shop.status !== 'CLOSED'}
           onDone={(text) => {
             setNotice(text)
             void qc.invalidateQueries({ queryKey: keys.shop(shop.id) })
-            void qc.invalidateQueries({ queryKey: keys.licencesToFollowUp })
           }}
         />
       )}
@@ -361,6 +394,7 @@ export function ShopDetail() {
           decision={current.decision}
           version={current.version}
           draft={drafts[current.decision] ?? EMPTY_DRAFT}
+          check={photos ? { photos, back, others: otherReasons(photos) } : undefined}
           extra={
             current.decision === 'approve' && data.addressRequest
               ? `The owner's new address (${data.addressRequest.addressLine}, ${data.addressRequest.area}) becomes the business's address and the owner is told. To approve the rest without it, decline it first.`
@@ -542,7 +576,7 @@ function WhatChanged({ detail }: { detail: Detail }) {
  * would stop a video being watched): a newer link is taken only before it loaded or after it failed. One that can't
  * play here (a phone's codec the browser lacks) can still be opened on its own.
  */
-function SalonVideo({ url }: { url: string | null }) {
+function SalonVideo({ url, fromCamera }: { url: string | null; fromCamera?: boolean | null }) {
   const [src, setSrc] = useState(url)
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -559,6 +593,7 @@ function SalonVideo({ url }: { url: string | null }) {
   return (
     <section aria-labelledby="salon-video" className="flex flex-col gap-2">
       <h2 id="salon-video" className="font-semibold">Salon video</h2>
+      <p className="text-sm text-muted">Only our team sees it, never customers.</p>
       {!src ? (
         <div className="flex aspect-video items-center justify-center rounded-xl border border-dashed border-line p-2 text-center text-sm text-muted">
           No video yet
@@ -582,128 +617,74 @@ function SalonVideo({ url }: { url: string | null }) {
           onError={() => setFailed(true)}
         />
       )}
+      <CameraClaim fromCamera={fromCamera} />
     </section>
   )
 }
 
 /**
- * The salon's optional trade licence and its automatic check (no one marks it as checked: the check decides): open
- * it, see what was read and why it passed or not, or take a wrong or someone else's licence off with the reason the
- * owner is told.
+ * A trade licence a salon sent before we stopped asking for one (round 2026-12): nobody checks it and it gives no badge. It
+ * can be opened, or taken off with the reason the owner is told, until the stored ones are deleted.
  */
-function RegistrationDocument({
-  doc,
-  shopId,
-  version,
-  canAct,
-  onDone,
-}: {
-  doc: RegistrationDoc | null
-  shopId: string
-  version: number
-  canAct: boolean
-  onDone: (text: string) => void
-}) {
+function RegistrationDocument({ doc, shopId, version, canAct, onDone }: { doc: RegistrationDoc; shopId: string; version: number; canAct: boolean; onDone: (text: string) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [removing, setRemoving] = useState(false)
   const [reason, setReason] = useState('')
-  async function run(call: () => Promise<unknown>, text: string) {
+  async function remove() {
     setBusy(true)
     setError(null)
     try {
-      await call()
-      setRemoving(false)
-      setReason('')
-      onDone(text)
+      await adminApi.removeDocument(shopId, version, reason.trim())
+      onDone('Trade licence removed. The owner was told why.')
     } catch (e) {
       setError(explain(e))
     } finally {
       setBusy(false)
     }
   }
-  const remove = () => run(() => adminApi.removeDocument(shopId, version, reason.trim()), 'Trade licence removed. The owner was told why.')
-  // Only a trade licence is checked; one not accepted (its details fixed since, or a misread) or waiting long
-  const canRecheck = doc?.type === 'TRADE_LICENCE' && doc.check !== 'PASSED'
-  const read = doc?.read ?? null
   return (
     <section aria-labelledby="reg-doc" className="flex flex-col gap-2">
       <h2 id="reg-doc" className="font-semibold">Trade licence</h2>
-      {!doc ? (
-        <p className="rounded-xl border border-dashed border-line p-3 text-sm text-muted">None added: no "Licensed" badge</p>
-      ) : (
-        <Card className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-3">
-            <span className="min-w-0 text-sm [overflow-wrap:anywhere]">{doc.label}</span>
-            {doc.url ? (
-              <a href={doc.url} target="_blank" rel="noopener noreferrer" className="shrink-0 font-semibold text-link underline">
-                Open
-              </a>
-            ) : (
-              <span className="shrink-0 text-sm text-muted">File gone</span>
-            )}
+      <Card className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-3">
+          <span className="min-w-0 text-sm [overflow-wrap:anywhere]">{doc.label}</span>
+          {doc.url ? (
+            <a href={doc.url} target="_blank" rel="noopener noreferrer" className="shrink-0 font-semibold text-link underline">
+              Open
+            </a>
+          ) : (
+            <span className="shrink-0 text-sm text-muted">File gone</span>
+          )}
+        </div>
+        <p className="text-sm text-muted">Sent when we still asked for one. Salons don&apos;t need it any more: nothing to check, and customers see no badge.</p>
+        {canAct && !removing && (
+          <Button variant="secondary" className="self-start" onClick={() => setRemoving(true)}>
+            Remove
+          </Button>
+        )}
+        {removing && (
+          <div className="flex flex-col gap-2">
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="font-medium text-muted">Why (the owner is told)</span>
+              <textarea
+                value={reason}
+                maxLength={200}
+                rows={2}
+                onChange={(e) => setReason(e.target.value)}
+                className="rounded-xl border border-edge bg-surface p-3 text-base text-ink focus:border-brand focus:outline-none"
+              />
+            </label>
+            <Button variant="danger" busy={busy} disabled={reason.trim().length < 2} onClick={() => void remove()}>
+              Remove the trade licence
+            </Button>
+            <Button variant="secondary" disabled={busy} onClick={() => setRemoving(false)}>
+              Keep it
+            </Button>
           </div>
-          <p className="text-sm">{licenceCheckText(doc)}</p>
-          {read && (
-            <details className="text-sm">
-              <summary className="cursor-pointer text-link">What the check read from it</summary>
-              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-                <Row label="Number">{read.licenceNumber ?? '—'}</Row>
-                <Row label="Business">{read.tradeName ?? '—'}</Row>
-                <Row label="Holder">{read.ownerName ?? '—'}</Row>
-                <Row label="Address">{[read.address, read.pincode].filter(Boolean).join(' · ') || '—'}</Row>
-                <Row label="Trade">{read.tradeCategory ?? '—'}</Row>
-                <Row label="Issued by">{read.issuingBody ?? '—'}</Row>
-                <Row label="Valid until">{read.validUntil ? dateOnly(read.validUntil) : '—'}</Row>
-                <Row label="Flags">
-                  {[
-                    !read.readable && 'unreadable',
-                    !read.tradeLicence && 'not a trade licence',
-                    read.looksEdited && 'looks edited',
-                    read.provisional && 'provisional',
-                    !read.salonTrade && 'not a salon trade',
-                  ]
-                    .filter(Boolean)
-                    .join(', ') || 'none'}
-                </Row>
-              </dl>
-            </details>
-          )}
-          {canAct && !removing && (
-            <div className={canRecheck ? 'grid grid-cols-2 gap-2' : 'flex'}>
-              {canRecheck && (
-                <Button variant="secondary" busy={busy} onClick={() => run(() => adminApi.recheckLicence(shopId, version), 'Sent for checking again.')}>
-                  Check again
-                </Button>
-              )}
-              <Button variant="secondary" disabled={busy} onClick={() => setRemoving(true)}>
-                Remove
-              </Button>
-            </div>
-          )}
-          {removing && (
-            <div className="flex flex-col gap-2">
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="font-medium text-muted">Why (the owner is told)</span>
-                <textarea
-                  value={reason}
-                  maxLength={200}
-                  rows={2}
-                  onChange={(e) => setReason(e.target.value)}
-                  className="rounded-xl border border-edge bg-surface p-3 text-base text-ink focus:border-brand focus:outline-none"
-                />
-              </label>
-              <Button variant="danger" busy={busy} disabled={reason.trim().length < 2} onClick={remove}>
-                Remove the trade licence
-              </Button>
-              <Button variant="secondary" disabled={busy} onClick={() => setRemoving(false)}>
-                Keep it
-              </Button>
-            </div>
-          )}
-          {error && <Banner tone="bad">{error}</Banner>}
-        </Card>
-      )}
+        )}
+        {error && <Banner tone="bad">{error}</Banner>}
+      </Card>
     </section>
   )
 }
@@ -849,6 +830,7 @@ function TimelineItem({ entry }: { entry: TimelineEntry }) {
           ))}
         </ul>
       )}
+      {entry.ownerChecked && <p>Owner&apos;s photo checked: the same person as on our call or video.</p>}
       {(entry.reasonCodes ?? []).length > 0 ? (
         <div className="flex flex-col gap-1">
           <p className="text-muted">Owner was told:</p>

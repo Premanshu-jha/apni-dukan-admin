@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ApiError, messageOf } from '../../api/errors'
 import { FILE_MAX_BYTES, isJpegOrPng, kindOf, MAX_FILES, ticketFiles, VIDEO_MAX_BYTES, type TicketFile } from '../../api/ticketFiles'
 import { shrinkPhoto } from '../../lib/image'
+import { VoicePlayer } from './VoicePlayer'
 
 /** One file picked for a support message: sent to storage at once, then sent with the message by its id. */
 export interface Picked {
@@ -331,6 +332,24 @@ export interface ShownFile {
   /** Saves it under its name; null once removed (missing from an older backend) */
   downloadUrl?: string | null
   removed: boolean
+  /** A voice message's length; null for every other file (missing from an older backend) */
+  durationSeconds?: number | null
+}
+
+/**
+ * The same link for 10 minutes: the ticket is read every few seconds and signs new ones each time (they work for at least
+ * 15 minutes), and a photo would be downloaded again with each.
+ */
+function useSteadyLink(url: string): string {
+  const [kept, setKept] = useState(() => ({ url, at: Date.now() }))
+  useEffect(() => {
+    if (url !== kept.url && Date.now() - kept.at > 10 * 60_000) setKept({ url, at: Date.now() })
+  }, [url, kept])
+  return kept.url
+}
+
+function PhotoPreview({ url, name }: { url: string; name: string | null }) {
+  return <img src={useSteadyLink(url)} alt={name ?? 'Photo'} loading="lazy" className="max-h-56 max-w-full rounded-lg border border-line object-contain" />
 }
 
 /** What a downloaded file is, from its name: "iPhone photo (HEIC)", "DOCX file". */
@@ -347,7 +366,8 @@ export const DOWNLOAD_ONLY = 'application/octet-stream'
  * A video that keeps its place when its link is renewed (every hour, as the page re-reads): the newer link is used
  * only while it hasn't been started (or has ended). The older one stays valid for at least an hour more.
  */
-function Video({ url }: { url: string }) {
+function Video({ url: newest }: { url: string }) {
+  const url = useSteadyLink(newest)
   const [src, setSrc] = useState(url)
   const ref = useRef<HTMLVideoElement | null>(null)
   useEffect(() => {
@@ -402,6 +422,10 @@ export function AttachIconButton({ a, id, disabled }: { a: Attachments; id: stri
   )
 }
 
+function isVoice(f: ShownFile): boolean {
+  return f.durationSeconds != null || f.contentType.startsWith('audio/')
+}
+
 export function MessageFiles({ files, removedNote = REMOVED }: { files: ShownFile[]; removedNote?: string }) {
   if (files.length === 0) return null
   return (
@@ -409,10 +433,12 @@ export function MessageFiles({ files, removedNote = REMOVED }: { files: ShownFil
       {files.map((f) => (
         <li key={f.id}>
           {f.removed || !f.url ? (
-            <p className="text-xs text-muted">📎 {f.name ?? 'A file'}: {removedNote}</p>
+            <p className="text-xs text-muted">📎 {f.name ?? (isVoice(f) ? 'A voice message' : 'A file')}: {removedNote}</p>
+          ) : isVoice(f) ? (
+            <VoicePlayer url={f.url} downloadUrl={f.downloadUrl} seconds={f.durationSeconds ?? 0} />
           ) : f.contentType.startsWith('image/') ? (
             <a href={f.url} target="_blank" rel="noreferrer" className="flex flex-col gap-1" aria-label={`Open the photo ${f.name ?? ''} in full`}>
-              <img src={f.url} alt={f.name ?? 'Photo'} loading="lazy" className="max-h-56 max-w-full rounded-lg border border-line object-contain" />
+              <PhotoPreview url={f.url} name={f.name} />
               <span className="text-xs text-muted">Tap to see it full size (opens in a new tab)</span>
             </a>
           ) : f.contentType.startsWith('video/') ? (

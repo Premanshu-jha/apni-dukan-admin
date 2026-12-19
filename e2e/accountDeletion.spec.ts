@@ -116,7 +116,7 @@ test("M13 refusals before anything is deleted: an unproven email, no account, a 
   let sheet = await openSheet(page, unproven.id)
   await sheet.getByRole('button', { name: 'Check who it is' }).click()
   await expect(sheet.getByRole('alert')).toContainText(
-    "We can't be sure this request came from the account's owner, so the account can't be deleted from this ticket. Ask them to write to us from the account's email, or on WhatsApp from the account's mobile number",
+    "We can't be sure this request came from the account's owner, so the account can't be deleted from this ticket. Ask them to write to us in the app (Chat with us), and delete it from that ticket. They can't sign in? Make a ticket by hand",
   )
   // Still on the first step: nothing to delete
   await expect(sheet.getByRole('button', { name: 'Check who it is' })).toBeVisible()
@@ -324,7 +324,7 @@ test("M13 code refusals: a wrong code 5 times, it ran out, too many codes, SMS p
   // The support code's SMS template not set yet (M1): nothing sent, nothing on the ticket
   api.supportCodeSmsOff = true
   await send.click()
-  await expect(sheet.getByRole('alert')).toHaveText("The code SMS isn't set up yet, so a ticket made by hand can't be deleted. Ask them to send 'Delete my Clozest account' on WhatsApp from the account's number, or from its email, and delete it on that ticket.")
+  await expect(sheet.getByRole('alert')).toHaveText("The code SMS isn't set up yet, so a ticket made by hand can't be deleted. Ask them to write 'Delete my Clozest account' in the app (Chat with us), and delete it on that ticket.")
   api.supportCodeSmsOff = false
   api.failOnce.set('/send-code', { status: 409, code: 'CODE_NOT_NEEDED', message: 'No code is needed.' })
   await send.click()

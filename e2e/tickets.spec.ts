@@ -36,36 +36,36 @@ test('a ticket shows who asked with their profile; the typed reply survives leav
   await expect(page.getByText('Phone: 9811122233')).toBeVisible()
   await expect(page.getByText('The salon says it is fine but the app shows cancelled.')).toBeVisible()
 
-  await page.getByLabel('Your reply (emailed to them)').fill('We have applied the offer and refunded ₹50.')
+  await page.getByLabel('Your reply (shown in their app and emailed)').fill('We have applied the offer and refunded ₹50.')
   await page.getByRole('button', { name: 'Back' }).click()
   await page.getByText('Offer not applied to my booking SB12').click()
-  await expect(page.getByLabel('Your reply (emailed to them)')).toHaveValue('We have applied the offer and refunded ₹50.')
+  await expect(page.getByLabel('Your reply (shown in their app and emailed)')).toHaveValue('We have applied the offer and refunded ₹50.')
 
   await page.getByRole('button', { name: 'Send & resolve' }).dblclick()
-  await expect(page.getByText('Sent and resolved. They get your reply by email.')).toBeVisible()
+  await expect(page.getByText('Sent and resolved. They get your reply in their chat in the Clozest app, and by email.')).toBeVisible()
   expect(api.replies).toEqual([{ id: t.id, body: 'We have applied the offer and refunded ₹50.', resolve: true }])
-  await expect(page.getByLabel('Reply (emailed to them; opens it again)')).toHaveValue('')
+  await expect(page.getByLabel('Reply (shown in their app and emailed; opens it again)')).toHaveValue('')
   await expect(page.getByText('An email to them is on its way.')).toBeVisible()
   await page.reload()
-  await expect(page.getByLabel('Reply (emailed to them; opens it again)')).toHaveValue('')   // the sent draft is forgotten
+  await expect(page.getByLabel('Reply (shown in their app and emailed; opens it again)')).toHaveValue('')   // the sent draft is forgotten
 })
 
 test('they wrote again while the reply was typed: refused, their new message shows, the reply stays', async ({ page, context, api }) => {
   await asSupport(context, api)
   const t = api.addTicket()
   await page.goto(`/tickets/${t.id}`)
-  await page.getByLabel('Your reply (emailed to them)').fill('Fixed it.')
+  await page.getByLabel('Your reply (shown in their app and emailed)').fill('Fixed it.')
   api.incoming(t.id, 'Actually it was booking SB99, sorry!')
   await page.getByRole('button', { name: 'Send reply' }).click()
   await expect(page.getByText('They wrote again while you were typing. Read their new message')).toBeVisible()
   await expect(page.getByText('Actually it was booking SB99, sorry!')).toBeVisible()
-  await expect(page.getByLabel('Your reply (emailed to them)')).toHaveValue('Fixed it.')
+  await expect(page.getByLabel('Your reply (shown in their app and emailed)')).toHaveValue('Fixed it.')
   expect(api.replies).toEqual([])
   // Re-read: Send waits until they say they've read it
   await expect(page.getByRole('button', { name: 'Send reply' })).toBeDisabled()
   await page.getByRole('button', { name: "I've read it" }).click()
   await page.getByRole('button', { name: 'Send reply' }).click()
-  await expect(page.getByText('Sent. They get your reply by email.')).toBeVisible()
+  await expect(page.getByText('Sent. They get your reply in their chat in the Clozest app, and by email.')).toBeVisible()
 })
 
 test('close without a reply, with a confirm; a deleted account has no reply box', async ({ page, context, api }) => {
@@ -87,7 +87,7 @@ test("a ticket that isn't theirs (moved meanwhile) says so, also when it moves w
   await expect(page.getByText("This ticket isn't yours")).toBeVisible()
   const t = api.addTicket()
   await page.goto(`/tickets/${t.id}`)
-  await page.getByLabel('Your reply (emailed to them)').fill('Looking into it')
+  await page.getByLabel('Your reply (shown in their app and emailed)').fill('Looking into it')
   t.assigneeId = 'u9'
   await page.getByRole('button', { name: 'Send reply' }).click()
   await expect(page.getByText("This ticket isn't yours")).toBeVisible()
@@ -107,7 +107,7 @@ test('signing out forgets unsent replies; the next person sees none', async ({ p
   await asSupport(context, api)
   const t = api.addTicket()
   await page.goto(`/tickets/${t.id}`)
-  await page.getByLabel('Your reply (emailed to them)').fill('Half written')
+  await page.getByLabel('Your reply (shown in their app and emailed)').fill('Half written')
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('ada.ticketDraft.')).length)).toBe(1)
   await page.goto('/more')
   await page.getByRole('button', { name: 'Sign out' }).click()
@@ -290,7 +290,7 @@ test("support sees the customer's photo and video on the ticket, and replies wit
   await page.locator('#reply-files').setInputFiles({ name: 'refund.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 x') })
   await expect(page.getByRole('list', { name: 'Files to send' }).getByText(/Attached/)).toBeVisible()
   await page.getByRole('button', { name: 'Send reply' }).click()
-  await expect(page.getByText('Sent. They get your reply by email; the files are in their app (Need help, then My requests).')).toBeVisible()
+  await expect(page.getByText('Sent. They get your reply in their chat in the Clozest app, and by email (the files are in the chat).')).toBeVisible()
   await expect(page.getByRole('link', { name: /refund\.pdf/ }).first()).toBeVisible()
   await expect(page.getByRole('link', { name: 'Download refund.pdf' })).toBeVisible()
 })
@@ -340,7 +340,7 @@ test("an email's files show on its message; the ones we don't bring in are count
   await expect(page.getByText('📎 1 more file only in the email: open it in the support Gmail inbox.')).toBeVisible()
 })
 
-test('a resolved ticket on the screen is not re-read every 30 s; an open one is', async ({ page, context, api }) => {
+test('a resolved ticket on the screen is re-read once a minute (they may write again in the chat); an open one every 15 s', async ({ page, context, api }) => {
   await page.clock.install()
   await asSupport(context, api)
   const done = api.addTicket({ status: 'RESOLVED', assigneeId: api.user.id as string })
@@ -351,8 +351,10 @@ test('a resolved ticket on the screen is not re-read every 30 s; an open one is'
   await page.goto(`/tickets/${done.id}`)
   await expect(page.getByRole('heading', { name: new RegExp(done.number) })).toBeVisible()
   const first = reads
-  await page.clock.fastForward('02:00')
+  await page.clock.fastForward('00:50')
   expect(reads).toBe(first)
+  await page.clock.fastForward('00:15')
+  await expect.poll(() => reads).toBe(first + 1)
 
   const open = api.addTicket({ assigneeId: api.user.id as string })
   let openReads = 0
@@ -362,7 +364,7 @@ test('a resolved ticket on the screen is not re-read every 30 s; an open one is'
   await page.goto(`/tickets/${open.id}`)
   await expect(page.getByRole('heading', { name: new RegExp(open.number) })).toBeVisible()
   const before = openReads
-  await page.clock.fastForward('00:35')
+  await page.clock.fastForward('00:16')
   await expect.poll(() => openReads).toBeGreaterThan(before)
 })
 

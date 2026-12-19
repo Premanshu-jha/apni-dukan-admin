@@ -47,6 +47,12 @@ export function emailProblem(typed: string): string | undefined {
   return ok ? undefined : 'Type only the address, like name@gmail.com (not their name or two addresses).'
 }
 
+/** "Asha Rao <asha@gmail.com>", as an inbox copies a sender; null for anything else. */
+export function nameAndAddress(typed: string): { name: string; email: string } | null {
+  const m = /^\s*"?([^"<>]*?)"?\s*<\s*([^<>\s]+@[^<>\s]+)\s*>\s*$/.exec(typed)
+  return m ? { name: m[1].trim().slice(0, NAME_MAX), email: m[2] } : null
+}
+
 /** An Indian mobile as accounts keep it (PhoneNumbers.normalize): 10 digits, or null when it isn't one. */
 export function mobileOf(typed: string): string | null {
   let d = typed.replace(/\D/g, '')
@@ -87,9 +93,9 @@ function cleanedLength(text: string): number {
 }
 
 /**
- * /tickets/new-from-email: "New ticket by hand", extra to the automatic email tickets (an email to support@clozest.in
- * becomes a ticket by itself). For a complaint that didn't come in as a ticket: by phone, by letter, in person, or an
- * email that didn't become one (sent straight to the company inbox, forwarded, or one the backend didn't take). Support
+ * /tickets/new-from-email: "New ticket by hand", for a complaint that came by email, on WhatsApp, by phone, by letter or
+ * in person: only what people write in the apps becomes a ticket by itself (round 2026-12). The support inbox and WhatsApp
+ * are read twice a day, and each complaint found there is added here. Support
  * types who it is from, when it came in, the phone they gave (if any), the subject and what they said, and adds files.
  * A phone typed in may not be the person's own: only with "I've confirmed this is their own number" is the ticket
  * linked to its account and answered on WhatsApp. A pasted email that names an existing CLZ number can be added to that
@@ -273,13 +279,14 @@ export function NewFromEmail() {
     >
       <Card className="flex flex-col gap-2 text-sm">
         <p>
-          For a complaint that didn&apos;t come in as a ticket: <strong>by phone, by letter, in person</strong>, or an email that didn&apos;t become a
-          ticket by itself (emails to support@clozest.in do). It becomes a numbered ticket, given to you, due 15 days after it came in.
+          For a complaint by email, WhatsApp, phone, letter or in person: those don&apos;t become tickets by themselves. It is given to you, with the day
+          to solve it by.
         </p>
-        <p className="text-muted">
+        <details className="text-muted">
+          <summary className="min-h-9 cursor-pointer text-link">How you answer them</summary>
           Nothing is emailed to them from here. You answer them yourself by email or phone, and keep your answer on the ticket. Only if you confirm the
           mobile number is theirs do replies go to it on WhatsApp (or in their Clozest app, if it is a Clozest account&apos;s).
-        </p>
+        </details>
       </Card>
       {existing && (
         <Banner tone="warn">
@@ -305,9 +312,14 @@ export function NewFromEmail() {
         inputMode="email"
         autoComplete="off"
         placeholder="name@gmail.com"
-        hint="Leave it empty if they gave only a mobile number (a call or a letter): one of the two is needed."
+        hint="Leave it empty if you have only a mobile number (WhatsApp, a call or a letter): one of the two is needed."
         value={draft.email}
-        onChange={(e) => set('email')(e.target.value)}
+        onChange={(e) => {
+          // Copied from an inbox: "Asha Rao <asha@gmail.com>" fills both fields
+          const both = nameAndAddress(e.target.value)
+          set('email')(both ? both.email : e.target.value)
+          if (both?.name) setDraft((d) => (d.name.trim() ? d : { ...d, name: both.name }))
+        }}
         onBlur={leave('email')}
         error={err('email')}
       />
@@ -316,12 +328,15 @@ export function NewFromEmail() {
         label="When it came in (India time)"
         type="datetime-local"
         max={nowIst}
-        hint="The date and time of the call, the letter or the email. The 24 hours to acknowledge it and the 15 days to resolve it count from then."
+        hint="The date and time of the email, WhatsApp message, call or letter. The 24 hours to acknowledge it and the days to solve it count from then."
         value={draft.arrivedAt}
         onChange={(e) => set('arrivedAt')(e.target.value)}
         onBlur={leave('arrivedAt')}
         error={err('arrivedAt')}
       />
+      <Button variant="secondary" className="-mt-2 self-start text-sm" onClick={() => set('arrivedAt')(formatInTimeZone(new Date(), IST, "yyyy-MM-dd'T'HH:mm"))}>
+        It came just now
+      </Button>
       <Field
         id="from-email-phone"
         label="Their mobile number (if they gave one)"
@@ -329,7 +344,7 @@ export function NewFromEmail() {
         inputMode="tel"
         autoComplete="off"
         placeholder="98765 43210"
-        hint="Shown on the ticket so you can call them. Leave it empty if they gave none: don't guess."
+        hint="Shown on the ticket so you can call them. For a WhatsApp message: the number it came from. Leave it empty if they gave none: don't guess."
         value={draft.phone}
         onChange={(e) => set('phone')(e.target.value)}
         onBlur={leave('phone')}
@@ -349,7 +364,7 @@ export function NewFromEmail() {
             <span className="text-muted">
               {draft.phoneConfirmed
                 ? 'The ticket is linked to the Clozest account with this number (if any), and the acknowledgement and replies go to it on WhatsApp.'
-                : "Leave it off unless you've checked (for example on a call). Off: the ticket isn't linked to any account and nothing is sent to this number, until it writes to us on WhatsApp naming the ticket's number."}
+                : "Tick it if they wrote on WhatsApp from this number, or you've checked on a call. Off: the ticket isn't linked to any account and nothing is sent to this number, until it writes to us on WhatsApp naming the ticket's number."}
             </span>
           </span>
         </label>

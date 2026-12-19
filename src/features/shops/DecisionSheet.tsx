@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { adminApi } from '../../api/admin'
 import { explain, fieldError, isApiError, isNetwork } from '../../api/errors'
-import type { AdminShop, ChecklistItem, ReviewReason, TimelineEntry } from '../../api/types'
+import type { AdminShop, ChecklistItem, PhotoBack, ReviewReason, ShopPhoto, TimelineEntry } from '../../api/types'
 import { Banner, Button, Sheet, TextArea } from '../../components/ui'
 import { CHECKLIST_LABELS, checklistFor, fixReasonsFor, reviewReasonsFor } from '../../lib/labels'
 import {
@@ -18,6 +18,8 @@ import {
   type Decision,
   usesReasonCodes,
 } from '../../lib/rules'
+import { PhotosGoingBack } from './PhotoChecks'
+import { ownerToCheck } from './photoChecks'
 import { ReadsHint, ReasonPicker } from './ReasonPicker'
 
 /** What the admin has typed for a decision; kept by the page so a reload after a 409 doesn't lose it. */
@@ -29,6 +31,14 @@ export interface Draft {
   /** The reason was typed by hand: ticking items no longer rewrites it. */
   reasonEdited: boolean
   note: string
+}
+
+/** A salon's photos with those marked on the page to go back (round 2026-12; nothing from an older backend). */
+export interface PhotoCheck {
+  photos: ShopPhoto[]
+  back: PhotoBack[]
+  /** The reasons offered beside the photos' own */
+  others: ReviewReason[]
 }
 
 export const EMPTY_DRAFT: Draft = { checklist: [], reasonCodes: [], reason: '', reasonEdited: false, note: '' }
@@ -49,6 +59,8 @@ const CONFIRM_TEXT: Record<Decision, string> = {
  * back and Ask to fix ask for one or more fixed reasons (the owner reads them in their language) and an optional note
  * for the owner (needed with Other); Suspend asks for a checklist and a reason the owner sees (2–200). Each takes an
  * optional internal note (up to 500); Approve and Reinstate only confirm. A double tap sends once.
+ * A salon (`check`): the photos marked on the page go back with their own reasons, which is reason enough; approving one whose
+ * owner's photo was never approved asks for the tick that it is the same person as on our call or video.
  */
 export function DecisionSheet({
   shop,
@@ -61,6 +73,7 @@ export function DecisionSheet({
   onConflict,
   onUncertain,
   extra,
+  check,
 }: {
   shop: AdminShop
   decision: Decision
@@ -74,6 +87,7 @@ export function DecisionSheet({
   onUncertain: () => Promise<boolean>
   /** More to say before confirming (Approve with the owner's address request: it is applied too). */
   extra?: string
+  check?: PhotoCheck
 }) {
   const sending = useRef(false)
   const [busy, setBusy] = useState(false)
@@ -82,7 +96,12 @@ export function DecisionSheet({
   const withCodes = usesReasonCodes(decision)
   /** Suspend: the checklist and a reason the owner must be given. */
   const withReason = needsReason(decision) && !withCodes
-  const errors = checkDecision(decision, draft.reason, draft.note, draft.reasonCodes)
+  const back = withCodes && check ? check.back : []
+  const asksOwner = decision === 'approve' && check !== undefined && ownerToCheck(check.photos)
+  const [sameOwner, setSameOwner] = useState(false)
+  const owner = check?.photos.find((p) => p.kind === 'OWNER')
+  const photoProblem = back.some((b) => b.reasons.length === 0)
+  const errors = checkDecision(decision, draft.reason, draft.note, draft.reasonCodes, back.length)
   const label = DECISION_LABELS[decision]
 
   function toggle(item: ChecklistItem) {
@@ -93,7 +112,7 @@ export function DecisionSheet({
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setShown(true)
-    if (sending.current || errors.reasonCodes || errors.reason || errors.note) return
+    if (sending.current || errors.reasonCodes || errors.reason || errors.note || photoProblem || (asksOwner && !sameOwner)) return
     sending.current = true
     setBusy(true)
     setError(null)
@@ -101,7 +120,9 @@ export function DecisionSheet({
       const updated = await adminApi.decide(shop.id, decision, {
         version,
         ...(withReason ? { reason: clean(draft.reason), checklist: draft.checklist } : {}),
-        ...(withCodes ? { reasonCodes: draft.reasonCodes, reason: optional(draft.reason) } : {}),
+        ...(withCodes ? { ...(back.length === 0 || draft.reasonCodes.length > 0 ? { reasonCodes: draft.reasonCodes } : {}), reason: optional(draft.reason) } : {}),
+        ...(back.length > 0 ? { photos: back } : {}),
+        ...(asksOwner ? { sameOwner: true } : {}),
         note: optional(draft.note),
       })
       onDone(updated)
@@ -120,11 +141,42 @@ export function DecisionSheet({
       <form onSubmit={submit} noValidate className="flex max-h-[75dvh] flex-col gap-4 overflow-y-auto">
         <p className="text-sm text-muted">{CONFIRM_TEXT[decision]}</p>
         {extra && <p className="text-sm font-medium">{extra}</p>}
+        {asksOwner && (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-3">
+              {owner?.url && <img src={owner.url} alt="The owner's photo" className="h-28 w-28 shrink-0 rounded-xl border border-line object-cover" />}
+              <p className="text-sm text-muted">Compare it with the person on your call, or in the salon&apos;s video, before you approve.</p>
+            </div>
+            <label className="flex min-h-12 items-center gap-3 rounded-xl border border-line px-3">
+              <input
+                type="checkbox"
+                className="h-5 w-5 shrink-0 accent-brand"
+                checked={sameOwner}
+                disabled={busy}
+                aria-describedby={shown && !sameOwner ? 'same-owner-error' : undefined}
+                onChange={(e) => setSameOwner(e.target.checked)}
+              />
+              <span>The same person as on our call or video</span>
+            </label>
+            {shown && !sameOwner && (
+              <p id="same-owner-error" role="alert" className="text-sm text-bad">
+                Compare first, then tick this. Not the same person? Cancel and send the photo back.
+              </p>
+            )}
+          </div>
+        )}
+        {check && back.length > 0 && <PhotosGoingBack photos={check.photos} back={back} />}
+        {back.length > 0 && (
+          <p className="text-sm text-muted">
+            The photos you didn&apos;t mark count as fine{decision === 'ask-to-fix' ? ': customers see them from now on' : ''}. The owner&apos;s is compared when you approve.
+          </p>
+        )}
         {withCodes && (
           <ReasonPicker
             id="decision-reasons"
             // A live re-check is mostly about photos and the video: those first, so Submit isn't far below
-            options={decision === 'ask-to-fix' ? fixReasonsFor(shop.type) : reviewReasonsFor(shop.type)}
+            options={check ? check.others : decision === 'ask-to-fix' ? fixReasonsFor(shop.type) : reviewReasonsFor(shop.type)}
+            legend={back.length > 0 ? 'Anything else to fix?' : undefined}
             value={draft.reasonCodes}
             onChange={(reasonCodes) => onDraft({ ...draft, reasonCodes })}
             disabled={busy}

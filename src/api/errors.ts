@@ -84,6 +84,10 @@ export const ADMIN_MESSAGES: Record<string, string> = {
   EMAIL_IN_USE: 'Another account already uses this email.',
   TEST_EMAIL: 'This is a test email. Remove it from the test emails first, or use another.',
   NOT_A_FIELD_AGENT: "That person isn't a field agent on the team any more. Reload the team and choose again.",
+  OWNER_NOT_CHECKED: "Compare the owner's photo with the person on our call or video first, then tick that it is the same person.",
+  PHOTOS_NOT_CHECKED: "A photo was sent back and the owner hasn't taken it again yet. Wait for the new one, then approve.",
+  BRAND_NOT_LINKED: 'A brand level needs its brand: link the brand first, or set another level.',
+  BRAND_NEEDED: 'Its level is a brand\'s, so it needs a brand. Set another level first, or link another brand.',
   OWN_SHOP:
     "You work in this business (as its owner, a helper or a barber), so you can't decide on it or write notes about it. Ask another admin.",
   // Kirana (KiranaAdminController)
