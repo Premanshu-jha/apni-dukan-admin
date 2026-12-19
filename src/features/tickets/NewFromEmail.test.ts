@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { arrivedInstant, arrivedProblem, clzNumber, emailProblem, mobileOf } from './NewFromEmail'
+import { arrivedInstant, arrivedProblem, clzNumber, emailProblem, mobileOf, nameAndAddress } from './NewFromEmail'
 
 describe('New ticket by hand: the checks before sending (as TicketService.fromEmail checks them)', () => {
   it('takes one address, in any case and with spaces around it', () => {
@@ -39,4 +39,12 @@ describe('New ticket by hand: the checks before sending (as TicketService.fromEm
     expect(clzNumber('Fwd: CLZ1042', '')).toBe('CLZ-1042')
     for (const none of ['xclz-1042', 'CLZ-', 'Ticket 1042', 'CLZ-1234567890']) expect(clzNumber(none), none).toBeNull()
   })
+})
+
+it('splits a sender copied from an inbox into name and address', () => {
+  expect(nameAndAddress('Asha Rao <asha@gmail.com>')).toEqual({ name: 'Asha Rao', email: 'asha@gmail.com' })
+  expect(nameAndAddress(' "लक्ष्मी, राव" <l.rao@gmail.com> ')).toEqual({ name: 'लक्ष्मी, राव', email: 'l.rao@gmail.com' })
+  expect(nameAndAddress('<asha@gmail.com>')).toEqual({ name: '', email: 'asha@gmail.com' })
+  expect(nameAndAddress('asha@gmail.com')).toBeNull()
+  expect(nameAndAddress('Asha <asha@gmail.com>, Ravi <ravi@gmail.com>')).toBeNull()
 })

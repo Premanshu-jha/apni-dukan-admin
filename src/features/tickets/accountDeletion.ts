@@ -122,9 +122,9 @@ export function deletionErrorText(e: unknown, deleting: boolean): string {
     case 'NOT_FOUND':
       return "This ticket isn't yours any more (it was given to someone else), or it's gone. Nothing was deleted. Go back to your tickets."
     case 'REQUEST_NOT_VERIFIED':
-      return "We can't be sure this request came from the account's owner, so the account can't be deleted from this ticket. Ask them to write to us from the account's email, or on WhatsApp from the account's mobile number (or from the app), and delete it from that ticket."
+      return "We can't be sure this request came from the account's owner, so the account can't be deleted from this ticket. Ask them to write to us in the app (Chat with us), and delete it from that ticket. They can't sign in? Make a ticket by hand with the account's mobile number and send them a code."
     case 'ACCOUNT_NOT_FOUND':
-      return "This ticket doesn't lead to a Clozest account: no account has its number or email (or it was deleted already). Nothing was deleted. Ask them which mobile number they sign in with, and to write to us from it."
+      return "This ticket doesn't lead to a Clozest account: no account has its number or email (or it was deleted already). Nothing was deleted. Ask them which mobile number they sign in with, then make a ticket by hand with that number."
     case 'TEAM_MEMBER':
       return 'This account is on our team, so it is not deleted from a ticket. A super admin takes them off the team first (Team page), then you can delete it.'
     case 'ACCOUNT_CHANGED':
@@ -200,15 +200,15 @@ export function codeErrorText(e: unknown, step: 'send' | 'verify'): string {
     case 'TRY_LATER':
       return `Too many codes were sent to this number just now. Try again in ${wait()}.`
     case 'LOCKED_FOR_TODAY':
-      return 'Too many wrong codes today from here. Try again tomorrow, or ask them to write from the app or WhatsApp instead.'
+      return 'Too many wrong codes today from here. Try again tomorrow, or ask them to write to us in the app (Chat with us) instead.'
     case 'TOO_MANY_REQUESTS':
       return `You've checked or deleted 30 accounts in the last hour, the most allowed. Try again in ${wait()}.`
     case 'SMS_BUDGET':
     case 'SMS_PAUSED':
-      return "We can't send codes right now (today's SMS limit was reached). Try again later, or ask them to write from the app or WhatsApp on the account's number."
+      return "We can't send codes right now (today's SMS limit was reached). Try again later, or ask them to write to us in the app (Chat with us)."
     case 'SUPPORT_CODE_SMS_OFF':
       // 503, M1 (backend 823f1d6): the support code's own SMS template isn't set, so no code was made or sent
-      return "The code SMS isn't set up yet, so a ticket made by hand can't be deleted. Ask them to send 'Delete my Clozest account' on WhatsApp from the account's number, or from its email, and delete it on that ticket."
+      return "The code SMS isn't set up yet, so a ticket made by hand can't be deleted. Ask them to write 'Delete my Clozest account' in the app (Chat with us), and delete it on that ticket."
     case 'SMS_FAILED':
       return "The SMS couldn't be sent. Try again in a minute."
     case 'SERVICE_BUSY':

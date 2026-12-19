@@ -108,8 +108,8 @@ barber or a shop owner. It is the same deletion as **Delete account** in the app
 **Who:** support people (on tickets given to them) and super admins, from the ticket. Field agents can't.
 
 **Only for a request we can trust:** it came from the app, from WhatsApp, or from an email we could prove was
-theirs. If not, the sheet tells you to ask them to **write from the account's email, or on WhatsApp from the
-account's mobile number**, and delete it from that ticket. **A ticket you made by hand** (from an email you copied
+theirs. (From round 2026-12 only the app makes tickets by itself.) If not, the sheet tells you to ask them to **write in the
+app (Chat with us)**, and delete it from that ticket; if they can't sign in, make a ticket by hand with their number. **A ticket you made by hand** (from an email you copied
 in) needs one more step first: a code by SMS to their account's phone, read back to you (below). Your tick that you
 confirmed their number is not enough.
 
@@ -150,8 +150,8 @@ confirmed their number is not enough.
 
 | What the sheet says | What to do |
 |---|---|
-| "We can't be sure this request came from the account's owner" | Ask them to write from the account's email, or on WhatsApp from the account's number (or from the app). Delete from that ticket. |
-| "This ticket doesn't lead to a Clozest account" | No account has its number or email (or it is deleted already). Ask which number they sign in with, and to write from it. |
+| "We can't be sure this request came from the account's owner" | Ask them to write in the app (Chat with us) and delete from that ticket. They can't sign in: make a ticket by hand with the account's number and send a code. |
+| "This ticket doesn't lead to a Clozest account" | No account has its number or email (or it is deleted already). Ask which number they sign in with, and make a ticket by hand with it. |
 | "This account is on our team" | A super admin takes them off the team (Team page) first. |
 | "Not deleted: the app refuses for now. It says: …" | The app's own reason, as the app would tell them (e.g. a booking starting within the hour). Tell them, and delete once it is sorted. |
 | "This ticket now leads to a different account" | Tap **Check again**, and confirm the new name with them before deleting. |
@@ -162,8 +162,8 @@ confirmed their number is not enough.
 | "That code is not right… 3 tries left" | Ask them to read it again, slowly. |
 | "Too many wrong codes" / "This code has run out" | Tap **Send a new code** (codes last 10 minutes and work once; 5 wrong tries end a code). |
 | "Too many codes were sent to this number just now" | At most 3 codes to a phone in 10 minutes. Wait the minutes it says. |
-| "We can't send codes right now" | Today's SMS limit was reached. Try later, or ask them to write from the app or WhatsApp on the account's number. |
-| "The code SMS isn't set up yet, so a ticket made by hand can't be deleted" | The support-code SMS isn't set up on the server yet (`SUPPORT_CODE_SMS_OFF`): no code was made or sent. Ask them to send "Delete my Clozest account" on WhatsApp from the account's number, or from its email, and delete it on that ticket. |
+| "We can't send codes right now" | Today's SMS limit was reached. Try later, or ask them to write in the app (Chat with us). |
+| "The code SMS isn't set up yet, so a ticket made by hand can't be deleted" | The support-code SMS isn't set up on the server yet (`SUPPORT_CODE_SMS_OFF`): no code was made or sent. Ask them to write "Delete my Clozest account" in the app (Chat with us), and delete it on that ticket. |
 | "…a different account than the one the code went to" | The ticket was linked to someone else meanwhile. Send a new code and confirm the name with them. |
 
 ### Questions support may get
