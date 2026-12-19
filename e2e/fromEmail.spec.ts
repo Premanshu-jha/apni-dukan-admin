@@ -144,7 +144,7 @@ test("a phone that is an account's links it, matched by the number only, and the
   await expect(page.getByLabel('Your reply (shown in their app)')).toBeVisible()
   await expect(page.getByTestId('reply-closed-note')).toHaveText('Shown in their Clozest app; nothing is emailed.')
   await page.getByLabel('Your reply (shown in their app)').focus()
-  await expect(page.getByText('Shown in their Clozest app (Need help, then My requests) with a notification. Nothing is emailed.')).toBeVisible()
+  await expect(page.getByText(/They get a notification; nothing is emailed\./)).toBeVisible()
 })
 
 test('a phone that can get WhatsApp: replies go there, the template first since they never wrote', async ({ page, context, api }) => {

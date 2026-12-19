@@ -8,6 +8,27 @@ export interface ShownFile {
   name: string | null
   url: string | null
   removed: boolean
+  durationSeconds?: number | null
+}
+
+/** A silent WAV of this many seconds (a real sound, so the browser plays it; the type is what a phone's recording has). */
+export function silence(seconds: number): Buffer {
+  const rate = 8000
+  const data = rate * seconds
+  const b = Buffer.alloc(44 + data, 128)
+  b.write('RIFF', 0)
+  b.writeUInt32LE(36 + data, 4)
+  b.write('WAVEfmt ', 8)
+  b.writeUInt32LE(16, 16)
+  b.writeUInt16LE(1, 20)
+  b.writeUInt16LE(1, 22)
+  b.writeUInt32LE(rate, 24)
+  b.writeUInt32LE(rate, 28)
+  b.writeUInt16LE(1, 32)
+  b.writeUInt16LE(8, 34)
+  b.write('data', 36)
+  b.writeUInt32LE(data, 40)
+  return b
 }
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64')
@@ -23,6 +44,8 @@ export class TicketFilesMock {
   failNext: { status: number; code: string; message: string } | null = null
   /** The next video PUT is held this long (to see the progress). */
   putDelayMs = 0
+  /** Voice messages the browser asked for, with their links. */
+  heard: string[] = []
   private n = 0
 
   constructor(
@@ -39,6 +62,11 @@ export class TicketFilesMock {
     }
     if (url.origin === this.media && (p.startsWith('/ticket-media/'))) {
       const video = p.endsWith('.mp4')
+      if (p.endsWith('.webm')) {
+        this.heard.push(url.pathname + url.search)
+        await route.fulfill(p.includes('broken') ? { status: 403, headers: cors, body: 'Expired' } : { status: 200, headers: { ...cors, 'Content-Type': 'audio/wav' }, body: silence(21) })
+        return true
+      }
       await route.fulfill({ status: 200, headers: { ...cors, 'Content-Type': video ? 'video/mp4' : p.endsWith('.pdf') ? 'application/pdf' : 'image/png' }, body: video ? Buffer.alloc(0) : PNG })
       return true
     }

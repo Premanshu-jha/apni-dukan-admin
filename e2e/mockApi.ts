@@ -89,7 +89,16 @@ export interface MockTicket {
   shopPlan?: Json
   /** The salon a call-back's owner owns now (CallbackService.Waiting); missing: none. */
   callbackSalon?: { shopId: string; name: string } | null
+  /** The quick choice last tapped in the support chat (tickets.topic). */
+  topic?: 'BOOKING' | 'SALON_PROBLEM' | 'MY_SALON' | 'OTHER' | null
 }
+
+/** TicketService.ADMIN_PAGE: the newest messages a ticket comes with, and the older ones a page at a time. */
+export const TICKET_MESSAGES_PAGE = 100
+/** TicketService.DUE_DAYS, the days a ticket is promised in: the screens never know it, only dueBy. */
+const DUE_DAYS = 7
+/** TicketService.DUE_SOON_DAYS */
+const DUE_SOON_DAYS = 5
 
 /** A delivery as the backend answers it (the fake keeps which message it belongs to in messageSeq). */
 /** CallbackService.dueBy: the next 10 am India time after it was asked (before 10: that day's). */
@@ -978,6 +987,20 @@ export class MockApi {
       })
     }
 
+    // TeamPushController (round 2026-12, api.md §9): this website's notifications, for anyone on the team
+    if (p === '/admin/push-key' && method === 'GET') return ok(200, { publicKey: this.pushPublicKey })
+    if (p === '/admin/push-subscriptions') {
+      if (typeof body?.endpoint !== 'string' || !body.endpoint) return invalid({ endpoint: 'must not be blank' })
+      if (method === 'DELETE') {
+        this.pushSubscriptions.delete(body.endpoint)
+        return ok(204)
+      }
+      if (++this.pushTries > 10) return ok(429, { code: 'TOO_MANY_REQUESTS', message: 'Too many tries. Try again later.', details: {} }, { 'Retry-After': '3000' })
+      if (!/^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com)\//.test(body.endpoint)) return invalid({ endpoint: 'is not a known push service address' })
+      this.pushSubscriptions.set(body.endpoint, this.user.id)
+      return ok(204)
+    }
+
     // AdminSystemController (backend fix/panel2-kiran): walk-ins' WhatsApp live, for anyone on the team; 404 on an
     // older backend (`walkInWhatsAppLive` null)
     if (p === '/admin/system/whatsapp' && method === 'GET') {
@@ -1105,14 +1128,15 @@ export class MockApi {
         id: t.id, number: t.number, subject: t.subject, status: t.status, source: t.source, requester: t.requester,
         assigneeId: t.assigneeId, assigneeName: names(t.assigneeId), createdAt: t.createdAt, lastMessageAt: t.lastMessageAt,
         requesterPhone: t.whatsapp?.wa ? shownPhone(t.whatsapp.wa) : null,
-        // The grievance promise: resolved within 15 days of coming in, or of the last reopen (TicketService.DUE_DAYS); a
+        // The grievance promise: resolved within DUE_DAYS of coming in, or of the last reopen (TicketService.DUE_DAYS); a
         // call-back waiting: its own due time (TicketService.summary)
         dueBy: t.status === 'RESOLVED' ? null : callbackWaitingDue(t) !== null ? callbackDue(t)
-          : new Date(new Date(t.reopenedAt ?? t.createdAt).getTime() + 15 * 86_400_000).toISOString(),
+          : new Date(new Date(t.reopenedAt ?? t.createdAt).getTime() + DUE_DAYS * 86_400_000).toISOString(),
         notAcknowledged: t.notAcknowledged ?? false,
         reopenedAt: t.reopenedAt ?? null,
         tellBy: t.notAcknowledged ? new Date(new Date(t.reopenedAt ?? t.createdAt).getTime() + 86_400_000).toISOString() : null,
         preview: null as string | null, previewFrom: null as string | null, unread: false,
+        topic: t.topic ?? null,
         pro: t.pro ?? false, callbackAt: t.callbackAt ?? null, callbackDoneAt: t.callbackDoneAt ?? null,
         ...(this.withoutCallbackFields ? {} : { callbackDueAt: callbackDue(t) }),
       })
@@ -1187,10 +1211,12 @@ export class MockApi {
           whatsappDeliveries: (t.whatsapp?.deliveries ?? []).filter((d) => d.messageSeq === m.seq).map(withoutSeq),
           movable: theirs(m) && m.seq !== firstIn(t),
           moveVia: theirs(m) ? moveVia(t, m) : null,
+          topic: m.topic ?? null,
+          visit: m.visit ?? null,
         }))
       const detail = (t: MockTicket) => ({
-        ticket: summary(t), requesterId: t.requesterId, requesterLanguage: t.requesterLanguage ?? null, requesterEmail: t.requesterEmail, messages: withDeliveries(t),
-        events: t.events, profile: t.profile, earlierTickets: t.requesterId ? this.tickets.filter((x) => x.requesterId === t.requesterId).length - 1 : 0, emailsWaiting: t.emailsWaiting, emailsFailed: t.emailsFailed,
+        ticket: summary(t), requesterId: t.requesterId, requesterLanguage: t.requesterLanguage ?? null, requesterEmail: t.requesterEmail, messages: withDeliveries(t).slice(-TICKET_MESSAGES_PAGE),
+        events: t.events, profile: t.profile, olderMessages: t.messages.length > TICKET_MESSAGES_PAGE, earlierTickets: t.requesterId ? this.tickets.filter((x) => x.requesterId === t.requesterId).length - 1 : 0, emailsWaiting: t.emailsWaiting, emailsFailed: t.emailsFailed,
         lastIncomingSeq: Math.max(0, ...t.messages.filter((m) => m.direction === 'IN').map((m) => m.seq as number)),
         version: t.version,
         senderVerified: t.senderVerified ?? true,
@@ -1202,7 +1228,7 @@ export class MockApi {
       })
       // TicketService.manualAck: English (the fake knows no one's language for these), with the Due by day in India
       const manualAck = (t: MockTicket) => {
-        const due = new Date(new Date(t.createdAt).getTime() + 15 * 86_400_000)
+        const due = new Date(new Date(t.createdAt).getTime() + DUE_DAYS * 86_400_000)
         const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric' }).format(due)
         const call = `Clozest Support: we've got your request and opened ticket ${t.number}. We'll resolve it by ${day}.`
         return [{ language: 'en', text: `${call} To add anything, reply to this email and keep ${t.number} in the subject.`, callText: call }]
@@ -1213,14 +1239,14 @@ export class MockApi {
         // TO_TELL keeps resolved ones too (until "I've sent the acknowledgement"), as V117
         const statuses = view === 'OPEN' ? ['OPEN'] : view === 'WAITING' ? ['WAITING'] : view === 'RESOLVED' ? ['RESOLVED'] : view === 'TO_TELL' ? ['OPEN', 'WAITING', 'RESOLVED'] : ['OPEN', 'WAITING']
         const assignee = support ? this.user.id : url.searchParams.get('assignee')
-        // DUE_SOON: 12 to 15 days since it came in; OVERDUE: over 15 (TicketService.list); and the call-backs waiting by
+        // DUE_SOON: DUE_SOON_DAYS to DUE_DAYS since it came in; OVERDUE: past them (TicketService.list); and the call-backs waiting by
         // their own due time: past it Overdue, before it Due soon (TicketStore.list, backend PR #152)
         const age = (t: MockTicket) => (Date.now() - new Date(t.reopenedAt ?? t.createdAt).getTime()) / 86_400_000
         const cb = (t: MockTicket) => callbackWaitingDue(t)
         const rows = this.tickets
           .filter((t) => statuses.includes(t.status))
-          .filter((t) => (view === 'OVERDUE' ? age(t) > 15 || (cb(t) !== null && cb(t)! <= Date.now())
-            : view === 'DUE_SOON' ? (age(t) > 12 && age(t) <= 15) || (cb(t) !== null && cb(t)! > Date.now()) : true))
+          .filter((t) => (view === 'OVERDUE' ? age(t) > DUE_DAYS || (cb(t) !== null && cb(t)! <= Date.now())
+            : view === 'DUE_SOON' ? (age(t) > DUE_SOON_DAYS && age(t) <= DUE_DAYS) || (cb(t) !== null && cb(t)! > Date.now()) : true))
           // TO_TELL ("Tell them yourself"): not acknowledged (resolved ones too)
           .filter((t) => view !== 'TO_TELL' || t.notAcknowledged === true)
           .filter((t) => (view === 'UNASSIGNED' ? t.assigneeId === null : assignee ? t.assigneeId === assignee : true))
@@ -1343,7 +1369,7 @@ export class MockApi {
         return ok(200, this.olderBackend ? { mineOpen, unassigned } : {
           mineOpen, unassigned,
           // With the call-backs by their own due time (TicketStore.CALLBACKS_DUE_SOON / CALLBACKS_OVERDUE), each once
-          dueSoon: theirs.filter((t) => (age(t) > 12 && age(t) <= 15) || cbSoon(t)).length, overdue: theirs.filter((t) => age(t) > 15 || cbLate(t)).length,
+          dueSoon: theirs.filter((t) => (age(t) > DUE_SOON_DAYS && age(t) <= DUE_DAYS) || cbSoon(t)).length, overdue: theirs.filter((t) => age(t) > DUE_DAYS || cbLate(t)).length,
           ...(this.withoutCallbackFields ? {} : { callbacksWaiting: theirs.filter((t) => callbackWaitingDue(t) !== null).length, callbacksOverdue: theirs.filter(cbLate).length }),
           // Resolved ones too, until "I've sent the acknowledgement" (V117)
           toTell: this.tickets.filter((t) => t.notAcknowledged === true && (isSuper || t.assigneeId === this.user.id)).length,
@@ -1395,7 +1421,7 @@ export class MockApi {
           .slice(0, 200)
         return ok(200, rows)
       }
-      const m = p.match(/^\/admin\/tickets\/([^/]+)(\/messages\/\d+\/move|\/reply|\/close|\/assign|\/reopen|\/whatsapp\/[^/]+\/retry|\/whatsapp\/opt-out|\/whatsapp\/forget|\/from-email|\/acknowledged|\/called|\/no-answer|\/shop-plan)?$/)
+      const m = p.match(/^\/admin\/tickets\/([^/]+)(\/messages\/\d+\/move|\/messages|\/reply|\/close|\/assign|\/reopen|\/whatsapp\/[^/]+\/retry|\/whatsapp\/opt-out|\/whatsapp\/forget|\/from-email|\/acknowledged|\/called|\/no-answer|\/shop-plan)?$/)
       // The backend's ids are UUIDs (the fake's are t1001…): anything else is a 400 from the path's conversion
       if (m && !/^(t\d+|[0-9a-f-]{36})$/.test(decodeURIComponent(m[1]))) return fail(400, 'VALIDATION_FAILED', 'Some fields are not valid', { id: 'not valid' })
       const t = m ? this.tickets.find((x) => x.id === decodeURIComponent(m[1])) : undefined
@@ -1443,6 +1469,13 @@ export class MockApi {
         // (TicketService.get, TicketStore.seenBySupport); someone else looking in leaves it for the holder
         if (t.messages.length > 0 && (t.assigneeId === this.user.id || (t.assigneeId === null && isSuper))) t.supportSeenSeq = Math.max(t.supportSeenSeq ?? 0, ...t.messages.map((x) => x.seq as number))
         return ok(200, older(detail(t)))
+      }
+      if (m[2] === '/messages' && method === 'GET') {
+        // TicketService.olderMessages: the 100 before a seq, oldest first; `before` is required
+        const before = url.searchParams.get('before')
+        if (before === null || !/^\d+$/.test(before)) return fail(400, 'VALIDATION_FAILED', 'Some fields are not valid', { before: 'is required' })
+        const all = withDeliveries(t).filter((x) => (x as Json as { seq: number }).seq < Number(before))
+        return ok(200, { messages: all.slice(-TICKET_MESSAGES_PAGE), olderMessages: all.length > TICKET_MESSAGES_PAGE })
       }
       if (m[2].startsWith('/messages/') && method === 'POST') {
         // TicketService.moveMessage: version, then the message (404), theirs (400 NOT_THEIRS), not the first (FIRST_MESSAGE)
@@ -3195,6 +3228,11 @@ export class MockApi {
   whatsappDisconnectedAt: string | null = null
   /** WhatsApp events given up on (super admins see the count). */
   whatsappFailedEvents = 0
+  /** The server's VAPID public key; empty: Web Push isn't set up. */
+  pushPublicKey = Buffer.from([4, ...Array.from({ length: 64 }, (_, i) => i)]).toString('base64url')
+  /** The browsers told, by endpoint, and for whom (TeamDeviceStore). */
+  pushSubscriptions = new Map<string, string>()
+  pushTries = 0
   /** Support tickets (TicketService), newest last added. */
   tickets: MockTicket[] = []
   /** Support files (TicketFileService): photos and PDFs, videos to the fake R2; shown from the photo server. */
@@ -3404,10 +3442,15 @@ export class MockApi {
   }
 
   /** The person wrote again (a reply to our email): the ticket waits on us again. */
-  incoming(id: string, text: string) {
+  incoming(id: string, text: string, files: Json[] = []) {
     const t = this.tickets.find((x) => x.id === id)!
     const at = new Date().toISOString()
-    t.messages.push({ seq: t.messages.length + 1, direction: 'IN', author: t.requester, body: text, attachments: 0, senderVerified: true, at })
+    // SupportChat.write on a resolved ticket: opened again at that very moment
+    if (t.status === 'RESOLVED') {
+      t.events.push({ event: 'REOPENED', actor: null, detail: 'They wrote again', at })
+      t.reopenedAt = at
+    }
+    t.messages.push({ seq: t.messages.length + 1, direction: 'IN', author: t.requester, body: text, attachments: 0, senderVerified: true, at, files })
     t.status = 'OPEN'
     t.lastMessageAt = at
     t.version += 1
