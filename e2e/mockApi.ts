@@ -2069,6 +2069,8 @@ export class MockApi {
         if (q.length < 2) return invalid({ q: 'at least 2 letters' })
         return ok(200, this.brands.filter((b) => b.name.toLowerCase().includes(q.toLowerCase())).slice(0, 20))
       }
+      // A new brand: super admins only (backend feat/round-2026-12, Nikhil M2)
+      if (this.user.adminRole !== 'SUPER_ADMIN') return fail(403, 'SUPER_ADMIN_ONLY', 'Only a super admin can do this.')
       const name = cleanText(String(body?.name ?? ''))
       if (name.length < 2 || name.length > 60) return invalid({ name: '2 to 60 characters' })
       const had = this.brands.find((b) => key(b.name) === key(name))
@@ -2079,6 +2081,10 @@ export class MockApi {
     }
     const levelPath = p.match(/^\/admin\/shops\/([^/]+)\/(level|brand)$/)
     if (levelPath && method === 'PUT') {
+      // A brand level, and linking or unlinking a branch: super admins only, checked before anything else (as the backend does)
+      if ((levelPath[2] === 'brand' || BRAND_LEVELS.includes(body?.level)) && this.user.adminRole !== 'SUPER_ADMIN') {
+        return fail(403, 'SUPER_ADMIN_ONLY', 'Only a super admin can do this.')
+      }
       const shop = this.shops.find((s) => s.id === levelPath[1])
       if (!shop || !this.sees(shop)) return fail(404, 'NOT_FOUND', 'No such shop.')
       const x = this.extra.get(shop.id as string)!

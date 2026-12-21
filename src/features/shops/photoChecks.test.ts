@@ -43,6 +43,13 @@ it('says why Approve is off: marked, sent back and not taken again, a brand not 
   expect(approveBlocked(all, {}, level({ requested: 'PREMIUM' }))).toBeNull()
 })
 
+it('tells anyone but a super admin that a super admin links the brand', () => {
+  expect(approveBlocked(all, {}, level({ requested: 'BIG_BRAND' }), false)).toBe(
+    'The owner asked for Big Brand: a super admin links the brand, or you set another level. Then approve.',
+  )
+  expect(approveBlocked(all, {}, level({ requested: 'BIG_BRAND' }), true)).toContain('link the brand below')
+})
+
 it("asks about the owner while their photo waits; with none there is nothing to compare", () => {
   expect(ownerToCheck(all)).toBe(true)
   expect(ownerToCheck([photo('o', 'OWNER', 'OK'), front])).toBe(false)

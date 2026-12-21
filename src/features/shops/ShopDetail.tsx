@@ -208,7 +208,7 @@ export function ShopDetail() {
   const waiting = waitingForVisit(shop)
   const canChange = stale === null && shop.status !== 'CLOSED'
   const decisions = decisionsFor(shop.status, superAdmin, waiting)
-  const blocked = photos && decisions.includes('approve') ? approveBlocked(photos, marks, data.level ?? null) : null
+  const blocked = photos && decisions.includes('approve') ? approveBlocked(photos, marks, data.level ?? null, superAdmin) : null
   const canMark = canChange && (decisions.includes('reject') || decisions.includes('ask-to-fix'))
   const current = open !== null && open !== 'note' && open !== 'assign' ? open : null
 
@@ -320,7 +320,7 @@ export function ShopDetail() {
       {shop.type === 'SALON' && <SalonVideo url={data.videoUrl ?? null} fromCamera={data.videoUrl ? data.videoFromCamera : undefined} />}
 
       {shop.type === 'SALON' && data.level && (
-        <LevelSection shop={shop} level={data.level} canAct={canChange} onDone={changed} onConflict={(e) => void conflicted(isApiError(e, 'SHOP_CHANGED') ? 'SHOP_CHANGED' : 'WRONG_STATUS', e)} />
+        <LevelSection shop={shop} level={data.level} canAct={canChange} superAdmin={superAdmin} onDone={changed} onConflict={(e) => void conflicted(isApiError(e, 'SHOP_CHANGED') ? 'SHOP_CHANGED' : 'WRONG_STATUS', e)} />
       )}
 
       {shop.type === 'SALON' && <SubscriptionSection shopId={shop.id} superAdmin={superAdmin} />}

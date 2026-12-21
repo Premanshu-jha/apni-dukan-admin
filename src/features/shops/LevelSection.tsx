@@ -19,12 +19,15 @@ export function LevelSection({
   shop,
   level,
   canAct,
+  superAdmin,
   onDone,
   onConflict,
 }: {
   shop: AdminShop
   level: ShopLevel
   canAct: boolean
+  /** Only a super admin sets a brand level or links branches (backend: 403 SUPER_ADMIN_ONLY); others see them, read-only. */
+  superAdmin: boolean
   onDone: (text: string) => void
   onConflict: (e: unknown) => void
 }) {
@@ -54,7 +57,7 @@ export function LevelSection({
           </p>
           <div className="grid grid-cols-2 gap-2">
             {LEVELS.map((l) => (
-              <Chip key={l} selected={level.now === l} disabled={!canAct} onClick={() => (level.now !== l || level.requested) && setChange(l)}>
+              <Chip key={l} selected={level.now === l} disabled={!canAct || (isBrandLevel(l) && !superAdmin)} onClick={() => (level.now !== l || level.requested) && setChange(l)}>
                 {LEVEL_LABELS[l]}
               </Chip>
             ))}
@@ -77,12 +80,15 @@ export function LevelSection({
                 'Not linked to a brand yet'
               )}
             </p>
-            {canAct && (
+            {canAct && superAdmin && (
               <Button variant="secondary" className="text-sm" onClick={() => setLinking(true)}>
                 {level.brand ? 'Change the brand' : 'Link the brand'}
               </Button>
             )}
           </div>
+        )}
+        {!superAdmin && (
+          <p className="text-muted">Only a super admin can set City Brand or Big Brand, or link and unlink branches.</p>
         )}
         <p className="text-muted">Change the level only if the photos say otherwise: the owner is told. Customers see a brand only after you approve it.</p>
       </Card>
@@ -133,6 +139,11 @@ interface SheetProps {
   onConflict: (e: unknown) => void
 }
 
+/** The backend refuses a brand level or a link from anyone but a super admin: say so plainly, with what to do. */
+export function refusal(e: unknown): string {
+  return isApiError(e, 'SUPER_ADMIN_ONLY') ? 'Only a super admin can set a brand level or link branches. Ask one to do it.' : explain(e)
+}
+
 function isConflict(e: unknown): boolean {
   return isApiError(e, 'SHOP_CHANGED') || isApiError(e, 'WRONG_STATUS')
 }
@@ -162,7 +173,7 @@ function ChangeLevel({ shop, said, to, onClose, onDone, onConflict }: SheetProps
             ? 'It is what the owner asked for.'
             : `${said ? `The owner's is ${LEVEL_LABELS[said]}. ` : ''}The owner is told in their app${said ? ', with the old one and the new one' : ''}.`}
         </p>
-        {error !== null && <Banner tone="bad">{explain(error)}</Banner>}
+        {error !== null && <Banner tone="bad">{refusal(error)}</Banner>}
         <div className="flex gap-2">
           <Button variant="secondary" className="flex-1" disabled={busy} onClick={onClose}>
             Cancel
@@ -269,7 +280,7 @@ function LinkBrand({ shop, level, onClose, onDone, onConflict }: SheetProps & { 
             Take it off {level.brand.name}
           </Button>
         )}
-        {error !== null && <Banner tone="bad">{explain(error)}</Banner>}
+        {error !== null && <Banner tone="bad">{refusal(error)}</Banner>}
         <Button variant="secondary" disabled={busy !== null} onClick={onClose}>
           Close
         </Button>

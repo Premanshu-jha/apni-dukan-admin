@@ -209,3 +209,65 @@ test('an older backend sends none of this: the page is as before', async ({ page
   await expect(page.getByText('Approved. The business is live now.')).toBeVisible()
   expect(body(api, '/approve')).toEqual({ version: 3 })
 })
+
+const asha = { id: 'u1', name: 'Asha Field' }
+
+test('a field agent sees the level and the brand link read-only, with one line saying only a super admin changes them; ordinary levels stay theirs', async ({ page, context, api }) => {
+  await page.setViewportSize({ width: 360, height: 640 })
+  api.brands = [{ id: 'brand-1', name: 'Looks Salon', branches: 4 }]
+  const shop = api.addShop({ name: 'Looks Yapral', type: 'SALON', assignedTo: asha })
+  const x = api.extra.get(shop.id as string)!
+  x.level = { now: 'PREMIUM', requested: 'CITY_BRAND', brandName: 'Looks Salon', branchName: 'Yapral', brandId: null }
+  await signedIn(context, api, 'ADMIN')
+  await page.goto(`/shops/${shop.id as string}`)
+  const level = page.getByRole('region', { name: 'Kind and level' })
+  await expect(level).toContainText('The owner wrote: Looks Salon, branch Yapral')
+  await expect(level).toContainText('Not linked to a brand yet')
+  await expect(level.getByText('Only a super admin can set City Brand or Big Brand, or link and unlink branches.')).toBeVisible()
+  // Read-only: no link button, the two brand levels can't be pressed; the ordinary ones can
+  await expect(level.getByRole('button', { name: 'Link the brand' })).toHaveCount(0)
+  await expect(level.getByRole('button', { name: 'City Brand' })).toBeDisabled()
+  await expect(level.getByRole('button', { name: 'Big Brand' })).toBeDisabled()
+  await expect(level.getByRole('button', { name: 'Neighbourhood' })).toBeEnabled()
+  // Approve says who can link it
+  await expect(page.getByText('The owner asked for City Brand: a super admin links the brand, or you set another level. Then approve.')).toBeVisible()
+  await level.getByRole('button', { name: 'Neighbourhood' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Set it' }).click()
+  await expect(page.getByText('Level set to Neighbourhood. The owner is told.')).toBeVisible()
+  expect(await fits(page)).toBe(true)
+
+  // Once a super admin linked it, the agent sees the link, still read-only
+  x.level.brandId = 'brand-1'
+  await page.reload()
+  await expect(level).toContainText('Linked to Looks Salon · 4 branches')
+  await expect(level.getByRole('button', { name: 'Change the brand' })).toHaveCount(0)
+  expect(api.calls.filter((c) => c.path.endsWith('/brand') && c.method === 'PUT')).toHaveLength(0)
+})
+
+test('a super admin is the one who sees the brand controls: the line is not shown to them', async ({ page, context, api }) => {
+  const shop = api.addShop({ name: 'Looks Yapral', type: 'SALON' })
+  api.extra.get(shop.id as string)!.level = { now: null, requested: 'CITY_BRAND', brandName: 'Looks Salon', branchName: 'Yapral', brandId: null }
+  await signedIn(context, api)
+  await page.goto(`/shops/${shop.id as string}`)
+  const level = page.getByRole('region', { name: 'Kind and level' })
+  await expect(level.getByRole('button', { name: 'Link the brand' })).toBeVisible()
+  await expect(level.getByRole('button', { name: 'City Brand' })).toBeEnabled()
+  await expect(level.getByText('Only a super admin can set City Brand', { exact: false })).toHaveCount(0)
+})
+
+test("the backend's refusal (SUPER_ADMIN_ONLY: the role changed while the page was open) is said plainly on the level and on the link", async ({ page, context, api }) => {
+  api.brands = [{ id: 'brand-1', name: 'Looks Salon', branches: 4 }]
+  const shop = api.addShop({ name: 'Looks Yapral', type: 'SALON', assignedTo: asha })
+  const x = api.extra.get(shop.id as string)!
+  x.level = { now: null, requested: 'CITY_BRAND', brandName: 'Looks Salon', branchName: 'Yapral', brandId: null }
+  await signedIn(context, api)
+  await page.goto(`/shops/${shop.id as string}`)
+  const level = page.getByRole('region', { name: 'Kind and level' })
+  await level.getByRole('button', { name: 'Link the brand' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Link the brand' })
+  await expect(sheet.getByRole('button', { name: 'Link to Looks Salon' })).toBeVisible()
+  api.setRole('ADMIN') // taken off the super admins meanwhile; this page still shows the controls
+  await sheet.getByRole('button', { name: 'Link to Looks Salon' }).click()
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Only a super admin can set a brand level or link branches. Ask one to do it.')
+  expect(x.level.brandId).toBeNull()
+})

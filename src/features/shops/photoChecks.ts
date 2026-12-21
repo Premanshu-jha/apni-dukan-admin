@@ -35,13 +35,15 @@ export function marked(photos: ShopPhoto[], marks: Marks): PhotoBack[] {
 }
 
 /** Why Approve is off, in words; null when nothing stands in the way. */
-export function approveBlocked(photos: ShopPhoto[], marks: Marks, level: ShopLevel | null): string | null {
+export function approveBlocked(photos: ShopPhoto[], marks: Marks, level: ShopLevel | null, superAdmin = true): string | null {
   const back = marked(photos, marks).length
   if (back > 0) return `${back === 1 ? '1 photo goes' : `${back} photos go`} back, so Approve is off.`
   const waiting = photos.filter((p) => p.state === 'SENT_BACK').length
   if (waiting > 0) return `The owner hasn't taken ${waiting === 1 ? '1 photo' : `${waiting} photos`} again yet, so Approve is off.`
   if (level?.requested && isBrandLevel(level.requested) && !level.brand) {
-    return `The owner asked for ${LEVEL_LABELS[level.requested]}: link the brand below, or set another level. Then approve.`
+    return superAdmin
+      ? `The owner asked for ${LEVEL_LABELS[level.requested]}: link the brand below, or set another level. Then approve.`
+      : `The owner asked for ${LEVEL_LABELS[level.requested]}: a super admin links the brand, or you set another level. Then approve.`
   }
   return null
 }

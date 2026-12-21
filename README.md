@@ -330,6 +330,11 @@ screens work as before.
   opened and removed.
 - Deleting an account from a ticket: where it said "write from the email or WhatsApp", it says to write in the app, or to make a
   ticket by hand and send a code.
+- **Brand level and branch links are for super admins only** (backend `feat/round-2026-12` d6f0bbf, 403 `SUPER_ADMIN_ONLY`): anyone else
+  on the team sees the level and the link read-only with one line saying so, and keeps setting Neighbourhood and Premium. If the
+  backend refuses anyway (the role changed meanwhile) the sheet says it plainly. `e2e/mockApi.ts` refuses the same way.
+- **Sheets scroll:** the shared bottom sheet has a maximum height and scrolls inside itself, so its title stays on screen at large
+  text on a small phone (Ananya H1).
 
 ### Unreleased — Pro priority support, the salon's plan, payment tools and account deletion (backend `feat/grow-pro` 9b2b795, #120, #122)
 
