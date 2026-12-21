@@ -189,6 +189,15 @@ test('the real service worker shows what comes, one per ticket, and opening the 
   await page.goto('/more')
   await page.evaluate(async () => void (await navigator.serviceWorker.ready))
   const registrationId = await registration
+  // The headless-shell build CI uses keeps no shown notifications to read back; the worker's own rules are in src/sw.test.ts
+  const keepsShown = await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.ready
+    await reg.showNotification('probe', { tag: 'probe' })
+    const kept = (await reg.getNotifications({ tag: 'probe' })).length > 0
+    ;(await reg.getNotifications()).forEach((n) => n.close())
+    return kept
+  })
+  test.skip(!keepsShown, 'this browser build does not keep shown notifications')
   const deliver = (title: string) =>
     cdp.send('ServiceWorker.deliverPushMessage', { origin: baseURL!, registrationId, data: JSON.stringify({ type: 'TEAM_TICKET', title, body: 'Tap to open it.', url: `/tickets/${t.id}` }) })
   const shown = () => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => ({ title: n.title, body: n.body, url: n.data.url })))
