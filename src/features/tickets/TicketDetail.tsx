@@ -1,19 +1,21 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { adminApi, keys, useTicket, useTicketShopPlan, useTicketStats, useAway, useWhatsAppHealth } from '../../api/admin'
+import { adminApi, keys, useOlderMessages, useTicket, useTicketShopPlan, useTicketStats, useAway, useWhatsAppHealth } from '../../api/admin'
 import { ApiError, explain, isApiError, isNetwork } from '../../api/errors'
-import type { TicketDetail as Detail, WhatsAppDelivery } from '../../api/types'
+import type { SupportVisit, TicketDetail as Detail, WhatsAppDelivery } from '../../api/types'
 import { useAdmin } from '../../app/guards'
 import { Banner, Button, Card, EmptyState, ErrorState, Loading, Page, Pill, Sheet, TextArea } from '../../components/ui'
 import { readsText } from '../../lib/labels'
 import { isSuperAdmin } from '../../lib/roles'
 import { storage } from '../../lib/storage'
-import { dateTimeIst } from '../../lib/time'
+import { dateTimeIst, timeIst } from '../../lib/time'
 import { UNDO_MS, useUndoable } from '../../lib/undoable'
 import { AttachIconButton, AttachmentPicker, MessageFiles, useAttachments } from './Attach'
 import { callbackDueBy, DELIVERY_LABELS, deliveryProblem, draftKey, EVENT_LABELS, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES } from './labels'
 import { Due, ReopenedLine } from './TicketList'
+import { lateText, nextKept, shownAs, shownMessages, startKept, topicText, VISIT_STATUS, withLines, type ChatLine } from './thread'
+import { clearTicketNotifications } from '../../api/push'
 import { screenName } from './screens'
 import { WalkInNumberSheet } from './WalkInNumbers'
 import { AccountDeletionSheet } from './AccountDeletion'
@@ -107,13 +109,54 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
   // "Move to a new ticket": the message (its seq) the sheet asks about
   const [splitting, setSplitting] = useState<number | null>(null)
   const navigate = useNavigate()
+  // The newest 100 come with the ticket; "Show older messages" asks for the ones before. What the newest 100 leave
+  // behind while the ticket stays open is kept, so nothing goes from the screen
+  const [kept, setKept] = useState(() => startKept(d.messages, d.olderMessages ?? false))
+  const [olderFrom, setOlderFrom] = useState<number | null>(null)
+  if (kept.window !== d.messages) {
+    const next = nextKept(kept, d.messages, d.olderMessages ?? false)
+    setKept(next)
+    if (next.broken !== kept.broken) setOlderFrom(null)
+  }
+  const older = useOlderMessages(t.id, olderFrom)
+  const messages = shownMessages((older.data?.pages ?? []).flatMap((p) => p.messages), kept)
+  const hasOlder = older.data ? older.hasNextPage : kept.leftHasOlder
   // The first message of theirs: the ticket began with it, so it stays (the backend's FIRST_MESSAGE)
-  const firstIn = d.messages.find((m) => m.direction === 'IN')?.seq
+  const firstIn = messages.find((m) => m.direction === 'IN')?.seq
+  // A new request in a chat that had others: the person's chat says where it began
+  const rows = withLines(messages, d.events, hasOlder, (t.source === 'CUSTOMER' || t.source === 'PARTNER') && d.earlierTickets > 0)
+  const topic = topicText(t.topic, t.source)
+  // The visit they picked last, on the messages shown
+  const visit = [...messages].reverse().find((m) => m.visit)?.visit ?? null
+  // Their chat in the app shows every reply to someone with an account, whatever else it goes by
+  const inChat = d.requesterId !== null
   // Opening it marks it read on the backend: the lists read it again when shown, so "New message" goes there too
   const newestSeq = d.messages.length > 0 ? d.messages[d.messages.length - 1].seq : 0
   useEffect(() => {
     void qc.invalidateQueries({ queryKey: keys.tickets, refetchType: 'none' })
+    void clearTicketNotifications(t.id)
   }, [qc, t.id, newestSeq])
+  const below = useNewBelow(d.lastIncomingSeq)
+  const keepPlace = useRef<{ seq: number; top: number } | null>(null)
+  const firstShown = messages[0]?.seq
+  // Older messages came in above: what was on screen stays where it was, with the focus on it
+  useLayoutEffect(() => {
+    const was = keepPlace.current
+    if (!was || firstShown === undefined || firstShown >= was.seq) return
+    keepPlace.current = null
+    const el = document.getElementById(messageId(was.seq))
+    if (!el) return
+    window.scrollBy(0, el.getBoundingClientRect().top - was.top)
+    el.focus({ preventScroll: true })
+  }, [firstShown])
+
+  function showOlder() {
+    if (firstShown === undefined || older.isLoading || older.isFetchingNextPage) return
+    keepPlace.current = { seq: firstShown, top: document.getElementById(messageId(firstShown))?.getBoundingClientRect().top ?? 0 }
+    if (olderFrom === null) setOlderFrom(firstShown)
+    else if (older.data) void older.fetchNextPage()
+    else void older.refetch()
+  }
   // The last message of theirs this person has seen: one arriving (the 30 s re-read) while they type is read first
   const [seen, setSeen] = useState(d.lastIncomingSeq)
   const unread = d.lastIncomingSeq > seen
@@ -291,8 +334,10 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
         via === 'WHATSAPP'
           ? withFiles ? ' and the files on WhatsApp' : ' on WhatsApp'
           : via === 'APP'
-            ? ' in their Clozest app (Need help, then My requests)'
-            : withFiles ? ' by email; the files are in their app (Need help, then My requests)' : ' by email'
+            ? ' in their chat in the Clozest app'
+            : inChat
+              ? ` in their chat in the Clozest app, and by email${withFiles ? ' (the files are in the chat)' : ''}`
+              : ' by email'
       setNotice(resolve ? `Sent and resolved. They get your reply${where}.` : `Sent. They get your reply${where}.`)
     } catch (e) {
       setError(e)
@@ -361,15 +406,19 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             {unread && (
               <Banner tone="warn">
                 They wrote again while you were typing: read it above.{' '}
+                <button type="button" className="min-h-9 font-semibold underline" onClick={() => showMessage(d.lastIncomingSeq)}>
+                  Show it
+                </button>{' '}
                 <button type="button" className="min-h-9 font-semibold underline" onClick={() => setSeen(d.lastIncomingSeq)}>
                   I've read it
                 </button>
               </Banner>
             )}
+            {!unread && below && <NewMessage from={t.requester} onShow={() => showMessage(d.lastIncomingSeq)} />}
             <TextArea
               id="ticket-reply"
               label={`${t.status === 'RESOLVED' ? 'Reply' : 'Your reply'} (${
-                via === 'WHATSAPP' ? 'sent on WhatsApp' : via === 'APP' ? 'shown in their app' : via === 'BY_HAND' ? 'kept here: you send it yourself' : 'emailed to them'
+                via === 'WHATSAPP' ? 'sent on WhatsApp' : via === 'APP' ? 'shown in their app' : via === 'BY_HAND' ? 'kept here: you send it yourself' : inChat ? 'shown in their app and emailed' : 'emailed to them'
               }${t.status === 'RESOLVED' ? '; opens it again' : ''})`}
               rows={replyOpen ? (text.trim() ? 4 : 2) : 1}
               inputClassName="short:max-h-[5.5rem] short:py-1.5"
@@ -387,8 +436,11 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             {replyOpen && via === 'BY_HAND' && (
               <p className="text-xs text-muted [overflow-wrap:anywhere]">Nothing is sent from here: {byHandWays} yourself, and keep what you told them here.</p>
             )}
-            {replyOpen && via === 'APP' && fromEmail && (
-              <p className="text-xs text-muted">Shown in their Clozest app (Need help, then My requests) with a notification. Nothing is emailed.</p>
+            {replyOpen && inChat && (
+              <p className="text-xs text-muted [overflow-wrap:anywhere] short:hidden" data-testid="shown-as">
+                In their chat it says: <strong className="font-semibold text-ink">{shownAs(me.name)}</strong>
+                {via === 'APP' && fromEmail && '. They get a notification; nothing is emailed.'}
+              </p>
             )}
             {replyOpen && via === 'WHATSAPP' && wa && (
               <p className="text-xs text-muted">
@@ -424,8 +476,11 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
               </Button>
             </div>
           </div>
-        ) : notice || error !== null ? (
-          <div className="flex flex-col gap-2">{feedback}</div>
+        ) : notice || error !== null || below ? (
+          <div className="flex flex-col gap-2">
+            {feedback}
+            {below && <NewMessage from={t.requester} onShow={() => showMessage(d.lastIncomingSeq)} />}
+          </div>
         ) : undefined
       }
     >
@@ -477,6 +532,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             {SOURCE_LABELS[t.source]} · {fromEmail ? `Came in ${dateTimeIst(t.createdAt)}` : dateTimeIst(t.createdAt)}
           </span>
         </div>
+        {topic && topic !== t.subject && <p className="text-sm font-semibold text-warn">{topic}</p>}
         <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{t.subject}</h2>
         {t.reopenedAt && <ReopenedLine reopenedAt={t.reopenedAt} createdAt={t.createdAt} />}
         {t.callbackAt && (
@@ -552,6 +608,8 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
           )}
         </div>
       </Card>
+
+      {visit && <VisitCard visit={visit} canOpen={superAdmin} />}
 
       <Card className="flex flex-col gap-2">
         <h2 className="flex flex-wrap items-center gap-2 font-semibold">
@@ -644,11 +702,32 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
         </div>
       </Card>
 
-      <section aria-label="Conversation" className="flex flex-col gap-2">
-        {d.messages.map((m) => (
+      {/* No scroll anchoring: showOlder keeps the place itself, the same in every browser */}
+      <section aria-label="Conversation" className="flex flex-col gap-2 [overflow-anchor:none]">
+        {hasOlder && (
+          <Button variant="secondary" className="text-sm" busy={older.isLoading || older.isFetchingNextPage} onClick={showOlder}>
+            Show older messages
+          </Button>
+        )}
+        {(older.isError || older.isFetchNextPageError) && (
+          <p role="alert" className="text-sm text-bad">
+            Couldn&apos;t load older messages: {explain(older.error)} Tap Show older messages to try again.
+          </p>
+        )}
+        {messages.length > 8 && (
+          <button type="button" className="min-h-11 self-center text-sm text-link underline" onClick={() => showMessage(messages[messages.length - 1].seq)}>
+            Go to the newest message
+          </button>
+        )}
+        {rows.map((row) => {
+          if ('line' in row) return <Line key={row.line.key} line={row.line} number={t.number} />
+          const m = row.message
+          return (
           <div
             key={m.seq}
-            className={`flex flex-col gap-1 rounded-2xl border p-3 ${
+            id={messageId(m.seq)}
+            tabIndex={-1}
+            className={`flex scroll-mt-20 scroll-mb-80 flex-col gap-1 rounded-2xl border p-3 ${
               m.direction === 'OUT' ? 'ml-6 border-brand/40 bg-brand/10' : m.direction === 'NOTE' ? 'mx-3 border-dashed border-warn/50 bg-warn/5' : 'mr-6 border-line bg-surface'
             }`}
           >
@@ -657,9 +736,16 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
                 ? `Internal note by ${m.author} (not shown to them)`
                 : m.direction === 'OUT' && !m.whatsapp ? `${m.author} (support)` : m.author}{' '}
               · {dateTimeIst(m.at)}
+              {m.direction === 'OUT' && !m.whatsapp && inChat && ` · they see "${shownAs(m.author)}"`}
               {m.direction === 'IN' && m.senderVerified === false && ' · sender not proven'}
               {m.whatsapp && m.direction === 'IN' && ' · on WhatsApp'}
             </p>
+            {m.visit && m.visit.bookingId !== visit?.bookingId && (
+              <p className="text-sm text-muted [overflow-wrap:anywhere]">
+                About: {m.visit.salonName}, {dateTimeIst(m.visit.startsAt)}
+                {m.visit.bookingNo ? ` · ${m.visit.bookingNo}` : ''}
+              </p>
+            )}
             {m.about && <p className="text-sm text-muted [overflow-wrap:anywhere]">Opened from: {screenName(m.aboutApp ?? t.source, m.about)}</p>}
             {m.body && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</p>}
             <MessageFiles files={m.files ?? []} removedNote="removed (6 months after the ticket was resolved or last written on, or their account was deleted)" />
@@ -692,7 +778,8 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
               />
             ))}
           </div>
-        ))}
+          )
+        })}
       </section>
 
       <details className="rounded-2xl border border-line bg-surface p-3">
@@ -730,6 +817,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
       {splitting !== null && (
         <SplitSheet
           d={d}
+          messages={messages}
           seq={splitting}
           onClose={() => setSplitting(null)}
           onStale={(e) => {
@@ -785,6 +873,111 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
         />
       )}
     </Page>
+  )
+}
+
+function messageId(seq: number): string {
+  return `message-${seq}`
+}
+
+/** Brings a message into view and puts the focus on it. */
+function showMessage(seq: number) {
+  const el = document.getElementById(messageId(seq))
+  el?.scrollIntoView({ block: 'center' })
+  el?.focus({ preventScroll: true })
+}
+
+/** True while a message of theirs that came in after the page opened is out of view. */
+function useNewBelow(lastIncomingSeq: number): boolean {
+  const [opened] = useState(lastIncomingSeq)
+  const [out, setOut] = useState(false)
+  useEffect(() => {
+    const el = lastIncomingSeq > opened ? document.getElementById(messageId(lastIncomingSeq)) : null
+    if (!el || !('IntersectionObserver' in window)) return
+    // Once seen it stays seen, also after scrolling away. The pinned reply box covers the bottom of the screen
+    const watch = new IntersectionObserver(
+      ([e]) => {
+        setOut(!e.isIntersecting)
+        if (e.isIntersecting) watch.disconnect()
+      },
+      { rootMargin: '-56px 0px -180px 0px' },
+    )
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [lastIncomingSeq, opened])
+  return out
+}
+
+function NewMessage({ from, onShow }: { from: string; onShow: () => void }) {
+  return (
+    <Banner>
+      New message from {from}.{' '}
+      {/* The pointer doesn't take the focus: the reply box would open or close under the finger, and the tap miss */}
+      <button type="button" className="min-h-9 font-semibold text-link underline" onMouseDown={(e) => e.preventDefault()} onClick={onShow}>
+        Show it
+      </button>
+    </Banner>
+  )
+}
+
+/** A line of the person's chat: where the request began, was solved or opened again. */
+function Line({ line, number }: { line: ChatLine; number: string }) {
+  const words =
+    line.type === 'NEW_REQUEST'
+      ? `New request ${number}`
+      : line.type === 'SOLVED'
+        ? `Solved${line.by ? ` by ${line.by}` : ''}`
+        : `Opened again${line.by ? ` by ${line.by}` : ': they wrote again'}`
+  return (
+    <p className="flex items-center gap-3 py-1 text-center text-xs text-muted" data-testid="chat-line">
+      <span aria-hidden className="h-px flex-1 bg-line" />
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {words} · {dateTimeIst(line.at)}
+      </span>
+      <span aria-hidden className="h-px flex-1 bg-line" />
+    </p>
+  )
+}
+
+/** The visit they picked in the chat: which salon, with whom, and when it really started and finished. */
+function VisitCard({ visit: v, canOpen }: { visit: SupportVisit; canOpen: boolean }) {
+  const late = v.startedAt ? lateText(v.startsAt, v.startedAt) : null
+  const facts: Array<[string, React.ReactNode]> = [
+    ['Where it stands', VISIT_STATUS[v.status] ?? v.status],
+    ...(v.barberName ? ([['With', v.barberName]] as Array<[string, React.ReactNode]>) : []),
+    ['Booked on', dateTimeIst(v.bookedAt)],
+    ...(v.startedAt
+      ? ([['Started', <span key="s" className={late ? 'font-semibold text-warn' : undefined}>{timeIst(v.startedAt)}{late && `, ${late}`}</span>]] as Array<[string, React.ReactNode]>)
+      : []),
+    ...(v.finishedAt ? ([['Finished', timeIst(v.finishedAt)]] as Array<[string, React.ReactNode]>) : []),
+  ]
+  return (
+    <section aria-label="The visit and the salon" className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-4">
+      <h2 className="font-semibold">The visit and the salon</h2>
+      <div className="min-w-0">
+        <p className="font-semibold [overflow-wrap:anywhere]">{v.salonName}</p>
+        <p className="text-sm text-muted">
+          {dateTimeIst(v.startsAt)}
+          {v.bookingNo ? ` · ${v.bookingNo}` : ''}
+        </p>
+      </div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+        {facts.map(([name, value]) => (
+          <div key={name} className="contents">
+            <dt className="text-muted">{name}</dt>
+            <dd className="min-w-0 [overflow-wrap:anywhere]">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {canOpen && (
+        <Link
+          to={`/shops/${encodeURIComponent(v.salonId)}`}
+          className="inline-flex min-h-12 items-center justify-center rounded-xl border border-line bg-raised px-5 text-sm text-ink hover:bg-line"
+        >
+          Open salon
+        </Link>
+      )}
+    </section>
   )
 }
 
@@ -878,12 +1071,12 @@ function MoveChoice({ checked, onChange, children }: { checked: boolean; onChang
   )
 }
 
-function SplitSheet({ d, seq, onClose, onStale, onDone }: { d: Detail; seq: number; onClose: () => void; onStale: (e: unknown) => void; onDone: (made: Detail) => void }) {
+function SplitSheet({ d, messages, seq, onClose, onStale, onDone }: { d: Detail; messages: Detail['messages']; seq: number; onClose: () => void; onStale: (e: unknown) => void; onDone: (made: Detail) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
-  const m = d.messages.find((x) => x.seq === seq)
+  const m = messages.find((x) => x.seq === seq)
   // Their own later messages: "this and their later messages" takes them together to the one new ticket
-  const laterOnes = d.messages.filter((x) => x.seq > seq && (x.movable ?? x.direction === 'IN'))
+  const laterOnes = messages.filter((x) => x.seq > seq && (x.movable ?? x.direction === 'IN'))
   const later = laterOnes.length
   const [andLater, setAndLater] = useState(false)
   /** "(and its files)" only when what moves has files: emailed ones (attachments) or ones sent from the app (files). */

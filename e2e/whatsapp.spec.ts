@@ -75,7 +75,7 @@ test("after an account's phone changed, a WhatsApp ticket's reply is emailed", a
   const t = api.addWhatsAppTicket({ requesterId: 'c1', requester: 'Ravi Customer', requesterEmail: 'ravi@gmail.com' })
   t.whatsapp!.notTheirs = true
   await page.goto(`/tickets/${t.id}`)
-  await expect(page.getByLabel('Your reply (emailed to them)')).toBeVisible()
+  await expect(page.getByLabel('Your reply (shown in their app and emailed)')).toBeVisible()
 })
 
 test('outside the 24-hour window the reply box says the template goes first, or that it waits without one', async ({ page, context, api }) => {
@@ -183,8 +183,8 @@ test('a guest asks to be forgotten: a confirmation, then their number and words 
 
 test('the grievance promise: overdue and due-soon filters with counts, due by and not acknowledged', async ({ page, context, api }) => {
   await asSupport(context, api)
-  const old = api.addWhatsAppTicket({ subject: 'Old complaint', createdAt: new Date(Date.now() - 16 * 86_400_000).toISOString(), notAcknowledged: true })
-  api.addTicket({ subject: 'Thirteen days old', createdAt: new Date(Date.now() - 13 * 86_400_000).toISOString() })
+  const old = api.addWhatsAppTicket({ subject: 'Old complaint', createdAt: new Date(Date.now() - 8 * 86_400_000).toISOString(), notAcknowledged: true })
+  api.addTicket({ subject: 'Six days old', createdAt: new Date(Date.now() - 6 * 86_400_000).toISOString() })
   api.addTicket({ subject: 'New one' })
   await page.goto('/tickets')
   await expect(page.getByRole('button', { name: 'Overdue (1)' })).toBeVisible()
@@ -195,7 +195,7 @@ test('the grievance promise: overdue and due-soon filters with counts, due by an
   await expect(row).toContainText('Not acknowledged')
   await expect(page.getByText('New one')).toHaveCount(0)
   await page.getByRole('button', { name: 'Due soon (1)' }).click()
-  await expect(page.getByText('Thirteen days old')).toBeVisible()
+  await expect(page.getByText('Six days old')).toBeVisible()
   // Not acknowledged on WhatsApp: the backend's "Got it" clears it, so there's no "I've sent the acknowledgement"
   await page.goto(`/tickets/${old.id}`)
   await expect(page.getByRole('heading', { name: old.number })).toBeVisible()
@@ -208,7 +208,7 @@ test('WhatsApp disconnected shows a banner; a super admin sees events given up o
   api.whatsappFailedEvents = 2
   await page.goto('/tickets')
   await expect(page.getByText('WhatsApp disconnected', { exact: false })).toContainText('open the WhatsApp Business app on the support phone and reconnect')
-  await expect(page.getByText("2 WhatsApp messages couldn't be made into tickets", { exact: false })).toBeVisible()
+  await expect(page.getByText("2 WhatsApp messages couldn't be read", { exact: false })).toBeVisible()
   await page.getByRole('button', { name: 'Queue again' }).click()
   await expect(page.getByText('2 queued again.')).toBeVisible()
 })
@@ -231,7 +231,7 @@ test('an older backend (before WhatsApp): the screen works as before, by email',
   const row = page.getByRole('link', { name: /From an older server/ })
   await expect(row).not.toContainText('Due by')
   await row.click()
-  await expect(page.getByLabel('Your reply (emailed to them)')).toBeVisible()
+  await expect(page.getByLabel('Your reply (shown in their app and emailed)')).toBeVisible()
   await expect(page.getByText('Matched by WhatsApp number only')).toHaveCount(0)
   expect(t.id).toBe('t1001')
 })

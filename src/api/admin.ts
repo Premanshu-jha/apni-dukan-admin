@@ -45,16 +45,20 @@ import type {
   TicketCounts,
   TicketAddEmail,
   TicketDetail,
+  TicketMessagePage,
   TicketFromEmail,
   TicketStats,
   TicketSummary,
   TicketView,
   WhatsAppHealth,
+  WhatsAppHold,
   TimelineEntry,
   TimelineNext,
   TimelinePage,
   AwayChange,
   AwayEntry,
+  Brand,
+  SalonLevel,
   SalonSubscription,
 } from './types'
 import type { Decision } from '../lib/rules'
@@ -125,7 +129,6 @@ export const adminApi = {
     ),
   decide: (id: string, decision: Decision, body: DecisionIn) =>
     write<AdminShop>('POST', `${A}/shops/${encodeURIComponent(id)}/${decision}`, body),
-  /** Send the salon's trade licence for the automatic check again (its details were fixed, or the AI got it wrong). */
   subscription: (id: string) => api<SalonSubscription>('GET', `${A}/shops/${encodeURIComponent(id)}/subscription`),
   /** Super admins: a test salon's free trial ends now (for Razorpay's reviewer). */
   endTestTrial: (id: string) => write<SalonSubscription>('POST', `${A}/shops/${encodeURIComponent(id)}/subscription/end-trial`),
@@ -144,6 +147,10 @@ export const adminApi = {
    * templates are set up. Anyone on the team. False: no reminder or birthday wish goes to a walk-in.
    */
   walkInWhatsApp: () => api<{ live: boolean }>('GET', `${A}/system/whatsapp`),
+  /** Super admins (backend feat/round-2026-12): salons whose WhatsApp thank-yous the safety brake holds. */
+  whatsAppHolds: () => api<WhatsAppHold[]>('GET', `${A}/whatsapp/holds`),
+  /** Super admins: a held salon's thank-yous go again; `released` is how many were waiting (0: none any more). */
+  releaseWhatsAppHold: (shopId: string) => write<{ released: number }>('POST', `${A}/whatsapp/holds/${encodeURIComponent(shopId)}/release`, {}),
   /** Super admins (backend #155): payment items only a person can finish, oldest first. */
   byHand: () => api<ByHandItem[]>('GET', `${A}/subscriptions/by-hand`),
   /** Done by hand (`note` 3 to 200 characters, on the salon's timeline): 204; 400 VALIDATION_FAILED, 404 NOT_WAITING. */
@@ -157,9 +164,7 @@ export const adminApi = {
   /** Paid back by hand: off the list, never tried again (`note` 3 to 200 characters). 409 NOT_FAILING. */
   settleSubscriptionRefund: (paymentId: string, note: string) =>
     write<void>('POST', `${A}/subscriptions/refunds/${encodeURIComponent(paymentId)}/settled`, { note }),
-  recheckLicence: (id: string, version: number) =>
-    write<AdminShop>('POST', `${A}/shops/${encodeURIComponent(id)}/registration-document/recheck`, { version }),
-  /** Super admins: salons whose licence wasn't accepted, or has waited over half an hour, longest first (≤ 100). */
+  /** Super admins: businesses that need a licence (no salon does any more) whose one wasn't accepted, or has waited over half an hour, longest first (≤ 100). */
   licencesToFollowUp: () => api<AdminShop[]>('GET', `${A}/shops/licences-to-follow-up`),
   /** Super admins: what the licence checks' AI has cost this credit period, and whether Anthropic refuses us. */
   licenceAiUsage: () => api<LicenceAiUsage>('GET', `${A}/shops/licence-ai-usage`),
@@ -172,6 +177,16 @@ export const adminApi = {
   /** Set the business's address and pin (no re-check: the field team checked it); the owner is told. */
   changeAddress: (id: string, version: number, address: AddressIn) =>
     write<AdminShop>('PATCH', `${A}/shops/${encodeURIComponent(id)}/address`, { version, ...address }),
+  /** A salon's level, set by us (any status but closed); the owner is told. 409 BRAND_NOT_LINKED, SHOP_CHANGED. */
+  setLevel: (id: string, version: number, level: SalonLevel) =>
+    write<unknown>('PUT', `${A}/shops/${encodeURIComponent(id)}/level`, { version, level }),
+  /** Brands by name (2 letters or more), at most 20. */
+  brands: (q: string, signal?: AbortSignal) => api<Brand[]>('GET', `${A}/brands?${new URLSearchParams({ q })}`, { signal }),
+  /** 409 BRAND_EXISTS with `details.id` (capitals and spaces don't count). */
+  addBrand: (name: string) => write<Brand>('POST', `${A}/brands`, { name }),
+  /** Links the salon to a brand; null takes it off (409 BRAND_NEEDED while its level is a brand's). 409 SHOP_CHANGED. */
+  setBrand: (id: string, version: number, brandId: string | null) =>
+    write<unknown>('PUT', `${A}/shops/${encodeURIComponent(id)}/brand`, { version, brandId }),
   addNote: (id: string, note: string) =>
     write<TimelineEntry>('POST', `${A}/shops/${encodeURIComponent(id)}/notes`, { note }),
   /** Super admins: give a business waiting for a visit to this field agent. */
@@ -289,6 +304,9 @@ export const adminApi = {
     write<AwayChange>('PUT', `${A}/tickets/away/${encodeURIComponent(userId)}`, { away }),
   ticketStats: () => api<TicketStats>('GET', `${A}/tickets/stats`),
   ticket: (id: string) => api<TicketDetail>('GET', `${A}/tickets/${encodeURIComponent(id)}`),
+  /** The 100 messages before `before` (the first one's seq on screen), oldest first. */
+  ticketMessages: (id: string, before: number, signal?: AbortSignal) =>
+    api<TicketMessagePage>('GET', `${A}/tickets/${encodeURIComponent(id)}/messages?before=${before}`, { signal }),
   /** "New ticket by hand": the ticket (the same one again when this form's requestId made it already). */
   ticketFromEmail: (form: TicketFromEmail) => write<TicketDetail>('POST', `${A}/tickets/from-email`, form),
   /** "Add to CLZ-1042 as their message": an email about that ticket (their message only from the ticket's own address, else an internal note). */
@@ -385,6 +403,7 @@ export const keys = {
   /** Outside ['admin', 'shop', id]: refreshing the shop page doesn't ask the earlier entries again. */
   timeline: (id: string, start: TimelineNext | null) =>
     ['admin', 'timeline', id, start?.afterAt ?? null, start?.afterSeq ?? null] as const,
+  brands: (q: string) => ['admin', 'brands', q] as const,
   team: ['admin', 'team'] as const,
   coverage: ['admin', 'team', 'coverage'] as const,
   testMode: ['admin', 'test-mode'] as const,
@@ -402,6 +421,7 @@ export const keys = {
   ticketCounts: ['admin', 'tickets', 'counts'] as const,
   callbacks: ['admin', 'tickets', 'callbacks'] as const,
   walkInWhatsApp: ['admin', 'system', 'whatsapp'] as const,
+  whatsAppHolds: ['admin', 'whatsapp', 'holds'] as const,
   subscriptionRefundsFailing: ['admin', 'subscriptions', 'refunds', 'failing'] as const,
   subscriptionsWaiting: ['admin', 'subscriptions', 'waiting'] as const,
   byHand: ['admin', 'subscriptions', 'by-hand'] as const,
@@ -411,6 +431,8 @@ export const keys = {
   ticketStats: ['admin', 'tickets', 'stats'] as const,
   ticket: (id: string) => ['admin', 'tickets', 'one', id] as const,
   ticketShopPlan: (id: string) => ['admin', 'tickets', 'one', id, 'shop-plan'] as const,
+  ticketOlder: (id: string, start: number | null) => ['admin', 'tickets', 'one', id, 'older', start] as const,
+  pushKey: ['admin', 'push-key'] as const,
 }
 
 /**
@@ -418,6 +440,9 @@ export const keys = {
  * once when it comes back), so a salon or document that arrives while one sits open shows up without a reload.
  */
 export const LIST_REFRESH_MS = 30_000
+
+/** An open ticket is a chat: what they write shows within this long (at once with notifications on, see PushMessages). */
+export const TICKET_REFRESH_MS = 15_000
 
 /** Pages of a shop list kept fresh on the timer: beyond this, re-reading every loaded page each time costs too much. */
 const REFRESHED_PAGES = 2
@@ -599,6 +624,11 @@ export function useWalkInWhatsAppLive() {
   return useQuery({ queryKey: keys.walkInWhatsApp, queryFn: adminApi.walkInWhatsApp, staleTime: 5 * 60_000, retry: false })
 }
 
+/** Salons held by the WhatsApp safety brake (super admins), read again every 30 seconds while in front. */
+export function useWhatsAppHolds(enabled = true) {
+  return useQuery({ queryKey: keys.whatsAppHolds, queryFn: adminApi.whatsAppHolds, enabled, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
+}
+
 /** The More menu's alert for failing refunds (super admins only). */
 export function useSubscriptionsWaiting(enabled: boolean) {
   return useQuery({ queryKey: keys.subscriptionsWaiting, queryFn: adminApi.subscriptionsWaiting, enabled, staleTime: 30_000, refetchInterval: 60_000 })
@@ -648,7 +678,24 @@ export function useTicket(id: string) {
   return useQuery({
     queryKey: keys.ticket(id),
     queryFn: () => adminApi.ticket(id),
-    refetchInterval: (q) => (q.state.data?.ticket.status === 'RESOLVED' ? false : LIST_REFRESH_MS),
+    // Never while the tab is hidden (TanStack's default). A resolved one too: they may write again in the chat
+    refetchInterval: (q) => (q.state.data?.ticket.status === 'RESOLVED' ? 60_000 : TICKET_REFRESH_MS),
+  })
+}
+
+/**
+ * The messages before `start` (null: not asked for), 100 a page, the newest page first. Read again every 10 minutes while
+ * shown: their files' links last about 15.
+ */
+export function useOlderMessages(id: string, start: number | null) {
+  return useInfiniteQuery({
+    queryKey: keys.ticketOlder(id, start),
+    initialPageParam: start ?? 0,
+    queryFn: ({ pageParam, signal }) => adminApi.ticketMessages(id, pageParam, signal),
+    getNextPageParam: (last: TicketMessagePage) => (last.olderMessages && last.messages.length > 0 ? last.messages[0].seq : undefined),
+    enabled: start !== null,
+    staleTime: 10 * 60_000,
+    refetchInterval: 10 * 60_000,
   })
 }
 

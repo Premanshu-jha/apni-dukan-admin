@@ -1,13 +1,18 @@
+import { useEffect } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { useTicketCounts } from '../api/admin'
 import { useKiranaWaiting } from '../api/kirana'
 import { AppHeader } from '../components/AppHeader'
 import { LineIcon } from '../components/LineIcon'
 import { InTabShell } from '../components/tabShell'
+import { PushMessages } from '../features/notifications/PushMessages'
 import { badgeText, kiranaScreensFor, waitingTotal } from '../features/kirana/menu'
 import { kiranaOn } from '../lib/config'
 import { handlesTickets, tabsFor } from '../lib/roles'
 import { useAdmin } from './guards'
+
+/** The page's own title (index.html). */
+const TITLE = 'Clozest Admin'
 
 /**
  * The signed-in app: the top bar on the tab screens, the screen, and the bottom bar with the active tab underlined (Team
@@ -22,6 +27,13 @@ export function Shell() {
   const onTab = tabs.some((t) => t.to === pathname)
   const counts = useTicketCounts(handlesTickets(me.adminRole, me.designation))
   const waiting = (counts.data?.mineOpen ?? 0) + (counts.data?.unassigned ?? 0)
+  // The same number on the browser's tab, for whoever has another one in front: "(2) Clozest Admin"
+  useEffect(() => {
+    document.title = waiting > 0 ? `(${waiting > 99 ? '99+' : waiting}) ${TITLE}` : TITLE
+    return () => {
+      document.title = TITLE
+    }
+  }, [waiting])
   // Kirana work waiting (open orders, UPI IDs, ...): on More, where the Kirana screens are
   const kiranaScreens = kiranaScreensFor(kiranaOn, me.adminRole, me.designation)
   const kirana = useKiranaWaiting(kiranaScreens.length > 0)
@@ -31,6 +43,7 @@ export function Shell() {
     // footer) sits above the bar instead of under it; --footer-pb: that footer's bottom padding (the bar already keeps
     // clear of the safe area)
     <div className="mx-auto flex min-h-dvh max-w-lg flex-col [--tabbar-h:calc(3.5rem_+_env(safe-area-inset-bottom))] [--footer-pb:0.75rem] short:[--footer-pb:0.5rem] md:max-w-2xl">
+      <PushMessages />
       {onTab && <AppHeader />}
       <div className="flex flex-1 flex-col">
         <InTabShell value={onTab}>

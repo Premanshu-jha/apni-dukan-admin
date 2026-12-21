@@ -1,5 +1,5 @@
-import { dateOnly, dateTimeIst, howLong, todayInIndia } from './time'
-import type { AdminRole, LicenceAiUsage, ChecklistItem, Language, ReviewReason, ShopGroup, ShopStatus, ShopType, StrikeKind, TimelineEntry, Designation } from '../api/types'
+import { dateOnly, dateTimeIst, howLong } from './time'
+import type { AdminRole, LicenceAiUsage, ChecklistItem, Language, PhotoReason, ReviewReason, SalonCategory, SalonLevel, ShopPhoto, StaffCount, ShopGroup, ShopStatus, ShopType, StrikeKind, TimelineEntry, Designation } from '../api/types'
 
 export const SHOP_TYPES: ShopType[] = ['KIRANA', 'SALON']
 export const TYPE_LABELS: Record<ShopType, string> = { KIRANA: 'Kirana', SALON: 'Salon' }
@@ -82,14 +82,11 @@ export function checklistFor(type: ShopType): ChecklistItem[] {
 }
 
 /** Every reason the team can give the owner, in the order the field team checks a business. */
+// Without the four licence reasons: nobody asks a salon for one any more (round 2026-12). Their labels stay for old entries
 export const REVIEW_REASONS: ReviewReason[] = [
   'SHOP_FRONT_PHOTO',
   'BOARD_NOT_VISIBLE',
   'INSIDE_PHOTOS',
-  'LICENCE_UNREADABLE',
-  'LICENCE_NAME_MISMATCH',
-  'LICENCE_EXPIRED',
-  'LICENCE_WRONG_TYPE',
   'ADDRESS_WRONG',
   'PIN_WRONG_PLACE',
   'SERVICES_MISSING',
@@ -115,7 +112,41 @@ export const REVIEW_REASON_LABELS: Record<ReviewReason, string> = {
   VIDEO_UNCLEAR: 'Salon video unclear',
   OWNER_NAME: "Owner's name is wrong",
   OTHER: 'Other (say what in the note)',
+  OWNER_PHOTO_UNCLEAR: 'Owner photo unclear',
 }
+
+/** What is wrong with one photo, for the team (the owner reads it in their language). */
+export const PHOTO_REASON_LABELS: Record<PhotoReason, string> = {
+  BOARD_NOT_VISIBLE: 'Name board not visible',
+  OWNER_PHOTO_UNCLEAR: 'Owner photo unclear',
+  TOO_DARK: 'Too dark',
+  SHAKY: 'Shaky',
+  SHOWS_A_FACE: "Shows a customer's face",
+  NOT_THIS_SALON: 'Not this salon',
+}
+
+/** The reasons that fit each kind of photo, as the backend's PhotoReason (it refuses any other with 400). */
+export const PHOTO_REASONS: Record<ShopPhoto['kind'], PhotoReason[]> = {
+  OWNER: ['OWNER_PHOTO_UNCLEAR', 'TOO_DARK', 'SHAKY'],
+  FRONT: ['BOARD_NOT_VISIBLE', 'TOO_DARK', 'SHAKY', 'SHOWS_A_FACE', 'NOT_THIS_SALON'],
+  INSIDE: ['SHOWS_A_FACE', 'TOO_DARK', 'SHAKY', 'NOT_THIS_SALON'],
+}
+
+export const LEVELS: SalonLevel[] = ['NEIGHBOURHOOD', 'PREMIUM', 'CITY_BRAND', 'BIG_BRAND']
+export const LEVEL_LABELS: Record<SalonLevel, string> = {
+  NEIGHBOURHOOD: 'Neighbourhood',
+  PREMIUM: 'Premium',
+  CITY_BRAND: 'City Brand',
+  BIG_BRAND: 'Big Brand',
+}
+export const CATEGORY_LABELS: Record<SalonCategory, string> = {
+  MENS_SALON: "Men's Salon",
+  BEAUTY_PARLOUR: 'Beauty Parlour',
+  UNISEX_SALON: 'Unisex Salon',
+  SPA_WELLNESS: 'Spa & Wellness',
+  OTHER: 'Other',
+}
+export const STAFF_LABELS: Record<StaffCount, string> = { FROM_1_TO_2: '1–2', FROM_3_TO_5: '3–5', FROM_6_TO_10: '6–10', OVER_10: '10+' }
 
 /**
  * A reason as the team reads it afterwards ("The owner was told", the timeline): its English label; Other as just
@@ -126,12 +157,8 @@ export function reviewReasonLabel(code: string): string {
   return REVIEW_REASON_LABELS[code as ReviewReason] ?? code
 }
 
-/** Only a salon has a trade licence, services, hours and a video: a kirana is not offered those reasons. */
+/** Only a salon has services, hours and a video: a kirana is not offered those reasons. */
 const SALON_ONLY_REASONS: ReviewReason[] = [
-  'LICENCE_UNREADABLE',
-  'LICENCE_NAME_MISMATCH',
-  'LICENCE_EXPIRED',
-  'LICENCE_WRONG_TYPE',
   'SERVICES_MISSING',
   'HOURS_MISSING',
   'VIDEO_UNCLEAR',
@@ -173,47 +200,6 @@ export function languageName(language: string | null | undefined): string | null
 export function readsText(language: string | null | undefined): string | null {
   const name = languageName(language)
   return name ? `Reads: ${name}` : null
-}
-
-/** Why a trade licence wasn't accepted (LicenceCheckReason on the backend), for the field team. */
-export const LICENCE_REASON_LABELS: Record<string, string> = {
-  UNREADABLE: 'too blurred or cut off to read',
-  NOT_TRADE_LICENCE: 'not a municipal trade licence',
-  LOOKS_EDITED: 'looks edited',
-  NO_NUMBER: 'no licence number found',
-  NOT_A_SALON_TRADE: 'a licence for another trade',
-  NO_VALIDITY: 'no "valid up to" date found',
-  EXPIRED: 'expired',
-  NAME_MISMATCH: "neither the business nor the owner's name matches the salon",
-  ADDRESS_MISMATCH: "the address doesn't match the salon's",
-  DUPLICATE: 'another salon already has this licence',
-  NOT_READ: 'the AI gave no usable answer three times',
-}
-
-/** Where a salon's trade licence check stands, in a sentence for the field team. */
-export function licenceCheckText(doc: {
-  type: string
-  check?: string | null
-  reason?: string | null
-  licenceNumber?: string | null
-  validUntil?: string | null
-  since?: string | null
-}, today: string = todayInIndia(), now: number = Date.now()): string {
-  if (doc.check === 'PASSED') {
-    const until = doc.validUntil ? dateOnly(doc.validUntil) : '?'
-    return doc.validUntil && doc.validUntil < today
-      ? `Passed (${doc.licenceNumber ?? 'no number'}), but expired on ${until}: no "Licensed" badge.`
-      : `Passed: ${doc.licenceNumber ?? 'no number'}, valid until ${until}. Customers see "Licensed".`
-  }
-  if (doc.check === 'FAILED') {
-    const why = doc.reason ? (LICENCE_REASON_LABELS[doc.reason] ?? doc.reason) : 'no reason given'
-    return `Not accepted: ${why}. No "Licensed" badge; the owner was told why.`
-  }
-  const since = doc.since ? ` since ${dateTimeIst(doc.since)}` : ''
-  // Usually under a minute; past half an hour (as the follow-up list) the AI is likely down or its key isn't set
-  const long = doc.since != null && now - Date.parse(doc.since) > 30 * 60_000
-  const why = long ? " (a long wait: the AI may be down or its key isn't set)" : ''
-  return `Being checked automatically${since}${why}. No "Licensed" badge yet.`
 }
 
 export const CHECKLIST_LABELS: Record<ChecklistItem, string> = {

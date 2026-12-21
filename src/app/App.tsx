@@ -34,6 +34,7 @@ import { Payouts } from '../features/kirana/Payouts'
 import { Reviews } from '../features/kirana/Reviews'
 import { ScanStats } from '../features/kirana/ScanStats'
 import { UpiChecks } from '../features/kirana/UpiChecks'
+import { WhatsAppHolds } from '../features/more/WhatsAppHolds'
 import { AdminGate, FieldTeamOnly, FinishingProfile, KiranaOnly, SignedIn, SignedOutOnly, SuperAdminOnly, TicketsOnly } from './guards'
 import { Bare, Shell } from './Shell'
 
@@ -79,6 +80,7 @@ export function App() {
               <Route path="/analytics" element={<Analytics />} />
               <Route path="/payments/refunds" element={<PlanRefunds />} />
               <Route path="/payments/by-hand" element={<ByHand />} />
+              <Route path="/whatsapp/holds" element={<WhatsAppHolds />} />
             </Route>
             {/* Kirana (VITE_KIRANA_ENABLED): each address only for the roles the backend allows (features/kirana/menu.ts) */}
             <Route element={<KiranaOnly />}>

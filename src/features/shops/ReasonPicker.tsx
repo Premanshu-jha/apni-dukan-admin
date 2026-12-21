@@ -13,6 +13,7 @@ export function ReasonPicker({
   onChange,
   error,
   disabled,
+  legend = 'What the owner must fix (tick at least one)',
 }: {
   id: string
   options: ReviewReason[]
@@ -20,6 +21,7 @@ export function ReasonPicker({
   onChange: (codes: ReviewReason[]) => void
   error?: string | null
   disabled?: boolean
+  legend?: string
 }) {
   function toggle(code: ReviewReason) {
     // Kept in the list's order, whatever order they were ticked in
@@ -28,7 +30,7 @@ export function ReasonPicker({
   }
   return (
     <fieldset id={id} className="flex flex-col gap-2" aria-describedby={error ? `${id}-error` : undefined}>
-      <legend className="mb-2 text-sm font-medium text-muted">What the owner must fix (tick at least one)</legend>
+      <legend className="mb-2 text-sm font-medium text-muted">{legend}</legend>
       {options.map((c) => (
         <label key={c} className="flex min-h-11 items-center gap-3 rounded-xl border border-line px-3">
           <input

@@ -85,7 +85,7 @@ reviews walk the list against the code.
 | A salon's page: Check payment again, Stop AutoPay | `/shops/:id` | Super admin |
 | Refunds failing (salon plans): Paid back by hand | `/payments/refunds` | Super admin |
 | Tickets: mine (Waiting on us / on them / Resolved); super admins: everyone's, Unassigned, by person | `/tickets?view=OPEN&who=` | Support people, super admin |
-| A ticket: who asked (account, business, latest bookings, "Reads: <language>"), the conversation, reply / Send & resolve, Close without reply, Give to someone else | `/tickets/:id` | Support people (their own), super admin |
+| A ticket: topic, the visit and its salon, voice messages, older messages, the chat's lines; who asked (account, business, latest bookings, "Reads: <language>"), the conversation, reply / Send & resolve, Close without reply, Give to someone else | `/tickets/:id` | Support people (their own), super admin |
 | Strikes: a customer's strikes | `/support` | Super admin |
 | Team: members (Edit, Move waiting visits, Remove) and Coverage (pincode → agents) | `/team`, `/team?view=coverage` | Super admin |
 | Add or edit a member: phone, email, name, role, designation, pincodes (chips) | `/team/new`, `/team/:id` | Super admin |
@@ -95,7 +95,7 @@ reviews walk the list against the code.
 | Leads: Areas (district search, area search chips, search on the map, results and lead list), Follow-ups, Funnel | `/leads?view=areas\|due\|funnel` | Field agents (a tab), super admin (from More; Funnel) |
 | Kirana (only with `VITE_KIRANA_ENABLED=true`): open orders, UPI IDs to check | `/kirana`, `/kirana/orders`, `/kirana/upi` | Field agents, super admin |
 | Kirana: FSSAI certificates, catalogue reviews, catalogue, product master import, GS1 lookups, scan numbers, failed refunds, payouts | `/kirana/fssai`, `/kirana/reviews`, `/kirana/catalogue`, `/kirana/import`, `/kirana/gs1?status=`, `/kirana/scans?days=`, `/kirana/refunds`, `/kirana/payouts?status=` | Super admin |
-| More: profile, Kirana (when switched on), Leads, Payments: refunds failing (with a count), Analytics, Test mode and App releases (super admin), Sign out | `/more` | Admins |
+| More: profile, Notifications on or off in this browser, Kirana (when switched on), Leads, Payments: refunds failing (with a count), Analytics, Test mode and App releases (super admin), Sign out | `/more` | Admins |
 
 ## Flows
 
@@ -272,6 +272,22 @@ Every end-to-end test fails if the policy blocks anything. CI's `headers` job bu
 with the `Caddyfile` (the build at `/app/dist`, as on Railway) and checks every header on the app, a deep link,
 `sw.js`, the manifest and the offline page (`scripts/check-headers.mjs`).
 
+### Notifications
+
+`src/api/push.ts`, `src/features/notifications/`, `public/sw.js`; backend `docs/round-2026-12/api.md` §9. Web Push, per browser
+and per sign-in: turned on with one tap on Tickets or Businesses (or the switch on More), off by the switch or by signing out.
+The service worker shows what the backend sends and opens its page; an open page goes there itself, without loading again.
+Nothing to set here: the key comes from the server (`GET /admin/push-key`). **No change to the Content-Security-Policy or any
+header:** the browser itself talks to its push service.
+
+- **Android, Chrome, screen locked:** it comes with the website closed and the phone locked, with sound, as long as Chrome may
+  show notifications in the phone's settings. Phones that save battery hard (Xiaomi, Realme, Oppo, Vivo) can hold it back until
+  Chrome is allowed to run in the background. "Hide sensitive content" on the lock screen may hide the words.
+- **iPhone:** only after the website is added to the Home Screen (iOS 16.4 or later) and opened from there; never from a Safari or
+  Chrome tab.
+- **Computer:** it comes while Chrome is running, also without this website open; with Chrome fully closed it comes when Chrome
+  starts again.
+
 ### Installing and offline
 
 `public/manifest.webmanifest` ("Clozest Admin", short "Clozest Team") lists the SVG icon and PNGs (192, 512,
@@ -294,6 +310,34 @@ time), `PHOTO_ORIGIN` (in production the account's exact `https://<account>.r2.c
 add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks search engines not to index it.
 
 ## Changelog
+
+### Unreleased — round 2026-12: support chat, notifications, salon checks (backend `feat/round-2026-12` ce338d5)
+
+Goes live right after the backend: until then a new salon can't be approved (409 `OWNER_NOT_CHECKED`). With an older backend the
+screens work as before.
+
+- **Ticket page:** voice messages played in the page, the topic, the visit and its salon (how late it started), the chat's lines
+  (new request, solved, opened again), Show older messages (100 a page), and new messages while it is open without losing what is
+  typed (read every 15 seconds in front, at once with notifications on, never in a hidden tab). It says the name the person
+  sees: "Clozest support · Meena". Photos keep their link for 10 minutes instead of loading again with every reading.
+- **Notifications** (above), and the count on the browser's tab: "(2) Clozest Admin".
+- **New ticket by hand:** emails and WhatsApp messages make no tickets any more, so this is how such a complaint gets one. A
+  sender copied from an inbox fills name and address; "It came just now".
+- **The promise is 7 days, not 15:** every screen shows the day the backend gives; no number of days is written here.
+- **Salon checks** on the same page: photos sent back one by one with their reasons, the owner's photo compared with our call or
+  video before a first approval, the kind, people, level and brand (linked by us), and the team-only video.
+- **No trade licence for salons:** the reasons, the check and the follow-up list of salons are gone. One sent before can still be
+  opened and removed.
+- Deleting an account from a ticket: where it said "write from the email or WhatsApp", it says to write in the app, or to make a
+  ticket by hand and send a code.
+- **Brand level and branch links are for super admins only** (backend `feat/round-2026-12` d6f0bbf, 403 `SUPER_ADMIN_ONLY`): anyone else
+  on the team sees the level and the link read-only with one line saying so, and keeps setting Neighbourhood and Premium. If the
+  backend refuses anyway (the role changed meanwhile) the sheet says it plainly. `e2e/mockApi.ts` refuses the same way.
+- **Sheets scroll:** the shared bottom sheet has a maximum height and scrolls inside itself, so its title stays on screen at large
+  text on a small phone (Ananya H1).
+- **WhatsApp thank-yous on hold** (super admins; More, then the page `/whatsapp/holds`; backend 77dc7dd `GET /admin/whatsapp/holds`,
+  `POST …/holds/{shopId}/release`): the salons the safety brake holds, how many new yeses, since when, and Release after a question.
+- **A walk-in's visit on a ticket** has no booking number: the visit card and the "About:" line no longer end in "·".
 
 ### Unreleased — Pro priority support, the salon's plan, payment tools and account deletion (backend `feat/grow-pro` 9b2b795, #120, #122)
 
@@ -455,7 +499,7 @@ merge those first. Nothing to do in Railway or Cloudflare.
 
 ### Unreleased — New ticket by hand
 
-Extra to the automatic email tickets, which stay as they are (an email to support@clozest.in still becomes a ticket by
+(Before round 2026-12, see there: emails make no tickets any more.) Extra to the automatic email tickets, which stay as they are (an email to support@clozest.in still becomes a ticket by
 itself, with its "We couldn't prove this email came from…" and "sender not proven" warnings, its files "only in the
 email: open it in the support Gmail inbox", and "They wrote by email and have no Clozest app"). Needs the backend's
 round (`POST /admin/tickets/from-email`, `source: EMAIL_MANUAL`, `replyVia: BY_HAND`, `arrivedAt`, `phoneConfirmed`,
@@ -466,7 +510,7 @@ round. **Rollout order:** backend #97, admin #47, backend #98, then this (admin 
   that didn't come in as a ticket, **by phone, by letter, in person, or an email that didn't become a ticket by
   itself**. Their email address (optional when they gave a mobile number: one of the two is needed), **when it came
   in** (required, India time; not in the future, at most 7 days back: the
-  ticket's 24 hours and 15 days count from it), their mobile number if they gave one (an Indian mobile), their name, the
+  ticket's 24 hours and its Due by count from it), their mobile number if they gave one (an Indian mobile), their name, the
   subject (optional) and what they said (up to 10,000 characters), plus files (up to 5: a photo of the letter, an
   email's attachments; uploaded as for a reply). Each field is checked before sending, in plain words. What is typed
   stays in this browser until the ticket is made, with the form's own id, so a double tap, a lost answer or a reload

@@ -1,6 +1,7 @@
 import { forgetTicketDrafts } from '../tickets/labels'
 import type { QueryClient } from '@tanstack/react-query'
 import { authApi } from '../../api/auth'
+import { endPush, pushWasOn } from '../../api/push'
 import { useSession } from '../../store/session'
 import { forgetAdminCodeSent } from './adminCodeSent'
 import { forgetReturn } from './flow'
@@ -16,14 +17,17 @@ const LOGOUT_TIMEOUT_MS = 4000
  * client checks the session's generation).
  */
 export function signOutHere(qc: QueryClient) {
-  const { refreshToken, signOut } = useSession.getState()
+  const { refreshToken, accessToken, signOut } = useSession.getState()
+  // Off in this browser first, told while the sign-in still counts (only where notifications were on: nobody else waits)
+  const wasOn = pushWasOn()
+  const quiet = endPush(accessToken)
   signOut()
-  forgetThisPerson(qc)
+  forgetHeld(qc)
   if (!refreshToken) return
   const stop = new AbortController()
   const timer = setTimeout(() => stop.abort(), LOGOUT_TIMEOUT_MS)
-  void authApi
-    .logout(refreshToken, stop.signal)
+  void (wasOn ? quiet : Promise.resolve())
+    .then(() => authApi.logout(refreshToken, stop.signal))
     .catch(() => {
       /* signed out here anyway; the token expires on its own */
     })
@@ -35,6 +39,11 @@ export function signOutHere(qc: QueryClient) {
  * they were going), so the next person on a shared phone sees none of it. Also run when the session ends elsewhere.
  */
 export function forgetThisPerson(qc: QueryClient) {
+  void endPush(null)
+  forgetHeld(qc)
+}
+
+function forgetHeld(qc: QueryClient) {
   forgetReturn()
   forgetAdminCodeSent()
   forgetTicketDrafts()

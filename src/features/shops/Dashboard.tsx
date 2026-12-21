@@ -1,4 +1,5 @@
 import { Link, useSearchParams } from 'react-router'
+import { NotificationsLine } from '../notifications/Notifications'
 import { useDashboard, useLicenceAiUsage, useLicencesToFollowUp } from '../../api/admin'
 import { dueCountText, useDue } from '../../api/leads'
 import { explain, messageOf } from '../../api/errors'
@@ -26,7 +27,10 @@ export function Dashboard() {
   // Salon first: it is live; kirana opens on its tab only once kirana is switched on (VITE_KIRANA_ENABLED)
   const type: ShopType = isShopType(raw) ? raw : firstTab(kiranaOn)
   const board = useDashboard()
-  const licences = useLicencesToFollowUp(superAdmin && type === 'SALON')
+  // Only businesses that still need a licence are followed up (salons don't, round 2026-12): shown on their own tab, while
+  // there are any
+  const licences = useLicencesToFollowUp(superAdmin)
+  const toFollowUp = (licences.data ?? []).filter((s) => s.type === type)
   // Super admins, on both tabs: a stop is said wherever they land
   const ai = useLicenceAiUsage(superAdmin)
   const aiProblem = ai.data ? licenceAiProblem(ai.data) : null
@@ -34,6 +38,7 @@ export function Dashboard() {
   return (
     <Page title="Businesses">
       {!superAdmin && <p className="text-sm text-muted">Only the businesses assigned to you (by the pincodes you cover).</p>}
+      <NotificationsLine />
       <LeadsDue />
       <KiranaWaitingNote />
       <Tabs
@@ -68,7 +73,7 @@ export function Dashboard() {
               )
             })}
           </ul>
-          {superAdmin && (type === 'SALON' || aiProblem || ai.data?.alertRecipients === 0) && (
+          {superAdmin && ((type === 'SALON' && (ai.isError || (ai.data?.reads ?? 0) > 0)) || aiProblem || ai.data?.alertRecipients === 0) && (
             <section aria-labelledby="licence-ai" className="flex flex-col gap-2">
               <h2 id="licence-ai" className="font-semibold">
                 Licence checks (AI)
@@ -88,9 +93,7 @@ export function Dashboard() {
               )}
               {ai.data && ai.data.alertRecipients === 0 && <Banner tone="warn">{NO_ALERT_RECIPIENTS}</Banner>}
               {type === 'SALON' &&
-                (ai.isPending ? (
-                  <p className="text-sm text-muted">Loading what the checks cost…</p>
-                ) : ai.isError && !ai.data ? (
+                (ai.isError && !ai.data ? (
                   <ErrorState message={`Couldn't read what the licence checks cost: ${explain(ai.error)}`} onRetry={() => void ai.refetch()} />
                 ) : ai.data ? (
                   <>
@@ -103,7 +106,7 @@ export function Dashboard() {
                 ) : null)}
             </section>
           )}
-          {superAdmin && type === 'SALON' && licences.isError && !licences.data && (
+          {superAdmin && type === 'KIRANA' && licences.isError && !licences.data && (
             <section aria-labelledby="licences" className="flex flex-col gap-2">
               <h2 id="licences" className="font-semibold">
                 Trade licences to follow up
@@ -111,34 +114,30 @@ export function Dashboard() {
               <ErrorState message={messageOf(licences.error)} onRetry={() => void licences.refetch()} />
             </section>
           )}
-          {superAdmin && type === 'SALON' && licences.data && (
+          {superAdmin && licences.data && toFollowUp.length > 0 && (
             <section aria-labelledby="licences" className="flex flex-col gap-2">
               <h2 id="licences" className="font-semibold">
-                Trade licences to follow up: {licences.data.length >= LICENCES_LISTED ? `${LICENCES_LISTED}+` : licences.data.length}
+                Trade licences to follow up: {licences.data.length >= LICENCES_LISTED ? `${LICENCES_LISTED}+` : toFollowUp.length}
               </h2>
               {licences.data.length >= LICENCES_LISTED && (
                 <p className="text-sm text-muted">
                   The {LICENCES_LISTED} waiting longest are shown. More appear here as these are dealt with.
                 </p>
               )}
-              {licences.data.length === 0 ? (
-                <p className="text-sm text-muted">None. Licences not accepted, or waiting over half an hour for their check, appear here.</p>
-              ) : (
-                <ul className="flex flex-col gap-2">
-                  {licences.data.map((s) => (
-                    <li key={s.id}>
-                      <Link to={`/shops/${s.id}`} className="flex flex-col rounded-2xl border border-line bg-surface p-3 hover:bg-raised">
-                        <span className="font-medium [overflow-wrap:anywhere]">
-                          #{s.shopCode} {s.name}
-                        </span>
-                        <span className="text-sm text-muted">
-                          {s.area}, {s.city}
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <ul className="flex flex-col gap-2">
+                {toFollowUp.map((s) => (
+                  <li key={s.id}>
+                    <Link to={`/shops/${s.id}`} className="flex flex-col rounded-2xl border border-line bg-surface p-3 hover:bg-raised">
+                      <span className="font-medium [overflow-wrap:anywhere]">
+                        #{s.shopCode} {s.name}
+                      </span>
+                      <span className="text-sm text-muted">
+                        {s.area}, {s.city}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
         </>
