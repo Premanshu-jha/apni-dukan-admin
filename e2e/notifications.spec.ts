@@ -189,10 +189,11 @@ test('the real service worker shows what comes, one per ticket, and opening the 
   await page.goto('/more')
   await page.evaluate(async () => void (await navigator.serviceWorker.ready))
   const registrationId = await registration
-  // The headless-shell build CI uses keeps no shown notifications to read back; the worker's own rules are in src/sw.test.ts
+  // The headless-shell build CI uses keeps no shown notifications to read back (or ignores the granted permission); the worker's own rules are in src/sw.test.ts
   const keepsShown = await page.evaluate(async () => {
     const reg = await navigator.serviceWorker.ready
-    await reg.showNotification('probe', { tag: 'probe' })
+    if (Notification.permission !== 'granted') return false
+    await reg.showNotification('probe', { tag: 'probe' }).catch(() => undefined)
     const kept = (await reg.getNotifications({ tag: 'probe' })).length > 0
     ;(await reg.getNotifications()).forEach((n) => n.close())
     return kept
