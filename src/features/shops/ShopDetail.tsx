@@ -320,7 +320,7 @@ export function ShopDetail() {
       {shop.type === 'SALON' && <SalonVideo url={data.videoUrl ?? null} fromCamera={data.videoUrl ? data.videoFromCamera : undefined} />}
 
       {shop.type === 'SALON' && data.level && (
-        <LevelSection shop={shop} level={data.level} canAct={canChange} superAdmin={superAdmin} onDone={changed} onConflict={(e) => void conflicted(isApiError(e, 'SHOP_CHANGED') ? 'SHOP_CHANGED' : 'WRONG_STATUS', e)} />
+        <LevelSection shop={shop} level={data.level} canAct={canChange} superAdmin={superAdmin} onRefused={setWarning} onDone={changed} onConflict={(e) => void conflicted(isApiError(e, 'SHOP_CHANGED') ? 'SHOP_CHANGED' : 'WRONG_STATUS', e)} />
       )}
 
       {shop.type === 'SALON' && <SubscriptionSection shopId={shop.id} superAdmin={superAdmin} />}

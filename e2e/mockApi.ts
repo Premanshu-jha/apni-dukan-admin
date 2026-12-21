@@ -422,7 +422,7 @@ export class MockApi {
   razorpayInvoices = new Map<string, { paid: number; missed: Array<{ paymentId: string; periodEnd: string; result: string }> }>()
   /** Walk-ins' WhatsApp set up (GET /admin/system/whatsapp {live}); null: a backend without it (404). */
   walkInWhatsAppLive: boolean | null = false
-  /** Salons the WhatsApp safety brake holds (`waiting`: thank-yous queued, what a release answers) */
+  /** Salons the WhatsApp safety brake holds (`waiting`: the held thank-yous a release lets go, what it answers: backend 0a61987, 0 when none waited even if a hold ended) */
   whatsAppHolds: Array<{ shopId: string; day: string; yeses: number; heldAt: string; waiting: number }> = []
   /** Stop AutoPay leaves the cancel unconfirmed by Razorpay: autoPayStopPending on its answer and the GET (backend #124). */
   stopAutoPayPending = false

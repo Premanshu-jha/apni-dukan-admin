@@ -22,6 +22,7 @@ export function LevelSection({
   superAdmin,
   onDone,
   onConflict,
+  onRefused,
 }: {
   shop: AdminShop
   level: ShopLevel
@@ -30,6 +31,8 @@ export function LevelSection({
   superAdmin: boolean
   onDone: (text: string) => void
   onConflict: (e: unknown) => void
+  /** The backend refused for want of a super admin: said on the page, which stays when the role is read again (the sheet doesn't) */
+  onRefused: (text: string) => void
 }) {
   const [change, setChange] = useState<SalonLevel | null>(null)
   const [linking, setLinking] = useState(false)
@@ -106,6 +109,10 @@ export function LevelSection({
             setChange(null)
             onConflict(e)
           }}
+          onRefused={(text) => {
+            setChange(null)
+            onRefused(text)
+          }}
         />
       )}
       {linking && (
@@ -120,6 +127,10 @@ export function LevelSection({
           onConflict={(e) => {
             setLinking(false)
             onConflict(e)
+          }}
+          onRefused={(text) => {
+            setLinking(false)
+            onRefused(text)
           }}
         />
       )}
@@ -137,6 +148,8 @@ interface SheetProps {
   onDone: (text: string) => void
   /** SHOP_CHANGED or WRONG_STATUS: the page says so and reads the shop again */
   onConflict: (e: unknown) => void
+  /** SUPER_ADMIN_ONLY: the page says it (it stays when the role is read again and the page reloads) */
+  onRefused: (text: string) => void
 }
 
 /** The backend refuses a brand level or a link from anyone but a super admin: say so plainly, with what to do. */
@@ -149,7 +162,7 @@ function isConflict(e: unknown): boolean {
 }
 
 /** @param said what the owner said last: he is told only when ours is another */
-function ChangeLevel({ shop, said, to, onClose, onDone, onConflict }: SheetProps & { said: SalonLevel | null; to: SalonLevel }) {
+function ChangeLevel({ shop, said, to, onClose, onDone, onConflict, onRefused }: SheetProps & { said: SalonLevel | null; to: SalonLevel }) {
   const told = to !== said
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -162,6 +175,7 @@ function ChangeLevel({ shop, said, to, onClose, onDone, onConflict }: SheetProps
     } catch (e) {
       setBusy(false)
       if (isConflict(e)) onConflict(e)
+      else if (isApiError(e, 'SUPER_ADMIN_ONLY')) onRefused(refusal(e))
       else setError(e)
     }
   }
@@ -188,7 +202,7 @@ function ChangeLevel({ shop, said, to, onClose, onDone, onConflict }: SheetProps
 }
 
 /** Finds the brand by name, or adds it, and links this salon to it. */
-function LinkBrand({ shop, level, onClose, onDone, onConflict }: SheetProps & { level: ShopLevel }) {
+function LinkBrand({ shop, level, onClose, onDone, onConflict, onRefused }: SheetProps & { level: ShopLevel }) {
   const [name, setName] = useState(level.brand?.name ?? level.brandName ?? '')
   const q = useDebounced(name.trim().replace(/\s+/g, ' '), 400)
   const long = q.length >= 2
@@ -206,6 +220,7 @@ function LinkBrand({ shop, level, onClose, onDone, onConflict }: SheetProps & { 
       onDone(await work())
     } catch (e) {
       if (isConflict(e)) onConflict(e)
+      else if (isApiError(e, 'SUPER_ADMIN_ONLY')) onRefused(refusal(e))
       else setError(e)
     } finally {
       sending.current = false

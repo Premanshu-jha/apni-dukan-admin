@@ -639,10 +639,11 @@ export type TicketView = 'ACTIVE' | 'OPEN' | 'WAITING' | 'RESOLVED' | 'UNASSIGNE
 /** The quick choice tapped in the support chat (SupportTopic). */
 export type SupportTopic = 'BOOKING' | 'SALON_PROBLEM' | 'MY_SALON' | 'OTHER'
 
-/** The visit a person picked when they wrote (SupportVisits.Visit): their own booking. */
+/** The visit a person picked when they wrote (SupportVisits.Visit): their own booking, or a walk-in's visit
+ * (no booking number: null, api.md). */
 export interface SupportVisit {
   bookingId: string
-  bookingNo: string
+  bookingNo: string | null
   salonId: string
   salonName: string
   startsAt: string

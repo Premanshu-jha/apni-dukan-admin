@@ -268,6 +268,8 @@ test("the backend's refusal (SUPER_ADMIN_ONLY: the role changed while the page w
   await expect(sheet.getByRole('button', { name: 'Link to Looks Salon' })).toBeVisible()
   api.setRole('ADMIN') // taken off the super admins meanwhile; this page still shows the controls
   await sheet.getByRole('button', { name: 'Link to Looks Salon' }).click()
-  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Only a super admin can set a brand level or link branches. Ask one to do it.')
+  // Said on the page itself: the role is read again at the same moment and may reload the page, but the words stay
+  await expect(page.getByText('Only a super admin can set a brand level or link branches. Ask one to do it.')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(x.level.brandId).toBeNull()
 })
