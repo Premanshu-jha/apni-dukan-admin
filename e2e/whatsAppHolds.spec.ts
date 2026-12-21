@@ -49,7 +49,7 @@ test('nothing on hold says so; one released by someone else meanwhile says nothi
   await page.getByRole('button', { name: 'Release Shine Salon' }).click()
   api.whatsAppHolds = [] // a colleague released it while the sheet was open
   await page.getByRole('dialog').getByRole('button', { name: 'Yes, release' }).click()
-  await expect(page.getByText('nothing was waiting any more', { exact: false })).toBeVisible()
+  await expect(page.getByText('Shine Salon: hold ended. No thank-yous were waiting.')).toBeVisible()
   await expect(page.getByText('Nothing on hold')).toBeVisible()
 })
 
@@ -60,6 +60,17 @@ test('not a super admin: no link on More, and the page is not theirs', async ({ 
   await expect(page.getByRole('link', { name: /WhatsApp thank-yous on hold/ })).toHaveCount(0)
   await page.goto('/whatsapp/holds')
   await expect(page.getByRole('heading', { name: 'WhatsApp thank-yous on hold' })).toHaveCount(0)
+})
+
+test('a hold that ends with no thank-yous waiting says so', async ({ page, context, api }) => {
+  const a = api.addShop({ name: 'Shine Salon', type: 'SALON', status: 'APPROVED' })
+  api.whatsAppHolds = [{ shopId: a.id as string, day: '2026-12-21', yeses: 55, heldAt: at(2), waiting: 0 }]
+  await signedIn(context, api)
+  await page.goto('/whatsapp/holds')
+  await page.getByRole('button', { name: 'Release Shine Salon' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Yes, release' }).click()
+  await expect(page.getByText('Shine Salon: hold ended. No thank-yous were waiting.')).toBeVisible()
+  await expect(page.getByText('Nothing on hold')).toBeVisible()
 })
 
 test('the backend refusing a release (taken off the super admins meanwhile): nothing is released and they are moved off the page', async ({ page, context, api }) => {

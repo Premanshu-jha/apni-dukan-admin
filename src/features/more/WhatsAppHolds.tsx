@@ -16,7 +16,7 @@ export function releaseError(e: unknown): string {
 export function releasedText(name: string, released: number): { tone: 'good' | 'warn'; text: string } {
   return released > 0
     ? { tone: 'good', text: `${name}: ${released === 1 ? '1 thank-you goes' : `${released} thank-yous go`} now.` }
-    : { tone: 'warn', text: `${name}: nothing was waiting any more (someone else released it). The list now shows what is left.` }
+    : { tone: 'warn', text: `${name}: hold ended. No thank-yous were waiting.` }
 }
 
 /**
