@@ -422,6 +422,8 @@ export class MockApi {
   razorpayInvoices = new Map<string, { paid: number; missed: Array<{ paymentId: string; periodEnd: string; result: string }> }>()
   /** Walk-ins' WhatsApp set up (GET /admin/system/whatsapp {live}); null: a backend without it (404). */
   walkInWhatsAppLive: boolean | null = false
+  /** Salons the WhatsApp safety brake holds (`waiting`: thank-yous queued, what a release answers) */
+  whatsAppHolds: Array<{ shopId: string; day: string; yeses: number; heldAt: string; waiting: number }> = []
   /** Stop AutoPay leaves the cancel unconfirmed by Razorpay: autoPayStopPending on its answer and the GET (backend #124). */
   stopAutoPayPending = false
   /** Stop AutoPay leaves a Google Play stop unconfirmed by Google (googlePlayStopPending, backend e42a052). */
@@ -1047,6 +1049,18 @@ export class MockApi {
     // older backend (`walkInWhatsAppLive` null)
     if (p === '/admin/system/whatsapp' && method === 'GET') {
       return this.walkInWhatsAppLive === null ? fail(404, 'NOT_FOUND', 'Not found.') : ok(200, { live: this.walkInWhatsAppLive })
+    }
+
+    // The WhatsApp safety brake (AdminWhatsAppController, backend feat/round-2026-12 77dc7dd): super admins only;
+    // `Held` is {shopId, day, yeses, heldAt}; a release answers {released: n}, 0 when nothing waits for that salon any more
+    if (p === '/admin/whatsapp/holds' && method === 'GET') return isSuper ? ok(200, this.whatsAppHolds.map((h) => ({ shopId: h.shopId, day: h.day, yeses: h.yeses, heldAt: h.heldAt }))) : superOnly()
+    const holdRelease = p.match(/^\/admin\/whatsapp\/holds\/([^/]+)\/release$/)
+    if (holdRelease && method === 'POST') {
+      if (!isSuper) return superOnly()
+      const at = this.whatsAppHolds.findIndex((h) => h.shopId === holdRelease[1])
+      if (at < 0) return ok(200, { released: 0 })
+      const [gone] = this.whatsAppHolds.splice(at, 1)
+      return ok(200, { released: gone.waiting })
     }
 
     // ---------- support tickets (TicketService) ----------

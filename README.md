@@ -335,6 +335,9 @@ screens work as before.
   backend refuses anyway (the role changed meanwhile) the sheet says it plainly. `e2e/mockApi.ts` refuses the same way.
 - **Sheets scroll:** the shared bottom sheet has a maximum height and scrolls inside itself, so its title stays on screen at large
   text on a small phone (Ananya H1).
+- **WhatsApp thank-yous on hold** (super admins; More, then the page `/whatsapp/holds`; backend 77dc7dd `GET /admin/whatsapp/holds`,
+  `POST …/holds/{shopId}/release`): the salons the safety brake holds, how many new yeses, since when, and Release after a question.
+- **A walk-in's visit on a ticket** has no booking number: the visit card and the "About:" line no longer end in "·".
 
 ### Unreleased — Pro priority support, the salon's plan, payment tools and account deletion (backend `feat/grow-pro` 9b2b795, #120, #122)
 

@@ -1777,3 +1777,14 @@ export interface KiranaWaiting {
   failedRefunds: number | null
   failedPayouts: number | null
 }
+
+/** GET /admin/whatsapp/holds (super admins, WhatsAppPauses.Held): a salon whose thank-yous the safety brake holds. */
+export interface WhatsAppHold {
+  shopId: string
+  /** The India day (YYYY-MM-DD) whose new yeses went over the limit. */
+  day: string
+  /** New WhatsApp yeses at the salon that day. */
+  yeses: number
+  /** Since when the salon's thank-yous wait. */
+  heldAt: string
+}

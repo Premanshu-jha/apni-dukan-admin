@@ -742,7 +742,8 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             </p>
             {m.visit && m.visit.bookingId !== visit?.bookingId && (
               <p className="text-sm text-muted [overflow-wrap:anywhere]">
-                About: {m.visit.salonName}, {dateTimeIst(m.visit.startsAt)} · {m.visit.bookingNo}
+                About: {m.visit.salonName}, {dateTimeIst(m.visit.startsAt)}
+                {m.visit.bookingNo ? ` · ${m.visit.bookingNo}` : ''}
               </p>
             )}
             {m.about && <p className="text-sm text-muted [overflow-wrap:anywhere]">Opened from: {screenName(m.aboutApp ?? t.source, m.about)}</p>}
@@ -956,7 +957,8 @@ function VisitCard({ visit: v, canOpen }: { visit: SupportVisit; canOpen: boolea
       <div className="min-w-0">
         <p className="font-semibold [overflow-wrap:anywhere]">{v.salonName}</p>
         <p className="text-sm text-muted">
-          {dateTimeIst(v.startsAt)} · {v.bookingNo}
+          {dateTimeIst(v.startsAt)}
+          {v.bookingNo ? ` · ${v.bookingNo}` : ''}
         </p>
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">

@@ -198,3 +198,20 @@ test('the list: a message of files alone says so instead of nothing', async ({ p
   // The backend titles a message without words by its topic: not said twice
   expect((await row.innerText()).match(/My booking/g)).toHaveLength(1)
 })
+
+test("a walk-in's visit has no booking number: its line and the About line don't end in a dot", async ({ page, context, api }) => {
+  await asSupport(page, context, api)
+  const walkIn = { ...visit, bookingNo: null, bookingId: 'w1' }
+  const other = { ...visit, bookingNo: null, bookingId: 'w2', salonName: 'Shine Salon', startsAt: at('2026-12-10T12:00:00Z') }
+  const t = api.addTicket({
+    subject: 'My visit was not counted', requester: 'Asha Rani', topic: 'SALON_PROBLEM', createdAt: at('2026-12-12T13:18:00Z'), lastMessageAt: at('2026-12-12T13:20:00Z'),
+    messages: [said(1, '2026-12-12T13:18:00Z', 'My visit was not counted', { topic: 'SALON_PROBLEM', visit: walkIn }), said(2, '2026-12-12T13:20:00Z', 'Also this one', { visit: other })],
+  })
+  await page.goto(`/tickets/${t.id}`)
+  const card = page.getByRole('region', { name: 'The visit and the salon' })
+  // The card shows the newest message's visit
+  expect((await card.locator('p.text-muted').first().innerText()).trim()).toBe('Thu 10 Dec, 5:30 PM')
+  // The first message is about another visit (the salon of the card's first): its About line
+  const about = await page.getByText(/^About: /).innerText()
+  expect(about.trim()).toBe('About: శ్రీ వెంకటేశ్వర బ్యూటీ పార్లర్ అండ్ హెయిర్ స్టూడియో, యాప్రాల్, Sat 12 Dec, 5:30 PM')
+})

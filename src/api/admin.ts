@@ -51,6 +51,7 @@ import type {
   TicketSummary,
   TicketView,
   WhatsAppHealth,
+  WhatsAppHold,
   TimelineEntry,
   TimelineNext,
   TimelinePage,
@@ -146,6 +147,10 @@ export const adminApi = {
    * templates are set up. Anyone on the team. False: no reminder or birthday wish goes to a walk-in.
    */
   walkInWhatsApp: () => api<{ live: boolean }>('GET', `${A}/system/whatsapp`),
+  /** Super admins (backend feat/round-2026-12): salons whose WhatsApp thank-yous the safety brake holds. */
+  whatsAppHolds: () => api<WhatsAppHold[]>('GET', `${A}/whatsapp/holds`),
+  /** Super admins: a held salon's thank-yous go again; `released` is how many were waiting (0: none any more). */
+  releaseWhatsAppHold: (shopId: string) => write<{ released: number }>('POST', `${A}/whatsapp/holds/${encodeURIComponent(shopId)}/release`, {}),
   /** Super admins (backend #155): payment items only a person can finish, oldest first. */
   byHand: () => api<ByHandItem[]>('GET', `${A}/subscriptions/by-hand`),
   /** Done by hand (`note` 3 to 200 characters, on the salon's timeline): 204; 400 VALIDATION_FAILED, 404 NOT_WAITING. */
@@ -416,6 +421,7 @@ export const keys = {
   ticketCounts: ['admin', 'tickets', 'counts'] as const,
   callbacks: ['admin', 'tickets', 'callbacks'] as const,
   walkInWhatsApp: ['admin', 'system', 'whatsapp'] as const,
+  whatsAppHolds: ['admin', 'whatsapp', 'holds'] as const,
   subscriptionRefundsFailing: ['admin', 'subscriptions', 'refunds', 'failing'] as const,
   subscriptionsWaiting: ['admin', 'subscriptions', 'waiting'] as const,
   byHand: ['admin', 'subscriptions', 'by-hand'] as const,
@@ -616,6 +622,11 @@ export function useSubscriptionRefundsFailing() {
  */
 export function useWalkInWhatsAppLive() {
   return useQuery({ queryKey: keys.walkInWhatsApp, queryFn: adminApi.walkInWhatsApp, staleTime: 5 * 60_000, retry: false })
+}
+
+/** Salons held by the WhatsApp safety brake (super admins), read again every 30 seconds while in front. */
+export function useWhatsAppHolds(enabled = true) {
+  return useQuery({ queryKey: keys.whatsAppHolds, queryFn: adminApi.whatsAppHolds, enabled, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
 }
 
 /** The More menu's alert for failing refunds (super admins only). */
