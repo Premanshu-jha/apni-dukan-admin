@@ -116,6 +116,9 @@ export interface AdminShop {
   addressRequested?: boolean
   /** The language the owner reads (saved in the app); null if not chosen (missing from an older backend). */
   ownerLanguage?: Language | null
+  /** A salon's kind and how many work there, as the owner said; null until then. Missing before round 2026-12. */
+  category?: SalonCategory | null
+  staffCount?: StaffCount | null
 }
 
 /** A new address and pin, as the owner asks for it or the field team sets it. */
@@ -190,6 +193,52 @@ export type ReviewReason =
   | 'VIDEO_UNCLEAR'
   | 'OWNER_NAME'
   | 'OTHER'
+  /** Never offered for a salon's photos: the general word for older apps (round 2026-12). */
+  | 'OWNER_PHOTO_UNCLEAR'
+
+/** What is wrong with one photo (round 2026-12): the owner reads each in their language, with how to fix it. */
+export type PhotoReason = 'BOARD_NOT_VISIBLE' | 'OWNER_PHOTO_UNCLEAR' | 'TOO_DARK' | 'SHAKY' | 'SHOWS_A_FACE' | 'NOT_THIS_SALON'
+
+/** A salon's photo as the team checks it. */
+export interface ShopPhoto {
+  id: string
+  kind: 'OWNER' | 'FRONT' | 'INSIDE'
+  url: string | null
+  /** CHECKING: nobody decided yet. OK: approved, customers see it (never the owner's). SENT_BACK: the owner has to take it again. */
+  state: 'CHECKING' | 'OK' | 'SENT_BACK'
+  reasons: PhotoReason[]
+  /** What the app says, never proof: taken with its own camera. Null: it didn't say. */
+  fromCamera: boolean | null
+}
+
+/** A photo to take again, with 1 to 3 reasons. */
+export interface PhotoBack {
+  photoId: string
+  reasons: PhotoReason[]
+}
+
+export type SalonLevel = 'NEIGHBOURHOOD' | 'PREMIUM' | 'CITY_BRAND' | 'BIG_BRAND'
+export type SalonCategory = 'MENS_SALON' | 'BEAUTY_PARLOUR' | 'UNISEX_SALON' | 'SPA_WELLNESS' | 'OTHER'
+export type StaffCount = 'FROM_1_TO_2' | 'FROM_3_TO_5' | 'FROM_6_TO_10' | 'OVER_10'
+
+/** A brand our team made; its branches are linked by us, never by the owner typing its name. */
+export interface Brand {
+  id: string
+  name: string
+  branches: number
+}
+
+export interface ShopLevel {
+  /** What customers see; null until there is one */
+  now: SalonLevel | null
+  /** A brand level the owner asked for, waiting for us; null when none waits */
+  requested: SalonLevel | null
+  /** As the owner typed them */
+  brandName: string | null
+  branchName: string | null
+  /** The brand it is linked to */
+  brand: Brand | null
+}
 
 export type ChecklistItem =
   | 'NAME_BOARD_NOT_VISIBLE'
@@ -226,6 +275,8 @@ export interface TimelineEntry {
   /** Admins only. */
   note: string | null
   checklist: ChecklistItem[]
+  /** An approval where the owner's photo was compared with our call or video. Missing before round 2026-12. */
+  ownerChecked?: boolean
 }
 
 /** A salon's service as the field team checks it (prices in paise). */
@@ -335,6 +386,12 @@ export interface ShopDetail {
   videoUrl?: string | null
   /** The owner's address change request waiting for the field team; null if none (missing from an older backend). */
   addressRequest?: AddressRequest | null
+  /** Each photo with where its check stands: the owner's, the front, the inside ones in order. Missing before round 2026-12. */
+  photos?: ShopPhoto[]
+  /** What the app says about the video's camera (never proof); null: it didn't say. */
+  videoFromCamera?: boolean | null
+  /** A salon's level and brand. Missing before round 2026-12. */
+  level?: ShopLevel | null
   /** Newest first, the first 50 entries. */
   timeline: TimelineEntry[]
   /** Where the next 50 start (GET /admin/shops/{id}/timeline with these); null when there are no more. */
@@ -361,8 +418,12 @@ export interface DecisionIn {
   /** Internal note: admins only. */
   note?: string
   checklist?: ChecklistItem[]
-  /** Send back and Ask to fix: at least one. */
+  /** Send back and Ask to fix: at least one, unless `photos` says what is wrong. */
   reasonCodes?: ReviewReason[]
+  /** Send back and Ask to fix: the photos the owner takes again; the others of this check become OK. */
+  photos?: PhotoBack[]
+  /** Approve, while the owner's photo wasn't approved yet: the same person as on our call or video. */
+  sameOwner?: boolean
 }
 
 /** POST /admin/shops/{id}/address-request/decline */
@@ -569,12 +630,34 @@ export type TicketStatus = 'OPEN' | 'WAITING' | 'RESOLVED'
 /** Where it came from: an email, either app, or a WhatsApp message to the support number. */
 export type TicketSource = 'EMAIL' | 'CUSTOMER' | 'PARTNER' | 'WHATSAPP' | 'EMAIL_MANUAL'
 /**
- * The lists: ACTIVE = open or waiting; UNASSIGNED is for super admins; DUE_SOON and OVERDUE: not resolved 12 to 15 days,
- * and over 15 days, after they came in (the grievance promise).
+ * The lists: ACTIVE = open or waiting; UNASSIGNED is for super admins; DUE_SOON and OVERDUE: not resolved, close to the promised day,
+ * and past it, by the backend's own count of days (the grievance promise).
  */
 export type TicketView = 'ACTIVE' | 'OPEN' | 'WAITING' | 'RESOLVED' | 'UNASSIGNED' | 'DUE_SOON' | 'OVERDUE' | 'TO_TELL'
 
 /** GET /admin/tickets: one row. */
+/** The quick choice tapped in the support chat (SupportTopic). */
+export type SupportTopic = 'BOOKING' | 'SALON_PROBLEM' | 'MY_SALON' | 'OTHER'
+
+/** The visit a person picked when they wrote (SupportVisits.Visit): their own booking, or a walk-in's visit
+ * (no booking number: null, api.md). */
+export interface SupportVisit {
+  bookingId: string
+  bookingNo: string | null
+  salonId: string
+  salonName: string
+  startsAt: string
+  /** CONFIRMED, IN_SERVICE, COMPLETED, CANCELLED_BY_CUSTOMER, CANCELLED_BY_SALON, NO_SHOW */
+  status: string
+  barberName: string | null
+  /** When they booked it */
+  bookedAt: string
+  /** Null until the salon started it */
+  startedAt: string | null
+  /** Null unless it was completed */
+  finishedAt: string | null
+}
+
 export interface TicketSummary {
   id: string
   /** CLZ-1042 */
@@ -591,7 +674,7 @@ export interface TicketSummary {
   lastMessageAt: string
   /** The WhatsApp number they wrote from ("+91 98480 12345"); null when nobody wrote from WhatsApp. Missing before WhatsApp tickets. */
   requesterPhone?: string | null
-  /** Resolved by then, as the grievance promise says (came in + 15 days); null once resolved. Missing before WhatsApp tickets. */
+  /** Resolved by then, as the grievance promise says (the backend counts the days); null once resolved. Missing before WhatsApp tickets. */
   dueBy?: string | null
   /** The "we've got it" (email or WhatsApp) was skipped, cancelled or not delivered. */
   notAcknowledged?: boolean
@@ -620,6 +703,8 @@ export interface TicketSummary {
    * callbackAt itself (due at once); null without a call-back. Missing from an older backend.
    */
   callbackDueAt?: string | null
+  /** The quick choice they last tapped in the support chat; null for none. Missing before round 2026-12. */
+  topic?: SupportTopic | null
 }
 
 /**
@@ -740,6 +825,17 @@ export interface TicketMessage {
   movable?: boolean
   /** How they'd be told it moved: WHATSAPP, EMAIL (and their app), APP or BY_HAND. */
   moveVia?: 'WHATSAPP' | 'EMAIL' | 'APP' | 'BY_HAND' | null
+  /** The quick choice tapped with it in the support chat; null for none. Missing before round 2026-12. */
+  topic?: SupportTopic | null
+  /** The visit they picked with it; null for none. Missing before round 2026-12. */
+  visit?: SupportVisit | null
+}
+
+/** GET /admin/tickets/{id}/messages?before=: the 100 messages before a seq, oldest first. */
+export interface TicketMessagePage {
+  messages: TicketMessage[]
+  /** There are more before these */
+  olderMessages: boolean
 }
 
 /** A file on a ticket message (a photo, video or PDF shown; any other kind only downloaded). */
@@ -754,6 +850,8 @@ export interface MessageFile {
   downloadUrl?: string | null
   /** Deleted (6 months after the ticket was resolved, or the person deleted their account) */
   removed: boolean
+  /** How long a voice message plays; null for every other file. Missing before round 2026-12. */
+  durationSeconds?: number | null
 }
 
 export interface TicketEvent {
@@ -811,6 +909,8 @@ export interface TicketDetail {
   phoneConfirmed?: boolean | null
   /** BY_HAND: the acknowledgement to copy and send (English first, then their language when known); null otherwise. */
   manualAck?: ManualAck[] | null
+  /** There are messages before the (newest 100) ones here. Missing before round 2026-12: all are here. */
+  olderMessages?: boolean
 }
 
 /** The acknowledgement support sends by hand, in one language. */
@@ -839,7 +939,7 @@ export interface TicketFromEmail {
   /** Empty: the email's first words. */
   subject: string
   message: string
-  /** "When it came in" (ISO): the ticket's start; its 24 hours and 15 days count from it. Not in the future, at most 7 days back. */
+  /** "When it came in" (ISO): the ticket's start; its 24 hours and its Due by count from it. Not in the future, at most 7 days back. */
   arrivedAt: string
   fileIds: string[]
 }
@@ -879,9 +979,9 @@ export interface AwayChange {
 export interface TicketCounts {
   mineOpen: number
   unassigned: number
-  /** Not resolved, 12 to 15 days after they came in (yours; a super admin's: everyone's). Missing before WhatsApp tickets. */
+  /** Not resolved and close to the promised day (yours; a super admin's: everyone's). Missing before WhatsApp tickets. */
   dueSoon?: number
-  /** Not resolved, over 15 days after they came in. */
+  /** Not resolved, past the promised day. */
   overdue?: number
   /** "Tell them yourself": not resolved, with an acknowledgement or "we moved your message" to send by hand. Missing before V115. */
   toTell?: number
@@ -1677,4 +1777,15 @@ export interface KiranaWaiting {
   fssaiToCheck: number | null
   failedRefunds: number | null
   failedPayouts: number | null
+}
+
+/** GET /admin/whatsapp/holds (super admins, WhatsAppPauses.Held): a salon whose thank-yous the safety brake holds. */
+export interface WhatsAppHold {
+  shopId: string
+  /** The India day (YYYY-MM-DD) whose new yeses went over the limit. */
+  day: string
+  /** New WhatsApp yeses at the salon that day. */
+  yeses: number
+  /** Since when the salon's thank-yous wait. */
+  heldAt: string
 }

@@ -5,15 +5,16 @@ import { Button, Card, Page, Pill } from '../../components/ui'
 import { kiranaOn } from '../../lib/config'
 import { DESIGNATION_LABELS, ROLE_LABELS } from '../../lib/labels'
 import { formatPhone } from '../../lib/phone'
+import { NotificationsCard } from '../notifications/Notifications'
 import { signOutHere } from '../auth/signOut'
 import { useKiranaWaiting } from '../../api/kirana'
-import { useSubscriptionsWaiting } from '../../api/admin'
+import { useSubscriptionsWaiting, useWhatsAppHolds } from '../../api/admin'
 import { cancelsStuckText } from '../shops/paymentTools'
 import { WalkInWhatsAppStatus } from '../../components/WalkInWhatsAppStatus'
 import { badgeText, kiranaScreensFor, waitingTotal } from '../kirana/menu'
 
 /**
- * More: who is signed in, Kirana (while switched on, for the field team: see kiranaScreensFor), Leads, Payments' failing
+ * More: who is signed in, Kirana (while switched on, for the field team: see kiranaScreensFor), Leads, the Notifications switch, Payments' failing
  * refunds (super admins, with their count), Analytics,
  * Test mode and App releases (super admins), and Sign out.
  */
@@ -29,6 +30,8 @@ export function More() {
   const cancelsStuck = payments?.cancelsStuck ?? 0
   // Payment items only a person can finish (the By hand list, backend #155)
   const byHand = payments?.byHand ?? 0
+  // Salons the WhatsApp safety brake holds (super admins); an older backend answers 404: no link
+  const holds = useWhatsAppHolds(me.adminRole === 'SUPER_ADMIN')
   return (
     <Page title="More">
       <Card className="flex flex-col gap-1">
@@ -40,6 +43,7 @@ export function More() {
           </Pill>
         </div>
       </Card>
+      <NotificationsCard />
       <WalkInWhatsAppStatus />
       {kirana.length > 0 && (
         <Link
@@ -49,6 +53,18 @@ export function More() {
           <span>▦ Kirana</span>
           <span className="flex items-center gap-2">
             {kiranaWaiting > 0 && <Pill tone="bad">{badgeText(kiranaWaiting)} waiting</Pill>}
+            <span aria-hidden>›</span>
+          </span>
+        </Link>
+      )}
+      {me.adminRole === 'SUPER_ADMIN' && !holds.isError && (
+        <Link
+          to="/whatsapp/holds"
+          className="flex min-h-12 items-center justify-between rounded-xl border border-line bg-surface px-4 font-semibold hover:bg-raised"
+        >
+          <span>WhatsApp thank-yous on hold</span>
+          <span className="flex items-center gap-2">
+            {holds.data && holds.data.length > 0 && <Pill tone="bad">{badgeText(holds.data.length)} on hold</Pill>}
             <span aria-hidden>›</span>
           </span>
         </Link>
