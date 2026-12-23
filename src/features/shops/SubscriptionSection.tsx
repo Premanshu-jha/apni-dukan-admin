@@ -131,15 +131,16 @@ export function SubscriptionSection({ shopId, superAdmin }: { shopId: string; su
     if (checkSent.current) return
     checkSent.current = true
     setChecking(true)
-    setMessage(null)
-    setChecked(null)
+    // The last answer stays till this one is here: taken off at the tap, the buttons would move up under a second tap
     try {
       const r = await adminApi.checkPayment(shopId)
       qc.setQueryData(keys.subscription(shopId), r.subscription)
+      setMessage(null)
       setChecked(checkText(r))
       // Its note on the salon's timeline (the shop page's first entries)
       void qc.invalidateQueries({ queryKey: keys.shop(shopId), exact: true })
     } catch (e) {
+      setChecked(null)
       setMessage({ tone: 'bad', text: paymentToolError(e, 'check') })
       if (isApiError(e, 'NO_AUTOPAY')) void sub.refetch()
     } finally {
