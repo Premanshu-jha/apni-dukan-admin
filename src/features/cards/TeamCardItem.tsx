@@ -1,0 +1,254 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Link } from 'react-router'
+import { adminApi } from '../../api/admin'
+import { explain, isApiError, isNetwork } from '../../api/errors'
+import type { CardOffReason, TeamCard } from '../../api/types'
+import { Photo } from '../../components/Photo'
+import { Banner, Button, Card, Pill, Sheet } from '../../components/ui'
+import { dateTimeIst } from '../../lib/time'
+import { cardWords, designName, KIND_WORDS, OFF_REASONS, offReasons } from './words'
+
+/** What happened to a card just now, said at the top of the list; `undo`: the card to put back. */
+export interface CardNotice {
+  tone: 'good' | 'warn'
+  text: string
+  undo?: TeamCard
+}
+
+const NETWORK_AGAIN = "You're offline or the server can't be reached, so it may or may not have happened. Try again: doing it twice changes nothing."
+const failure = (e: unknown) =>
+  isNetwork(e) ? NETWORK_AGAIN : isApiError(e, 'CARD_NOT_FOUND') ? "This card isn't there any more. Close this and look at the list again." : explain(e)
+
+/** The card as the backend has it now (a colleague may have acted since the list was read); null: gone. */
+async function fresh(card: TeamCard): Promise<TeamCard | null> {
+  return (await adminApi.salonCards(card.shopId)).find((c) => c.id === card.id) ?? null
+}
+
+/** Puts a taken-off card back; says so when a colleague already had. */
+export async function putBack(card: TeamCard): Promise<CardNotice> {
+  const now = await fresh(card)
+  if (now && !now.takenOff) return { tone: 'warn', text: `${card.salonName}: already put back by someone else.` }
+  await adminApi.putBackCard(card.id)
+  return { tone: 'good', text: `${card.salonName}: put back. The owner isn't told; he turns it on again himself.` }
+}
+
+export function useCardsChanged() {
+  const qc = useQueryClient()
+  return () => qc.invalidateQueries({ queryKey: ['admin', 'salon-cards'] })
+}
+
+/** One card: the picture and the words (not drawn as the apps draw it), with what can be done to it. */
+export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamCard; onNotice: (n: CardNotice | null) => void; salonLink?: boolean }) {
+  const changed = useCardsChanged()
+  const [sheet, setSheet] = useState<'off' | 'back' | 'ai' | null>(null)
+  const words = cardWords(card)
+  const done = (n: CardNotice) => {
+    setSheet(null)
+    onNotice(n)
+    void changed()
+  }
+  const name = `${card.salonName}, ${KIND_WORDS[card.kind].toLowerCase()}`
+  return (
+    <Card className="flex flex-col gap-2 text-sm">
+      {salonLink ? (
+        <Link to={`/salon-cards/salon/${encodeURIComponent(card.shopId)}`} className="text-base font-semibold text-link underline [overflow-wrap:anywhere]">
+          {card.salonName}
+        </Link>
+      ) : (
+        <p className="text-base font-semibold [overflow-wrap:anywhere]">{KIND_WORDS[card.kind]}</p>
+      )}
+      <p className="text-muted">
+        {salonLink ? `${KIND_WORDS[card.kind]} · ` : ''}Code {card.shopCode} · {designName(card.design)} · chosen {dateTimeIst(card.createdAt)}
+      </p>
+      <p className="flex flex-wrap gap-2">
+        {card.takenOff ? <Pill tone="bad">Taken off</Pill> : card.current ? <Pill tone={card.on ? 'good' : 'muted'}>{card.on ? 'On' : 'Stopped by owner'}</Pill> : <Pill tone="muted">Earlier card</Pill>}
+        {card.reports > 0 && <Pill tone="warn">{card.reports === 1 ? '1 report' : `${card.reports} reports`}</Pill>}
+        {card.madeWithAi && <Pill tone="muted">Made with AI</Pill>}
+      </p>
+      {card.lastReportAt && <p className="text-muted">Last told {dateTimeIst(card.lastReportAt)}</p>}
+      {card.takenOff && (
+        <p>
+          Taken off {dateTimeIst(card.takenOff.at)}: {OFF_REASONS[card.takenOff.reason] ?? card.takenOff.reason}
+        </p>
+      )}
+      {card.photoUrl ? <Photo url={card.photoUrl} label="Card photo" whole /> : <p className="text-muted">No photo: the design is a drawing.</p>}
+      {words ? (
+        <p className="[overflow-wrap:anywhere]">
+          <span className="text-muted">{words.label}: </span>
+          {words.text}
+        </p>
+      ) : (
+        <p className="text-muted">No words.</p>
+      )}
+      {card.link && (
+        <p className="[overflow-wrap:anywhere]">
+          <span className="text-muted">Link: </span>
+          {card.link.url.startsWith('https://') ? (
+            <a href={card.link.url} target="_blank" rel="noopener noreferrer" className="text-link underline">
+              {card.link.url}
+            </a>
+          ) : (
+            card.link.url
+          )}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {card.takenOff ? (
+          <Button variant="secondary" className="text-sm" aria-label={`Put back: ${name}`} onClick={() => setSheet('back')}>
+            Put back
+          </Button>
+        ) : (
+          <Button variant="danger" className="text-sm" aria-label={`Take off: ${name}`} onClick={() => setSheet('off')}>
+            Take off
+          </Button>
+        )}
+        {card.photoUrl && !card.madeWithAi && (
+          <Button variant="secondary" className="text-sm" aria-label={`Mark as made with AI: ${name}`} onClick={() => setSheet('ai')}>
+            Mark as made with AI
+          </Button>
+        )}
+      </div>
+      {sheet === 'off' && <TakeOffSheet card={card} onClose={() => setSheet(null)} onDone={done} />}
+      {sheet === 'back' && (
+        <ConfirmSheet
+          title="Put this card back?"
+          body="It can go out again, with every card that was taken off with it. The owner isn't told; he turns it on again himself."
+          yes="Yes, put it back"
+          run={() => putBack(card)}
+          onClose={() => setSheet(null)}
+          onDone={done}
+        />
+      )}
+      {sheet === 'ai' && (
+        <ConfirmSheet
+          title="Mark as made with AI?"
+          body={'Every card of this salon with this photo will say "Made with AI", also in messages already sent. It can\'t be undone here.'}
+          yes="Yes, mark it"
+          run={async () => {
+            await adminApi.cardMadeWithAi(card.id)
+            return { tone: 'good', text: `${card.salonName}: the photo now says "Made with AI".` }
+          }}
+          onClose={() => setSheet(null)}
+          onDone={done}
+        />
+      )}
+    </Card>
+  )
+}
+
+function TakeOffSheet({ card, onClose, onDone }: { card: TeamCard; onClose: () => void; onDone: (n: CardNotice) => void }) {
+  const [reason, setReason] = useState<CardOffReason | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const already = (c: TeamCard): CardNotice => ({
+    tone: 'warn',
+    text: `${card.salonName}: someone else had already taken this card off (${OFF_REASONS[c.takenOff!.reason] ?? c.takenOff!.reason}).`,
+  })
+  async function takeOff() {
+    if (busy || !reason) return
+    setBusy(true)
+    setError(null)
+    try {
+      const now = await fresh(card)
+      if (now?.takenOff) return onDone(already(now))
+      const off = await adminApi.takeOffCard(card.id, reason)
+      // Taken off between the look and the call: the backend keeps the first reason
+      if (off.takenOff && off.takenOff.reason !== reason) return onDone(already(off))
+      onDone({ tone: 'good', text: `${card.salonName}: card taken off.${card.current ? ' The owner is told why.' : ''}`, undo: off })
+    } catch (e) {
+      setError(e)
+      setBusy(false)
+    }
+  }
+  return (
+    <Sheet open title={`Take off ${card.salonName}'s card?`} onClose={busy ? () => {} : onClose}>
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-muted">
+          It stops at once everywhere, also in messages already sent. Every card of this salon with the same picture, words or link goes too (for "against our
+          rules": only this one).
+        </p>
+        <fieldset className="flex flex-col gap-1">
+          <legend className="mb-1 text-sm font-medium text-muted">Why? The owner is told.</legend>
+          {offReasons(card).map((r) => (
+            <label key={r} className="flex min-h-11 items-center gap-3 rounded-xl border border-line px-3 text-sm">
+              <input type="radio" name="off-reason" checked={reason === r} onChange={() => setReason(r)} />
+              {OFF_REASONS[r]}
+            </label>
+          ))}
+        </fieldset>
+        {error !== null && <Banner tone="bad">{failure(error)}</Banner>}
+        <Button busy={busy} disabled={!reason} onClick={() => void takeOff()}>
+          Take it off
+        </Button>
+        <Button variant="secondary" disabled={busy} onClick={onClose}>
+          Keep it
+        </Button>
+      </div>
+    </Sheet>
+  )
+}
+
+function ConfirmSheet({ title, body, yes, run, onClose, onDone }: { title: string; body: string; yes: string; run: () => Promise<CardNotice>; onClose: () => void; onDone: (n: CardNotice) => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  async function go() {
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      onDone(await run())
+    } catch (e) {
+      setError(e)
+      setBusy(false)
+    }
+  }
+  return (
+    <Sheet open title={title} onClose={busy ? () => {} : onClose}>
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-muted">{body}</p>
+        {error !== null && <Banner tone="bad">{failure(error)}</Banner>}
+        <Button busy={busy} onClick={() => void go()}>
+          {yes}
+        </Button>
+        <Button variant="secondary" disabled={busy} onClick={onClose}>
+          Not now
+        </Button>
+      </div>
+    </Sheet>
+  )
+}
+
+/** The line at the top after an action, with Undo after a take-off (kept until the page is left or another action). */
+export function CardNoticeBar({ notice, onNotice }: { notice: CardNotice; onNotice: (n: CardNotice | null) => void }) {
+  const changed = useCardsChanged()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  async function undo() {
+    if (busy || !notice.undo) return
+    setBusy(true)
+    setError(null)
+    try {
+      onNotice(await putBack(notice.undo))
+      void changed()
+    } catch (e) {
+      setError(e)
+    }
+    setBusy(false)
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <Banner tone={notice.tone}>
+        <span className="flex flex-wrap items-center justify-between gap-2">
+          <span>{notice.text}</span>
+          {notice.undo && (
+            <Button variant="secondary" className="text-sm" busy={busy} onClick={() => void undo()}>
+              Undo
+            </Button>
+          )}
+        </span>
+      </Banner>
+      {error !== null && <Banner tone="bad">{failure(error)}</Banner>}
+    </div>
+  )
+}
