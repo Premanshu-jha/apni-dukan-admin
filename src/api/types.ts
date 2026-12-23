@@ -1831,7 +1831,7 @@ export interface TeamCheck {
   salonName: string
   shopCode: number
   kind: CardKind
-  why: 'ASKED' | 'NO_ANSWER' | 'SPEAKS' | 'TAKEN_OFF'
+  why: 'ASKED' | 'NO_ANSWER' | 'SPEAKS' | 'TAKEN_OFF' | 'QR_CODE'
   /** What the check said, when the owner asked us to look again. */
   refused: { part: CardPart; reason: string } | null
   /** The parts to look at; the others were fine before. */

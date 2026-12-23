@@ -32,6 +32,12 @@ export function Checks() {
     void qc.invalidateQueries({ queryKey: keys.cardChecks })
   }
 
+  const takenOff = () => {
+    setAsking(null)
+    setNotice({ tone: 'warn', text: 'We took a card with the same picture, words or link off. Put that back first, from the Taken off tab.' })
+    void qc.invalidateQueries({ queryKey: keys.cardChecks })
+  }
+
   if (list.isPending) return <Loading />
   if (!data) return <ErrorState message={explain(list.error)} onRetry={() => void list.refetch()} />
   return (
@@ -85,7 +91,7 @@ export function Checks() {
       {asking && 'unlock' in asking && <UnlockSheet picture={asking.unlock} onClose={() => setAsking(null)} onDone={done} onGone={over} />}
       {asking && 'lock' in asking && <LockSheet check={asking.lock} onClose={() => setAsking(null)} onDone={done} onOver={over} />}
       {asking && 'allow' in asking && <AllowSheet salon={asking.allow} onClose={() => setAsking(null)} onDone={done} />}
-      {asking && 'check' in asking && <DecideSheet check={asking.check} yes={asking.yes} onClose={() => setAsking(null)} onDone={done} onOver={over} />}
+      {asking && 'check' in asking && <DecideSheet check={asking.check} yes={asking.yes} onClose={() => setAsking(null)} onDone={done} onOver={over} onTakenOff={takenOff} />}
     </>
   )
 }
@@ -93,7 +99,7 @@ export function Checks() {
 const failure = (e: unknown) =>
   isNetwork(e) ? "You're offline or the server can't be reached, so it may or may not have happened. Try again: if it did, you'll be told it is decided already." : explain(e)
 
-function DecideSheet({ check, yes, onClose, onDone, onOver }: { check: TeamCheck; yes: boolean; onClose: () => void; onDone: (a: TeamChecks, text: string) => void; onOver: () => void }) {
+function DecideSheet({ check, yes, onClose, onDone, onOver, onTakenOff }: { check: TeamCheck; yes: boolean; onClose: () => void; onDone: (a: TeamChecks, text: string) => void; onOver: () => void; onTakenOff: () => void }) {
   const [ai, setAi] = useState(false)
   const [part, setPart] = useState<CardPart | null>(check.checked.length === 1 ? check.checked[0] : null)
   const [reason, setReason] = useState<string | null>(null)
@@ -108,6 +114,8 @@ function DecideSheet({ check, yes, onClose, onDone, onOver }: { check: TeamCheck
       else onDone(await adminApi.cardCheckNo(check.id, part!, reason!), `${check.salonName}: refused. The owner is told why.`)
     } catch (e) {
       if (isApiError(e, 'CHECK_OVER') || isApiError(e, 'CHECK_NOT_FOUND')) return onOver()
+      // A card with the same was taken off meanwhile: this one has left the list, and that one is put back first
+      if (isApiError(e, 'CARD_TAKEN_OFF')) return onTakenOff()
       setError(e)
       setBusy(false)
     }

@@ -326,6 +326,7 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 - Once a card is taken off it leaves the reported list: Undo, or the **Taken off** tab (`/salon-cards/taken-off`, what
   our team took off in the last 30 days, with Put back).
 - **It's fine** puts a reported card away; it comes back, marked "Reported again", when someone else reports it.
+- A "yes" on a card whose like our team took off says to put that one back first.
 - After an action the answer is brought to the screen and has the focus; **Show it** focuses the picture.
 
 ### Unreleased — round 2026-12: support chat, notifications, salon checks (backend `feat/round-2026-12` ce338d5)

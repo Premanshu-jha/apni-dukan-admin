@@ -284,3 +284,14 @@ test('after an action far down the list the answer is on the screen and has the 
   await expect.poll(() => page.evaluate(inFocus)).toContain('locked away')
 })
 
+test('to decide: yes on a card whose like was taken off is said, and the list is read again', async ({ page, context, api }) => {
+  api.cardChecks!.checks = [check({ why: 'QR_CODE', refused: null, sameOff: true })]
+  await signedIn(context, api)
+  await page.goto('/salon-cards/checks')
+  await expect(page.getByText('look whether a real code is among them')).toBeVisible()
+  await page.getByRole('button', { name: 'Let it go on: Shine Salon' }).click()
+  await page.getByRole('button', { name: 'Yes, let it go on' }).click()
+  await expect(page.getByText(/Put that back first, from the Taken off tab/)).toBeVisible()
+  await expect(page.getByText('Nothing to decide')).toBeVisible()
+})
+

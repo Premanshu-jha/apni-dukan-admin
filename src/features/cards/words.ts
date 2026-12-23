@@ -47,6 +47,7 @@ export const WHY_WORDS: Record<TeamCheck['why'], string> = {
   ASKED: 'The owner says our refusal is a mistake.',
   NO_ANSWER: "The check couldn't be done for a day.",
   SPEAKS: 'The picture or words talk to the checker: look with care.',
+  QR_CODE: 'Many corner marks, as a QR code has: look whether a real code is among them.',
   TAKEN_OFF: 'The check found nothing, but we took a picture or words of this salon off in the last 30 days: compare.',
 }
 

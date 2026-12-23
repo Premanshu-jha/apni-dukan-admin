@@ -1103,7 +1103,9 @@ export class MockApi {
       if (decide) {
         const at = checks.checks.findIndex((c) => c.id === decide[1])
         if (at < 0) return fail(409, 'CHECK_OVER', 'This was decided already, or the owner chose something else.')
+        const sameOff = (checks.checks[at] as unknown as Json).sameOff && decide[2] === 'yes'
         checks.checks.splice(at, 1)
+        if (sameOff) return fail(409, 'CARD_TAKEN_OFF', 'We took a card with the same picture, words or link off. Put that back first.')
         return ok(200, checks)
       }
       const allow = p.match(/^\/admin\/salon-cards\/checks\/allow\/([^/]+)$/)
