@@ -1081,7 +1081,19 @@ export class MockApi {
         const unanswered = (c: Json) => !c.fineAt || String(c.lastReportAt) > String(c.fineAt)
         return ok(200, this.cards.filter((c) => (c.reports as number) > 0 && !c.takenOff && unanswered(c)).sort((a, b) => String(b.lastReportAt).localeCompare(String(a.lastReportAt))).slice(0, 50))
       }
-      if (p === '/admin/salon-cards' && method === 'GET') return ok(200, this.cards.filter((c) => c.shopId === url.searchParams.get('shopId')))
+      if (p === '/admin/salon-cards/waiting') {
+        // What nobody looked at first, then the other hidden ones; 50 a page
+        const unseen = (c: Json) => (c.reports as number) > 0 && (!c.fineAt || String(c.lastReportAt) > String(c.fineAt))
+        const all = this.cards.filter((c) => !c.takenOff && (unseen(c) || c.hiddenAt)).sort((a, b) => Number(unseen(b)) - Number(unseen(a)))
+        const page = Number(url.searchParams.get('page') ?? 1)
+        return ok(200, { cards: all.slice((page - 1) * 50, page * 50), total: all.length, page, perPage: 50 })
+      }
+      if (p === '/admin/salon-cards' && method === 'GET') {
+        const code = url.searchParams.get('shopCode')
+        if (code === null) return ok(200, this.cards.filter((c) => c.shopId === url.searchParams.get('shopId')))
+        const found = this.cards.filter((c) => String(c.shopCode) === code)
+        return found.length ? ok(200, found) : fail(404, 'SALON_NOT_FOUND', 'No such salon.')
+      }
       if (p === '/admin/salon-cards/checks') return ok(200, { ...checks, locked: isSuper ? (checks.locked ?? []) : [] })
       const look = p.match(/^\/admin\/salon-cards\/checks\/([^/]+)\/(show|lock)$/)
       if (look && method === 'POST') {
@@ -1121,7 +1133,12 @@ export class MockApi {
         if (!has[body.reason]) return invalid({ reason: 'this card has none' })
         card.takenOff ??= { at: new Date().toISOString(), reason: body.reason }
       } else if (act[2] === 'fine') {
-        if (String(card.lastReportAt) <= String(body.lastReportAt)) card.fineAt = new Date().toISOString()
+        // As the backend: a card with reports is marked fine only with the time of the last one that was seen
+        if (card.lastReportAt && !body.lastReportAt) return invalid({ lastReportAt: 'required' })
+        if (String(card.lastReportAt) <= String(body.lastReportAt)) {
+          card.fineAt = new Date().toISOString()
+          card.hiddenAt = null
+        }
       } else if (act[2] === 'put-back') card.takenOff = null
       else if (act[2] === 'lock') {
         if (card.design !== 0) return invalid({ cardId: 'no picture of the owner' })

@@ -73,6 +73,7 @@ export function App() {
               <Route path="/salon-cards/checks" element={<SalonCards which="decide" />} />
               <Route path="/salon-cards/taken-off" element={<SalonCards which="off" />} />
               <Route path="/salon-cards/salon/:shopId" element={<OneSalonCards />} />
+              <Route path="/salon-cards/code/:code" element={<OneSalonCards />} />
             </Route>
             <Route path="/more" element={<More />} />
             <Route element={<SuperAdminOnly />}>

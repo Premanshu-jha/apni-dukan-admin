@@ -38,7 +38,7 @@ export function More() {
   const cardsMine = handlesTickets(me.adminRole, me.designation)
   const reported = useReportedCards(cardsMine)
   const checks = useCardChecks(cardsMine)
-  const cardsWaiting = (reported.data?.length ?? 0) + (checks.data?.checks.length ?? 0)
+  const cardsWaiting = (reported.data?.total ?? 0) + (checks.data?.checks.length ?? 0)
   return (
     <Page title="More">
       <Card className="flex flex-col gap-1">

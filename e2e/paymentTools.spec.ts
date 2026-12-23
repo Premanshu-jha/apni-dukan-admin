@@ -79,7 +79,7 @@ test('Check payment again (D7): a missed payment applied once, then nothing miss
 
   api.slow.set('/check-payment', 300)
   await section.getByRole('button', { name: 'Check payment again' }).dblclick()
-  const found = section.getByRole('status')
+  const found = section.getByRole('status').filter({ hasText: 'Checked' })
   await expect(found).toContainText('Checked 3 paid payments at Razorpay: 3 were missed and are applied now')
   await expect(found).toContainText(/pay_St0p \(to \d{1,2} \w{3} \d{4}\): charged after AutoPay was stopped: it is going back in full/)
   await expect(found).toContainText(/pay_N1x2y3z4 \(to \d{1,2} \w{3} \d{4}\): counted: it pays its month/)
