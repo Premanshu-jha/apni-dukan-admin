@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
  * A photo from the backend (its link lasts a few minutes). Tap to see it full screen. A link that has run out
  * says so instead of showing a broken image.
  */
-export function Photo({ url, label, className = '' }: { url: string | null; label: string; className?: string }) {
+export function Photo({ url, label, className = '', whole = false }: { url: string | null; label: string; className?: string; whole?: boolean }) {
   const [open, setOpen] = useState(false)
   const [broken, setBroken] = useState<string | null>(null)
   const thumb = useRef<HTMLButtonElement>(null)
@@ -60,7 +60,7 @@ export function Photo({ url, label, className = '' }: { url: string | null; labe
         aria-label={`${label}, tap to enlarge`}
         className={`block w-full overflow-hidden rounded-xl border border-line ${className}`}
       >
-        <img src={url} alt={label} onError={() => setBroken(url)} className="aspect-[4/3] w-full bg-raised object-cover" />
+        <img src={url} alt={label} onError={() => setBroken(url)} className={`aspect-[4/3] w-full bg-raised ${whole ? 'object-contain' : 'object-cover'}`} />
       </button>
       {open && (
         <div role="dialog" aria-modal="true" aria-label={label} className="fixed inset-0 z-50 flex flex-col bg-scrim/95" onClick={() => setOpen(false)}>

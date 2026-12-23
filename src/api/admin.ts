@@ -60,6 +60,10 @@ import type {
   Brand,
   SalonLevel,
   SalonSubscription,
+  CardOffReason,
+  CardPart,
+  TeamCard,
+  TeamChecks,
 } from './types'
 import type { Decision } from '../lib/rules'
 
@@ -151,6 +155,20 @@ export const adminApi = {
   whatsAppHolds: () => api<WhatsAppHold[]>('GET', `${A}/whatsapp/holds`),
   /** Super admins: a held salon's thank-yous go again; `released` is how many were waiting (0: none any more). */
   releaseWhatsAppHold: (shopId: string) => write<{ released: number }>('POST', `${A}/whatsapp/holds/${encodeURIComponent(shopId)}/release`, {}),
+  /** Support and super admins: cards customers told us about, not taken off, the latest first, at most 50. */
+  reportedCards: () => api<TeamCard[]>('GET', `${A}/salon-cards/reported`),
+  /** A salon's cards: those now, and those sent in the last 90 days, at most 50. */
+  salonCards: (shopId: string) => api<TeamCard[]>('GET', `${A}/salon-cards?shopId=${encodeURIComponent(shopId)}`),
+  /** Off everywhere at once; taking off twice changes nothing. 404 CARD_NOT_FOUND. */
+  takeOffCard: (cardId: string, reason: CardOffReason) => write<TeamCard>('POST', `${A}/salon-cards/${encodeURIComponent(cardId)}/take-off`, { reason }),
+  putBackCard: (cardId: string) => write<TeamCard>('POST', `${A}/salon-cards/${encodeURIComponent(cardId)}/put-back`),
+  cardMadeWithAi: (cardId: string) => write<TeamCard>('POST', `${A}/salon-cards/${encodeURIComponent(cardId)}/made-with-ai`),
+  /** Own pictures and words a person must decide on, the longest waiting first; and the stopped salons. */
+  cardChecks: () => api<TeamChecks>('GET', `${A}/salon-cards/checks`),
+  /** These three answer the whole list again. 404 CHECK_NOT_FOUND, 409 CHECK_OVER. */
+  cardCheckYes: (id: string, madeWithAi: boolean) => write<TeamChecks>('POST', `${A}/salon-cards/checks/${encodeURIComponent(id)}/yes`, { madeWithAi }),
+  cardCheckNo: (id: string, part: CardPart, reason: string) => write<TeamChecks>('POST', `${A}/salon-cards/checks/${encodeURIComponent(id)}/no`, { part, reason }),
+  allowCardSalon: (shopId: string) => write<TeamChecks>('POST', `${A}/salon-cards/checks/allow/${encodeURIComponent(shopId)}`),
   /** Super admins (backend #155): payment items only a person can finish, oldest first. */
   byHand: () => api<ByHandItem[]>('GET', `${A}/subscriptions/by-hand`),
   /** Done by hand (`note` 3 to 200 characters, on the salon's timeline): 204; 400 VALIDATION_FAILED, 404 NOT_WAITING. */
@@ -425,6 +443,9 @@ export const keys = {
   subscriptionRefundsFailing: ['admin', 'subscriptions', 'refunds', 'failing'] as const,
   subscriptionsWaiting: ['admin', 'subscriptions', 'waiting'] as const,
   byHand: ['admin', 'subscriptions', 'by-hand'] as const,
+  reportedCards: ['admin', 'salon-cards', 'reported'] as const,
+  salonCards: (shopId: string) => ['admin', 'salon-cards', 'salon', shopId] as const,
+  cardChecks: ['admin', 'salon-cards', 'checks'] as const,
   whatsAppHealth: ['admin', 'tickets', 'whatsapp'] as const,
   away: ['admin', 'tickets', 'away'] as const,
   ticketSearch: (q: string, requester: string | null) => ['admin', 'tickets', 'search', q, requester] as const,
@@ -627,6 +648,18 @@ export function useWalkInWhatsAppLive() {
 /** Salons held by the WhatsApp safety brake (super admins), read again every 30 seconds while in front. */
 export function useWhatsAppHolds(enabled = true) {
   return useQuery({ queryKey: keys.whatsAppHolds, queryFn: adminApi.whatsAppHolds, enabled, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
+}
+
+export function useReportedCards(enabled = true) {
+  return useQuery({ queryKey: keys.reportedCards, queryFn: adminApi.reportedCards, enabled, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
+}
+
+export function useSalonCards(shopId: string) {
+  return useQuery({ queryKey: keys.salonCards(shopId), queryFn: () => adminApi.salonCards(shopId), staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
+}
+
+export function useCardChecks(enabled = true) {
+  return useQuery({ queryKey: keys.cardChecks, queryFn: adminApi.cardChecks, enabled, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
 }
 
 /** The More menu's alert for failing refunds (super admins only). */
