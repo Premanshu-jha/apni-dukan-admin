@@ -424,6 +424,12 @@ export class MockApi {
   walkInWhatsAppLive: boolean | null = false
   /** Salons the WhatsApp safety brake holds (`waiting`: the held thank-yous a release lets go, what it answers: backend 0a61987, 0 when none waited even if a hold ended) */
   whatsAppHolds: Array<{ shopId: string; day: string; yeses: number; heldAt: string; waiting: number }> = []
+  /** Salons' own cards (AdminSalonCardController), as TeamCard; newest reports first is worked out on the way out. */
+  cards: Json[] = []
+  /** null: an older backend (404 on every salon-cards call). */
+  cardChecks: { on: boolean; checks: Json[]; stopped: Json[]; usdSpentToday: number; usdPerDay: number; limitReached: boolean; problem: string | null } | null = {
+    on: true, checks: [], stopped: [], usdSpentToday: 0, usdPerDay: 2, limitReached: false, problem: null,
+  }
   /** Stop AutoPay leaves the cancel unconfirmed by Razorpay: autoPayStopPending on its answer and the GET (backend #124). */
   stopAutoPayPending = false
   /** Stop AutoPay leaves a Google Play stop unconfirmed by Google (googlePlayStopPending, backend e42a052). */
@@ -1061,6 +1067,40 @@ export class MockApi {
       if (at < 0) return ok(200, { released: 0 })
       const [gone] = this.whatsAppHolds.splice(at, 1)
       return ok(200, { released: gone.waiting })
+    }
+
+    // ---------- salons' own cards (AdminSalonCardController): support people and super admins ----------
+    if (p.startsWith('/admin/salon-cards')) {
+      const checks = this.cardChecks
+      if (checks === null) return fail(404, 'NOT_FOUND', 'Not found.')
+      if (!(isSuper || (this.user.adminRole === 'ADMIN' && this.user.designation === 'SUPPORT'))) return fail(403, 'SUPPORT_ONLY', 'Only support can do this.')
+      if (p === '/admin/salon-cards/reported') {
+        return ok(200, this.cards.filter((c) => (c.reports as number) > 0 && !c.takenOff).sort((a, b) => String(b.lastReportAt).localeCompare(String(a.lastReportAt))).slice(0, 50))
+      }
+      if (p === '/admin/salon-cards' && method === 'GET') return ok(200, this.cards.filter((c) => c.shopId === url.searchParams.get('shopId')))
+      if (p === '/admin/salon-cards/checks') return ok(200, checks)
+      const decide = p.match(/^\/admin\/salon-cards\/checks\/([^/]+)\/(yes|no)$/)
+      if (decide) {
+        const at = checks.checks.findIndex((c) => c.id === decide[1])
+        if (at < 0) return fail(409, 'CHECK_OVER', 'This was decided already, or the owner chose something else.')
+        checks.checks.splice(at, 1)
+        return ok(200, checks)
+      }
+      const allow = p.match(/^\/admin\/salon-cards\/checks\/allow\/([^/]+)$/)
+      if (allow) {
+        checks.stopped = checks.stopped.filter((s) => s.shopId !== allow[1])
+        return ok(200, checks)
+      }
+      const act = p.match(/^\/admin\/salon-cards\/([^/]+)\/(take-off|put-back|made-with-ai)$/)
+      const card = act && this.cards.find((c) => c.id === act[1])
+      if (!act || !card) return fail(404, 'CARD_NOT_FOUND', 'No such card.')
+      if (act[2] === 'take-off') {
+        const has: Record<string, unknown> = { PICTURE: card.photoUrl, WORDS: card.words, LINK: card.link, RULES: true }
+        if (!has[body.reason]) return invalid({ reason: 'this card has none' })
+        card.takenOff ??= { at: new Date().toISOString(), reason: body.reason }
+      } else if (act[2] === 'put-back') card.takenOff = null
+      else card.madeWithAi = true
+      return ok(200, card)
     }
 
     // ---------- support tickets (TicketService) ----------

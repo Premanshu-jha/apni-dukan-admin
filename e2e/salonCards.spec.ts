@@ -1,0 +1,174 @@
+import { expect, signedIn, test } from './helpers'
+import { PHOTOS, type MockApi } from './mockApi'
+
+/* Salons' own cards: what customers told us about, take off and put back, and what a person must decide. */
+
+const HOUR = 3_600_000
+const at = (hoursAgo: number) => new Date(Date.now() - hoursAgo * HOUR).toISOString()
+const PHOTO = `${PHOTOS}/card.png`
+
+function card(api: MockApi, over: Record<string, unknown> = {}) {
+  const c = {
+    id: 'card1', shopId: 'shop-a', salonName: 'శ్రీ వెంకటేశ్వర బ్యూటీ పార్లర్ అండ్ హెయిర్ స్టూడియో', shopCode: 1042, kind: 'NEXT_VISIT', design: 0, line: null,
+    words: 'Half price for friends this week', photoUrl: PHOTO, madeWithAi: false,
+    link: { site: 'YOUTUBE', page: 'VIDEO', url: 'https://www.youtube.com/watch?v=k3XvR8mNq2s' },
+    current: true, on: true, createdAt: at(72), takenOff: null, reports: 2, lastReportAt: at(1), ...over,
+  }
+  api.cards.push(c)
+  return c
+}
+
+const fits = () => document.documentElement.scrollWidth <= innerWidth
+
+test('support: the reported list, a take-off with its reason, and Undo', async ({ page, context, api }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  card(api)
+  await signedIn(context, api, 'ADMIN')
+  api.user = { ...api.user, designation: 'SUPPORT' }
+  await page.goto('/more')
+  const link = page.getByRole('link', { name: /Salon cards/ })
+  await expect(link).toContainText('1 to look at')
+  await link.click()
+  const list = page.getByRole('list', { name: 'Reported cards' })
+  await expect(list).toContainText('2 reports')
+  await expect(list).toContainText('Half price for friends this week')
+  await expect(list.getByRole('img', { name: 'Card photo' })).toBeAttached()
+  expect(await page.evaluate(fits)).toBe(true)
+
+  await page.getByRole('button', { name: /^Take off:/ }).click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByRole('button', { name: 'Take it off' })).toBeDisabled()
+  await sheet.getByRole('radio', { name: "The words aren't right to show" }).check()
+  await sheet.getByRole('button', { name: 'Take it off' }).click()
+  await expect(page.getByText(/card taken off\. The owner is told why\./)).toBeVisible()
+  await expect(page.getByText('Nothing reported')).toBeVisible()
+  expect(api.calls.filter((c) => c.path.endsWith('/take-off')).map((c) => c.body)).toEqual([{ reason: 'WORDS' }])
+
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByText(/put back\. The owner isn't told/)).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Reported cards' })).toBeVisible()
+})
+
+test('a colleague already took it off: said, nothing sent', async ({ page, context, api }) => {
+  const c = card(api)
+  await signedIn(context, api)
+  await page.goto('/salon-cards')
+  await page.getByRole('button', { name: /^Take off:/ }).click()
+  c.takenOff = { at: at(0), reason: 'PICTURE' } as never
+  await page.getByRole('radio', { name: 'It is against our rules for cards' }).check()
+  await page.getByRole('button', { name: 'Take it off' }).click()
+  await expect(page.getByText(/someone else had already taken this card off \(The picture isn't right to show\)/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0)
+  expect(api.calls.filter((x) => x.path.endsWith('/take-off'))).toHaveLength(0)
+})
+
+test("a salon's cards: put back, marked as made with AI, and only the reasons the card has", async ({ page, context, api }) => {
+  card(api, { takenOff: { at: at(3), reason: 'LINK' } })
+  card(api, { id: 'card2', kind: 'BIRTHDAY', design: 6, line: 'WARM', words: null, photoUrl: null, link: null, reports: 0, lastReportAt: null })
+  await signedIn(context, api)
+  await page.goto('/salon-cards/salon/shop-a')
+  const items = page.getByRole('list', { name: "This salon's cards" }).getByRole('listitem')
+  await expect(items).toHaveCount(2)
+  await expect(items.first()).toContainText("The video or page it links to isn't right to show")
+  await expect(items.nth(1)).toContainText('Warm wishes')
+
+  await items.nth(1).getByRole('button', { name: /^Take off:/ }).click()
+  await expect(page.getByRole('dialog').getByRole('radio')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Keep it' }).click()
+
+  await items.first().getByRole('button', { name: /^Put back:/ }).click()
+  await page.getByRole('button', { name: 'Yes, put it back' }).click()
+  await expect(page.getByText(/put back\./)).toBeVisible()
+
+  await items.first().getByRole('button', { name: /^Mark as made with AI:/ }).click()
+  await page.getByRole('button', { name: 'Yes, mark it' }).click()
+  await expect(items.first()).toContainText('Made with AI')
+})
+
+test('failed to load, then tried again; a take-off with no network keeps the reason chosen', async ({ page, context, api }) => {
+  card(api)
+  api.failOnce.set('/salon-cards/reported', { status: 500, code: 'INTERNAL', message: 'Something broke.' })
+  await signedIn(context, api)
+  await page.goto('/salon-cards')
+  // The list reads again by itself once; a second failure would show the button
+  const again = page.getByRole('button', { name: 'Try again' })
+  const take = page.getByRole('button', { name: /^Take off:/ })
+  await expect(again.or(take)).toBeVisible({ timeout: 10_000 })
+  if (await again.isVisible()) await again.click()
+  await take.click()
+  await page.getByRole('radio', { name: "The picture isn't right to show" }).check()
+  api.offline = true
+  await page.getByRole('button', { name: 'Take it off' }).click()
+  await expect(page.getByRole('dialog').getByText(/may or may not have happened/)).toBeVisible()
+  await expect(page.getByRole('radio', { name: "The picture isn't right to show" })).toBeChecked()
+  api.offline = false
+  await page.getByRole('button', { name: 'Take it off' }).click()
+  await expect(page.getByText(/card taken off/)).toBeVisible()
+})
+
+const check = (over: Record<string, unknown> = {}) => ({
+  id: 'ch1', shopId: 'shop-a', salonName: 'Shine Salon', shopCode: 1042, kind: 'NEXT_VISIT', why: 'ASKED',
+  refused: { part: 'PICTURE', reason: 'COPIED' }, checked: ['PICTURE', 'WORDS'], photoUrl: PHOTO, words: 'New chairs', madeWithAi: false,
+  createdAt: at(8), since: at(5), ...over,
+})
+
+test('to decide: refuse with a reason for that part; show with the AI mark; a stopped salon with a locked picture', async ({ page, context, api }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  api.cardChecks!.checks = [check(), check({ id: 'ch2', salonName: 'Royal Cuts', why: 'NO_ANSWER', refused: null, checked: ['PICTURE'], words: null })]
+  api.cardChecks!.stopped = [{ shopId: 'shop-z', salonName: 'Style Point', shopCode: 1050, refusals: 5, locked: true }]
+  api.cardChecks!.problem = 'CREDIT'
+  await signedIn(context, api)
+  await page.goto('/salon-cards?list=decide')
+  await expect(page.getByText('The AI refuses our account: no credit left.')).toBeVisible()
+  await expect(page.getByText('The check said, about the picture: looks taken from a website')).toBeVisible()
+  expect(await page.evaluate(fits)).toBe(true)
+
+  await page.getByRole('button', { name: 'Refuse: Shine Salon' }).click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('button', { name: 'Words' }).click()
+  await expect(sheet.getByRole('radio', { name: 'Has a QR code' })).toHaveCount(0)
+  await sheet.getByRole('radio', { name: 'Names another salon' }).check()
+  await sheet.getByRole('button', { name: 'Refuse it' }).click()
+  await expect(page.getByText('Shine Salon: refused. The owner is told why.')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Show it: Royal Cuts' }).click()
+  await page.getByRole('checkbox', { name: /Made with AI/ }).check()
+  await page.getByRole('button', { name: 'Yes, show it' }).click()
+  await expect(page.getByText('Nothing to decide')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Allow again: Style Point' }).click()
+  await expect(page.getByRole('button', { name: 'Yes, allow' })).toBeDisabled()
+  await page.getByRole('checkbox', { name: /written procedure/ }).check()
+  await page.getByRole('button', { name: 'Yes, allow' }).click()
+  await expect(page.getByText('Style Point: may add its own pictures and words again.')).toBeVisible()
+  expect(api.calls.filter((c) => /\/(yes|no)$/.test(c.path)).map((c) => c.body)).toEqual([{ part: 'WORDS', reason: 'OTHER_SALON' }, { madeWithAi: true }])
+})
+
+test('to decide: a colleague decided first', async ({ page, context, api }) => {
+  api.cardChecks!.checks = [check()]
+  await signedIn(context, api)
+  await page.goto('/salon-cards?list=decide')
+  await page.getByRole('button', { name: 'Show it: Shine Salon' }).click()
+  api.cardChecks!.checks = []
+  await page.getByRole('button', { name: 'Yes, show it' }).click()
+  await expect(page.getByText(/Someone else decided this/)).toBeVisible()
+  await expect(page.getByText('Nothing to decide')).toBeVisible()
+})
+
+test('a field agent has no link and no page; an older backend shows no link', async ({ page, context, api }) => {
+  await signedIn(context, api, 'ADMIN')
+  await page.goto('/more')
+  await expect(page.getByRole('heading', { name: 'More' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Salon cards/ })).toHaveCount(0)
+  await page.goto('/salon-cards')
+  await expect(page.getByRole('heading', { name: 'Salon cards' })).toHaveCount(0)
+})
+
+test('an older backend: no link on More, and the address says why', async ({ page, context, api }) => {
+  api.cardChecks = null
+  await signedIn(context, api)
+  await page.goto('/more')
+  await expect(page.getByRole('link', { name: /Salon cards/ })).toHaveCount(0)
+  await page.goto('/salon-cards')
+  await expect(page.getByText('The backend needs its update before this page works.')).toBeVisible()
+})
