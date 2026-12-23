@@ -311,6 +311,12 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 
 ## Changelog
 
+### Unreleased — ads to new people, and hidden cards (the backend goes live first)
+
+- Salon cards names a salon's ad "Ad to new people" ("My salon", "Our prices" or the owner's own picture).
+- The waiting list comes a page at a time with its total: what nobody has looked at first, then the other hidden ones. A hidden card says "Hidden from everybody until you decide"; "It's fine" shows it again, for that card only.
+- Find a salon's cards by its salon code.
+
 ### Unreleased — salons' own cards (the backend goes live first)
 
 - **Salon cards** (under More, for support people and super admins): the cards customers told us about, newest report

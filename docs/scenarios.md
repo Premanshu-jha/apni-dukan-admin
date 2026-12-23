@@ -969,3 +969,12 @@ Licence rows above (a salon's trade licence, its check, "Check again", the follo
 | SC14 | Taken off lately | `GET …/salon-cards/taken-off` | The list of the last 30 days, with Put back | backend part C | e2e:salonCards "taken off lately…" | OK-tested |
 | SC15 | An action far down the list; Show it | — | The answer and Undo are on screen with the focus; the picture gets the focus | — | e2e:salonCards "after an action far down…" | OK-tested |
 | SC16 | Yes on a card whose like was taken off; a picture with QR-like marks | `POST …/yes` 409 `CARD_TAKEN_OFF`; `why` `QR_CODE` | "Put that back first"; the list is read again; why it is there is said | backend part C | e2e:salonCards "to decide: yes on a card whose like…" | OK-tested |
+
+## Ads to new people and hidden cards — 2026-12-24
+| Case | Expected | Test |
+|---|---|---|
+| A hidden ad with no report left | Named "Ad to new people"; said hidden; "It's fine" takes it off the list | e2e:salonCards "hidden cards are said so" |
+| More than 50 waiting | Total shown; next and back a page | e2e:salonCards "the waiting list comes 50 at a time" |
+| Find by salon code; a code of no salon | That salon's cards; "No salon with that code" | e2e:salonCards "the waiting list comes 50 at a time" |
+| A backend without the paged list | The first 50 of the reported list | by hand |
+

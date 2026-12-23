@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TeamCard } from '../../api/types'
-import { cardWords, designName, offReasons, refusalsFor, refusalText } from './words'
+import { cardWords, designName, KIND_WORDS, offReasons, refusalsFor, refusalText } from './words'
 
 const card: TeamCard = {
   id: 'c1', shopId: 's1', salonName: 'Shine', shopCode: 1042, kind: 'NEXT_VISIT', design: 2, line: 'CHAIR', words: null,
@@ -20,6 +20,12 @@ describe('salon card words', () => {
     expect(designName(0)).toBe("Owner's own picture")
     expect(designName(12)).toBe('Design 12')
     expect(refusalText('NEW_CODE')).toBe('NEW_CODE')
+  })
+
+  it('names the ad to new people, its two designs and its lines', () => {
+    expect(KIND_WORDS.NEW_PEOPLE).toBe('Ad to new people')
+    expect([designName(20), designName(21)]).toEqual(['My salon', 'Our prices'])
+    expect(cardWords({ ...card, kind: 'NEW_PEOPLE', line: 'NEW_HERE' })?.text).toBe('New here? Come and see us.')
   })
 
   it('has no picture-only reason for words', () => {

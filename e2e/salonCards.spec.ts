@@ -295,3 +295,37 @@ test('to decide: yes on a card whose like was taken off is said, and the list is
   await expect(page.getByText('Nothing to decide')).toBeVisible()
 })
 
+test('hidden cards are said so, an ad is named, and "It\'s fine" shows it again', async ({ page, context, api }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  card(api, { id: 'ad1', kind: 'NEW_PEOPLE', design: 21, words: null, photoUrl: null, link: null, reports: 0, lastReportAt: null, fineAt: null, hiddenAt: at(1) })
+  await signedIn(context, api, 'ADMIN')
+  api.user = { ...api.user, designation: 'SUPPORT' }
+  await page.goto('/salon-cards')
+  const list = page.getByRole('list', { name: 'Reported cards' })
+  await expect(list).toContainText('Ad to new people')
+  await expect(list).toContainText('Our prices')
+  await expect(list).toContainText("Hidden. Nobody's report is left.")
+  await expect(page.getByText('1 to look at', { exact: true })).toBeVisible()
+  expect(await page.evaluate(fits)).toBe(true)
+  await page.getByRole('button', { name: /^It's fine:/ }).click()
+  await expect(page.getByText(/marked fine/)).toBeVisible()
+  await expect(page.getByText('Nothing reported')).toBeVisible()
+})
+
+test('the waiting list comes 50 at a time, and a salon is found by its code', async ({ page, context, api }) => {
+  for (let i = 0; i < 51; i++) card(api, { id: `c${i}`, salonName: `Salon ${i}`, shopCode: 2000 + i, shopId: `shop-${i}`, photoUrl: null, design: 2, line: 'CHAIR', words: null, link: null, fineAt: null })
+  await signedIn(context, api, 'ADMIN')
+  api.user = { ...api.user, designation: 'SUPPORT' }
+  await page.goto('/salon-cards')
+  await expect(page.getByText('51 to look at', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect(page.getByText('Page 2 of 2')).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Reported cards' }).getByRole('listitem')).toHaveCount(1)
+
+  await page.getByLabel('Find a salon by its code').fill('2007')
+  await page.getByRole('button', { name: 'Find' }).click()
+  await expect(page.getByRole('heading', { name: 'Cards: Salon 7' })).toBeVisible()
+  await page.goto('/salon-cards/code/999999')
+  await expect(page.getByText('No salon with that code')).toBeVisible()
+})
+
