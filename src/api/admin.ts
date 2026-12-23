@@ -168,6 +168,14 @@ export const adminApi = {
   /** These three answer the whole list again. 404 CHECK_NOT_FOUND, 409 CHECK_OVER. */
   cardCheckYes: (id: string, madeWithAi: boolean) => write<TeamChecks>('POST', `${A}/salon-cards/checks/${encodeURIComponent(id)}/yes`, { madeWithAi }),
   cardCheckNo: (id: string, part: CardPart, reason: string) => write<TeamChecks>('POST', `${A}/salon-cards/checks/${encodeURIComponent(id)}/no`, { part, reason }),
+  /** The link to a picture that is not loaded by itself (`hidden`). */
+  cardCheckShow: (id: string) => write<{ photoUrl: string }>('POST', `${A}/salon-cards/checks/${encodeURIComponent(id)}/show`),
+  /** Nobody can open the picture any more. */
+  cardCheckLock: (id: string) => write<TeamChecks>('POST', `${A}/salon-cards/checks/${encodeURIComponent(id)}/lock`),
+  /** The same for a card with the owner's own picture; takes it off everywhere. */
+  lockCard: (cardId: string) => write<TeamCard>('POST', `${A}/salon-cards/${encodeURIComponent(cardId)}/lock`),
+  /** Super admins only. */
+  unlockCardPicture: (pictureId: string, why: string) => write<TeamChecks>('POST', `${A}/salon-cards/locked/${encodeURIComponent(pictureId)}/unlock`, { why }),
   allowCardSalon: (shopId: string) => write<TeamChecks>('POST', `${A}/salon-cards/checks/allow/${encodeURIComponent(shopId)}`),
   /** Super admins (backend #155): payment items only a person can finish, oldest first. */
   byHand: () => api<ByHandItem[]>('GET', `${A}/subscriptions/by-hand`),

@@ -1829,12 +1829,14 @@ export interface TeamCheck {
   salonName: string
   shopCode: number
   kind: CardKind
-  why: 'ASKED' | 'NO_ANSWER' | 'SPEAKS'
+  why: 'ASKED' | 'NO_ANSWER' | 'SPEAKS' | 'TAKEN_OFF'
   /** What the check said, when the owner asked us to look again. */
   refused: { part: CardPart; reason: string } | null
   /** The parts to look at; the others were fine before. */
   checked: CardPart[]
   photoUrl: string | null
+  /** Nobody has looked, or it was found indecent, violent or unsure: photoUrl is null until it is asked for. */
+  hidden: boolean
   words: string | null
   madeWithAi: boolean
   createdAt: string
@@ -1851,10 +1853,23 @@ export interface StoppedCardSalon {
   locked: boolean
 }
 
+/** A picture nobody can open any more; listed for super admins, without a link. */
+export interface LockedCardPicture {
+  pictureId: string
+  shopId: string
+  salonName: string | null
+  shopCode: number
+  why: 'CHILD' | 'NO_LOOK' | 'TEAM'
+  lockedAt: string
+  storageKey: string
+}
+
 export interface TeamChecks {
   on: boolean
   checks: TeamCheck[]
   stopped: StoppedCardSalon[]
+  /** Empty for support people. */
+  locked: LockedCardPicture[]
   usdSpentToday: number
   usdPerDay: number
   limitReached: boolean

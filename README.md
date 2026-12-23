@@ -316,8 +316,11 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 - **Salon cards** (under More, for support people and super admins): the cards customers told us about, newest report
   first, each with its salon, its picture, its words and its link. Take one off with a reason (the owner is told why),
   Undo, put back, and mark a picture as made with AI. A super admin also opens one salon's cards from its business page.
-- **To decide** (same page): own pictures and words a person must decide, with yes or a refusal with its reason, the
-  checker's limit and problems, and the salons whose own pictures were stopped.
+- **To decide** (`/salon-cards/checks`): own pictures and words a person must decide, with yes or a refusal with its
+  reason, the checker's limit and problems, and the salons whose own pictures were stopped. A picture nobody has checked
+  stays hidden until someone asks to see it. **Lock it** puts away what may be a sexual picture of a child: nobody can
+  open it any more; super admins see the locked ones (never the picture) and can unlock one with a reason.
+- Notifications about a reported or waiting card open these two pages.
 - On a backend without this yet, More shows no link.
 - A take-off refreshes first, so a card a colleague already took off keeps their reason.
 - Once a card is taken off it leaves the reported list: a support person has Undo, a super admin finds it on the

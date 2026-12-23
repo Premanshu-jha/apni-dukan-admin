@@ -165,7 +165,7 @@ describe('notifications', () => {
 
   it('a tap with the website closed opens the page', async () => {
     const { self, fire } = loadWorker()
-    for (const url of [ticket.url, '/tickets', '/tickets/callbacks', '/shops', '/shops/ab-1', '/payments/refunds', '/payments/by-hand']) {
+    for (const url of [ticket.url, '/tickets', '/tickets/callbacks', '/shops', '/shops/ab-1', '/payments/refunds', '/payments/by-hand', '/salon-cards', '/salon-cards/checks']) {
       await fire('notificationclick', tap(url))
       expect(self.clients.openWindow).toHaveBeenLastCalledWith(ORIGIN + url)
     }

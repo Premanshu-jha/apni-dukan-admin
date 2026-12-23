@@ -1,4 +1,4 @@
-import type { CardKind, CardOffReason, CardPart, TeamCard, TeamCheck } from '../../api/types'
+import type { CardKind, CardOffReason, CardPart, LockedCardPicture, TeamCard, TeamCheck } from '../../api/types'
 
 /* What the codes of a salon's card mean, in the team's words (backend part-c: designs, lines, reasons). */
 
@@ -47,7 +47,17 @@ export const WHY_WORDS: Record<TeamCheck['why'], string> = {
   ASKED: 'The owner says our refusal is a mistake.',
   NO_ANSWER: "The check couldn't be done for a day.",
   SPEAKS: 'The picture or words talk to the checker: look with care.',
+  TAKEN_OFF: 'The check found nothing, but we took a picture or words of this salon off in the last 30 days: compare.',
 }
+
+export const LOCKED_WHY: Record<LockedCardPicture['why'], string> = {
+  CHILD: 'May be a sexual picture of a child.',
+  NO_LOOK: 'The AI refused to look at it; that proves nothing about the owner.',
+  TEAM: 'Our team locked it.',
+}
+
+/** What is asked once before a picture is locked away. */
+export const LOCK_ASK = 'Only for what may be a sexual picture of a child. Nobody can open it any more, and the super admins are told.'
 
 const BOTH: CardPart[] = ['PICTURE', 'WORDS']
 const PICTURE: CardPart[] = ['PICTURE']
@@ -65,6 +75,7 @@ const REFUSALS: Array<{ code: string; parts: CardPart[]; text: string }> = [
   { code: 'QR_CODE', parts: PICTURE, text: 'Has a QR code' },
   { code: 'TOO_DARK', parts: PICTURE, text: 'Too dark to be sure what it shows' },
   { code: 'NOT_CLEAR', parts: PICTURE, text: "Isn't clear, or too far away" },
+  { code: 'PRICE', parts: BOTH, text: 'A price or a discount: it belongs in Offers' },
   { code: 'UNSURE', parts: BOTH, text: "Couldn't be sure it's right to show" },
   { code: 'OTHER', parts: BOTH, text: "Isn't right to show on a card" },
 ]

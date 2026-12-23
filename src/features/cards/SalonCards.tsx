@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useParams, useSearchParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { useCardChecks, useReportedCards, useSalonCards } from '../../api/admin'
 import { explain, isApiError } from '../../api/errors'
 import { Tabs } from '../../components/Tabs'
@@ -13,10 +13,9 @@ const words = (e: unknown) => (missing(e) ? 'The backend needs its update before
 
 type Which = 'reported' | 'decide'
 
-/** /salon-cards (support people and super admins): cards customers told us about, and what a person must decide. */
-export function SalonCards() {
-  const [params, setParams] = useSearchParams()
-  const which: Which = params.get('list') === 'decide' ? 'decide' : 'reported'
+/** /salon-cards and /salon-cards/checks (support people and super admins): what customers told us about, and what a person must decide. */
+export function SalonCards({ which = 'reported' }: { which?: Which }) {
+  const navigate = useNavigate()
   const reported = useReportedCards()
   const checks = useCardChecks()
   const count = (n: number | undefined) => (n ? ` (${n})` : '')
@@ -25,7 +24,7 @@ export function SalonCards() {
       <Tabs
         label="Which list"
         value={which}
-        onChange={(v) => setParams(v === 'decide' ? { list: 'decide' } : {}, { replace: true })}
+        onChange={(v) => navigate(v === 'decide' ? '/salon-cards/checks' : '/salon-cards', { replace: true })}
         options={[
           { value: 'reported', label: `Reported${count(reported.data?.length)}` },
           { value: 'decide', label: `To decide${count(checks.data?.checks.length)}` },

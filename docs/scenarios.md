@@ -959,5 +959,9 @@ Licence rows above (a salon's trade licence, its check, "Check again", the follo
 | SC4 | No network while taking off | no answer | The sheet stays with the reason chosen and says it may or may not have happened | — | e2e:salonCards "failed to load…" | OK-tested |
 | SC5 | A person must decide (yes, no with a reason, made with AI) | `GET …/checks`, `POST …/checks/{id}/yes` or `/no` | Refusals offered fit the part (picture or words) | — | e2e:salonCards "to decide: refuse…" | OK-tested |
 | SC6 | Someone else decided it first, or the owner chose something else | 409 `CHECK_OVER` | Says so and reads the list again | — | e2e:salonCards "to decide: a colleague…" | OK-tested |
-| SC7 | A salon stopped from adding its own pictures; the locked case | `POST …/checks/allow/{shopId}` | Allow again; a locked one needs a tick for the written procedure | — | e2e:salonCards "to decide: refuse…" | OK-tested |
+| SC7 | A salon stopped from adding its own pictures; the locked case | `POST …/checks/allow/{shopId}` | Allow again; with a locked picture there is no button (409 `SALON_LOCKED` said, list read again) | — | e2e:salonCards "to decide: refuse…" | OK-tested |
 | SC8 | A field agent, or an older backend | 403 / 404 | No link; the address shows nothing of the cards | — | e2e:salonCards "a field agent…", "an older backend…" | OK-tested |
+| SC9 | A picture nobody has checked | `hidden: true`, `POST …/show` | Grey box; loads only on "Show it"; can't be let on unseen | — | e2e:salonCards "a hidden picture…" | OK-tested |
+| SC10 | Lock a picture, from a check or a card | `POST …/checks/{id}/lock`, `…/{cardId}/lock` | Asked once; super admins are told | — | e2e:salonCards "a hidden picture…", "a card with the owner's own picture…" | OK-tested |
+| SC11 | Locked pictures, and unlock | `locked[]`, `POST …/locked/{id}/unlock {why}` | Super admins only; no link or picture; a reason is needed | — | e2e:salonCards "a hidden picture…" | OK-tested |
+| SC12 | A notification about a card | `TEAM_CARD_REPORTED`, `TEAM_CARD_CHECK` | Opens the list it is about; the list is read again | — | unit:sw (pages) | OK-tested |

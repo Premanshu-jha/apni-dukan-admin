@@ -7,7 +7,7 @@ import type { CardOffReason, TeamCard } from '../../api/types'
 import { Photo } from '../../components/Photo'
 import { Banner, Button, Card, Pill, Sheet } from '../../components/ui'
 import { dateTimeIst } from '../../lib/time'
-import { cardWords, designName, KIND_WORDS, OFF_REASONS, offReasons } from './words'
+import { cardWords, designName, KIND_WORDS, LOCK_ASK, OFF_REASONS, offReasons } from './words'
 
 /** What happened to a card just now, said at the top of the list; `undo`: the card to put back. */
 export interface CardNotice {
@@ -41,7 +41,7 @@ export function useCardsChanged() {
 /** One card: the picture and the words (not drawn as the apps draw it), with what can be done to it. */
 export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamCard; onNotice: (n: CardNotice | null) => void; salonLink?: boolean }) {
   const changed = useCardsChanged()
-  const [sheet, setSheet] = useState<'off' | 'back' | 'ai' | null>(null)
+  const [sheet, setSheet] = useState<'off' | 'back' | 'ai' | 'lock' | null>(null)
   const words = cardWords(card)
   const done = (n: CardNotice) => {
     setSheet(null)
@@ -72,7 +72,7 @@ export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamC
           Taken off {dateTimeIst(card.takenOff.at)}: {OFF_REASONS[card.takenOff.reason] ?? card.takenOff.reason}
         </p>
       )}
-      {card.photoUrl ? <Photo url={card.photoUrl} label="Card photo" whole /> : <p className="text-muted">No photo: the design is a drawing.</p>}
+      {card.photoUrl ? <Photo url={card.photoUrl} label="Card photo" whole /> : <p className="text-muted">{card.design === 0 ? 'No picture to show: it is gone or locked away.' : 'No photo: the design is a drawing.'}</p>}
       {words ? (
         <p className="[overflow-wrap:anywhere]">
           <span className="text-muted">{words.label}: </span>
@@ -103,12 +103,30 @@ export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamC
             Take off
           </Button>
         )}
+        {card.design === 0 && card.photoUrl && (
+          <Button variant="danger" className="text-sm" aria-label={`Lock it: ${name}`} onClick={() => setSheet('lock')}>
+            Lock it
+          </Button>
+        )}
         {card.photoUrl && !card.madeWithAi && (
           <Button variant="secondary" className="text-sm" aria-label={`Mark as made with AI: ${name}`} onClick={() => setSheet('ai')}>
             Mark as made with AI
           </Button>
         )}
       </div>
+      {sheet === 'lock' && (
+        <ConfirmSheet
+          title="Lock this picture?"
+          body={`${LOCK_ASK} Every card with it is taken off.`}
+          yes="Yes, lock it"
+          run={async () => {
+            await adminApi.lockCard(card.id)
+            return { tone: 'good', text: `${card.salonName}: the picture is locked away. The super admins are told.` }
+          }}
+          onClose={() => setSheet(null)}
+          onDone={done}
+        />
+      )}
       {sheet === 'off' && <TakeOffSheet card={card} onClose={() => setSheet(null)} onDone={done} />}
       {sheet === 'back' && (
         <ConfirmSheet
@@ -189,7 +207,7 @@ function TakeOffSheet({ card, onClose, onDone }: { card: TeamCard; onClose: () =
   )
 }
 
-function ConfirmSheet({ title, body, yes, run, onClose, onDone }: { title: string; body: string; yes: string; run: () => Promise<CardNotice>; onClose: () => void; onDone: (n: CardNotice) => void }) {
+export function ConfirmSheet({ title, body, yes, run, onClose, onDone }: { title: string; body: string; yes: string; run: () => Promise<CardNotice>; onClose: () => void; onDone: (n: CardNotice) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   async function go() {
