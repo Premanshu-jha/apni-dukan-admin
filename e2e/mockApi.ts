@@ -1121,7 +1121,7 @@ export class MockApi {
         if (!has[body.reason]) return invalid({ reason: 'this card has none' })
         card.takenOff ??= { at: new Date().toISOString(), reason: body.reason }
       } else if (act[2] === 'fine') {
-        if (String(card.lastReportAt) === body.lastReportAt) card.fineAt = new Date().toISOString()
+        if (String(card.lastReportAt) <= String(body.lastReportAt)) card.fineAt = new Date().toISOString()
       } else if (act[2] === 'put-back') card.takenOff = null
       else if (act[2] === 'lock') {
         if (card.design !== 0) return invalid({ cardId: 'no picture of the owner' })
