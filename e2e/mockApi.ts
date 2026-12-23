@@ -1133,6 +1133,8 @@ export class MockApi {
         if (!has[body.reason]) return invalid({ reason: 'this card has none' })
         card.takenOff ??= { at: new Date().toISOString(), reason: body.reason }
       } else if (act[2] === 'fine') {
+        // As the backend: a card with reports is marked fine only with the time of the last one that was seen
+        if (card.lastReportAt && !body.lastReportAt) return invalid({ lastReportAt: 'required' })
         if (String(card.lastReportAt) <= String(body.lastReportAt)) {
           card.fineAt = new Date().toISOString()
           card.hiddenAt = null

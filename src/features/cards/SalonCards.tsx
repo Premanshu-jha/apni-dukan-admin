@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useCardChecks, useReportedCards, useSalonCards, useTakenOffCards } from '../../api/admin'
 import { explain, isApiError } from '../../api/errors'
@@ -67,6 +67,23 @@ function Reported() {
   const [page, setPage] = useState(1)
   const list = useReportedCards(true, page)
   const [notice, setNotice] = useState<CardNotice | null>(null)
+  // The last page emptied (the last card marked fine or taken off): back to the last one there is
+  const pages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.perPage)) : null
+  if (pages !== null && page > pages) setPage(pages)
+  // Another page starts at its top, not at the end where the button was
+  const heading = useRef<HTMLParagraphElement>(null)
+  const turned = useRef(false)
+  const there = list.data !== undefined
+  useEffect(() => {
+    if (!turned.current || !there) return
+    turned.current = false
+    heading.current?.focus({ preventScroll: true })
+    heading.current?.scrollIntoView?.({ block: 'start' })
+  }, [page, there])
+  const turn = (to: number) => {
+    turned.current = true
+    setPage(to)
+  }
   if (list.isPending) return <Loading />
   if (!list.data) return <ErrorState message={words(list.error)} onRetry={() => void list.refetch()} />
   return (
@@ -74,7 +91,11 @@ function Reported() {
       {list.isError && <Banner tone="warn">Couldn't refresh: {explain(list.error)} This may be out of date.</Banner>}
       {notice && <CardNoticeBar notice={notice} onNotice={setNotice} />}
       <p className="text-sm text-muted">Cards customers told us about. Look, then take off what isn't right to show. What they wrote is in their support chat.</p>
-      {list.data.total > 0 && <p className="text-sm font-semibold">{list.data.total} to look at</p>}
+      {list.data.total > 0 && (
+        <p ref={heading} tabIndex={-1} className="scroll-mt-20 text-sm font-semibold outline-none!">
+          {list.data.total} to look at
+        </p>
+      )}
       {list.data.cards.length === 0 && page === 1 ? (
         <EmptyState title="Nothing reported" body="No card is waiting for a look." />
       ) : (
@@ -88,13 +109,13 @@ function Reported() {
       )}
       {(page > 1 || list.data.total > list.data.perPage) && (
         <nav aria-label="Pages" className="flex items-center justify-between gap-2">
-          <Button variant="secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>
+          <Button variant="secondary" disabled={page === 1} onClick={() => turn(page - 1)}>
             Back a page
           </Button>
           <span className="text-sm text-muted">
-            Page {page} of {Math.max(1, Math.ceil(list.data.total / list.data.perPage))}
+            Page {page} of {pages}
           </span>
-          <Button variant="secondary" disabled={page * list.data.perPage >= list.data.total} onClick={() => setPage(page + 1)}>
+          <Button variant="secondary" disabled={page * list.data.perPage >= list.data.total} onClick={() => turn(page + 1)}>
             Next page
           </Button>
         </nav>

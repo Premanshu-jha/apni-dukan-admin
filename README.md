@@ -315,6 +315,8 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 
 - Salon cards names a salon's ad "Ad to new people" ("My salon", "Our prices" or the owner's own picture).
 - The waiting list comes a page at a time with its total: what nobody has looked at first, then the other hidden ones. A hidden card says "Hidden from everybody until you decide"; "It's fine" shows it again, for that card only.
+- A hidden card's label says "Hidden"; another page of the waiting list starts at its top, and an emptied last page goes back one.
+- A double tap on **Check payment again** no longer opens the salon's cards: the last answer stays until the new one.
 - Find a salon's cards by its salon code.
 
 ### Unreleased — salons' own cards (the backend goes live first)

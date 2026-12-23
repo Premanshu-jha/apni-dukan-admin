@@ -976,5 +976,10 @@ Licence rows above (a salon's trade licence, its check, "Check again", the follo
 | A hidden ad with no report left | Named "Ad to new people"; said hidden; "It's fine" takes it off the list | e2e:salonCards "hidden cards are said so" |
 | More than 50 waiting | Total shown; next and back a page | e2e:salonCards "the waiting list comes 50 at a time" |
 | Find by salon code; a code of no salon | That salon's cards; "No salon with that code" | e2e:salonCards "the waiting list comes 50 at a time" |
+| Next page; the last card of the last page marked fine | The new page starts at its total, focused; an emptied page goes back to the last there is | e2e:salonCards "the waiting list comes 50 at a time" |
+| A hidden card, with and without a report left | Pill "Hidden", never "On"; "It's fine" sends the last report's time, or none | e2e:salonCards "a hidden card is "Hidden"" |
+| A check held because another card of his is hidden | Says to look at that one first | e2e:salonCards "a card held because another" |
+| A backend without the paged waiting list | The reported cards, as before, no page buttons | e2e:salonCards "a backend without the paged list" |
+| A double tap on Check payment again | One check; the last answer stays till the new one, so nothing moves under the second tap | e2e:paymentTools "Check payment again" |
 | A backend without the paged list | The first 50 of the reported list | by hand |
 

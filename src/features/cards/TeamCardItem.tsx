@@ -103,7 +103,7 @@ export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamC
         {salonLink ? `${KIND_WORDS[card.kind]} · ` : ''}Code {card.shopCode} · {designName(card.design)} · chosen {dateTimeIst(card.createdAt)}
       </p>
       <p className="flex flex-wrap gap-2">
-        {card.takenOff ? <Pill tone="bad">Taken off</Pill> : card.current ? <Pill tone={card.on ? 'good' : 'muted'}>{card.on ? 'On' : 'Stopped by owner'}</Pill> : <Pill tone="muted">Earlier card</Pill>}
+        {card.takenOff ? <Pill tone="bad">Taken off</Pill> : hidden ? <Pill tone="warn">Hidden</Pill> : card.current ? <Pill tone={card.on ? 'good' : 'muted'}>{card.on ? 'On' : 'Stopped by owner'}</Pill> : <Pill tone="muted">Earlier card</Pill>}
         {card.reports > 0 && <Pill tone="warn">{card.reports === 1 ? '1 report' : `${card.reports} reports`}</Pill>}
         {card.madeWithAi && <Pill tone="muted">Made with AI</Pill>}
       </p>
@@ -138,7 +138,7 @@ export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamC
         </p>
       )}
       {fineError !== null && <Banner tone="bad">{failure(fineError)}</Banner>}
-      {canSayFine && <p className="text-muted">"It's fine" is for this card only, and others with nothing else of his on them.</p>}
+      {canSayFine && <p className="text-muted">It's fine counts for this card. His other cards stay hidden if they carry something you haven't seen here.</p>}
       <div className="flex flex-wrap gap-2">
         {canSayFine && (
           <Button variant="secondary" className="text-sm" busy={saying} aria-label={`It's fine: ${name}`} onClick={() => void fine()}>
