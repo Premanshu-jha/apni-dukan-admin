@@ -311,6 +311,18 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 
 ## Changelog
 
+### Unreleased — salons' own cards (the backend goes live first)
+
+- **Salon cards** (under More, for support people and super admins): the cards customers told us about, newest report
+  first, each with its salon, its picture, its words and its link. Take one off with a reason (the owner is told why),
+  Undo, put back, and mark a picture as made with AI. A super admin also opens one salon's cards from its business page.
+- **To decide** (same page): own pictures and words a person must decide, with yes or a refusal with its reason, the
+  checker's limit and problems, and the salons whose own pictures were stopped.
+- On a backend without this yet, More shows no link.
+- A take-off refreshes first, so a card a colleague already took off keeps their reason.
+- Once a card is taken off it leaves the reported list: a support person has Undo, a super admin finds it on the
+  business page.
+
 ### Unreleased — round 2026-12: support chat, notifications, salon checks (backend `feat/round-2026-12` ce338d5)
 
 Goes live right after the backend: until then a new salon can't be approved (409 `OWNER_NOT_CHECKED`). With an older backend the

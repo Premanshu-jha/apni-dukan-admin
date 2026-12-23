@@ -948,3 +948,16 @@ Licence rows above (a salon's trade licence, its check, "Check again", the follo
 | R48 | Release a held salon | `POST /admin/whatsapp/holds/{shopId}/release` → `{released: n}`, n = the held thank-yous let go (backend 0a61987; 0 when none waited, even if a hold ended) | A question first ("can't be undone", Not yet releases nothing); then "Shine Salon: 61 thank-yous go now."; the salon leaves the list; 0 released (none waited, or someone else released it): "Shine Salon: hold ended. No thank-yous were waiting." | e2e:whatsAppHolds "super admins…", "nothing on hold…"; unit:whatsAppHolds | OK-tested |
 | R49 | Anyone but a super admin; the role changed meanwhile | 403 `SUPER_ADMIN_ONLY` | No link, and the page is not theirs; a release refused is moved off the page by the role re-read, nothing is released; the refusal's words: "Only a super admin can release a salon. Ask one to do it." | e2e:whatsAppHolds; unit:whatsAppHolds | OK-tested |
 | R50 | A ticket's walk-in visit has no booking number | `visit.bookingNo` null | The visit card and the "About:" line show the date and time only, no trailing "·" | e2e:supportChat "a walk-in's visit…" | OK-tested |
+
+## Salons' own cards (More → Salon cards)
+
+| # | Scenario | What the API answers | What the screen shows | Backend test | App test | Verdict |
+|---|---|---|---|---|---|---|
+| SC1 | Customers told us about a card | `GET /admin/salon-cards/reported` | More shows "N to look at"; the list shows salon, reports, picture, words, link | AdminSalonCardController | e2e:salonCards "support: the reported list…" | OK-tested |
+| SC2 | Take a card off, then Undo | `POST …/{id}/take-off {reason}`, `…/put-back` | Only the reasons the card has; a note with Undo; the owner is told of a take-off, not of the undo | — | e2e:salonCards "support…", "a salon's cards…" | OK-tested |
+| SC3 | A colleague took it off first | the card comes back with `takenOff` | Says whose reason stands; nothing is sent | — | e2e:salonCards "a colleague already took it off…" | OK-tested |
+| SC4 | No network while taking off | no answer | The sheet stays with the reason chosen and says it may or may not have happened | — | e2e:salonCards "failed to load…" | OK-tested |
+| SC5 | A person must decide (yes, no with a reason, made with AI) | `GET …/checks`, `POST …/checks/{id}/yes` or `/no` | Refusals offered fit the part (picture or words) | — | e2e:salonCards "to decide: refuse…" | OK-tested |
+| SC6 | Someone else decided it first, or the owner chose something else | 409 `CHECK_OVER` | Says so and reads the list again | — | e2e:salonCards "to decide: a colleague…" | OK-tested |
+| SC7 | A salon stopped from adding its own pictures; the locked case | `POST …/checks/allow/{shopId}` | Allow again; a locked one needs a tick for the written procedure | — | e2e:salonCards "to decide: refuse…" | OK-tested |
+| SC8 | A field agent, or an older backend | 403 / 404 | No link; the address shows nothing of the cards | — | e2e:salonCards "a field agent…", "an older backend…" | OK-tested |
