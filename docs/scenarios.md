@@ -965,3 +965,6 @@ Licence rows above (a salon's trade licence, its check, "Check again", the follo
 | SC10 | Lock a picture, from a check or a card | `POST …/checks/{id}/lock`, `…/{cardId}/lock` | Asked once; super admins are told | — | e2e:salonCards "a hidden picture…", "a card with the owner's own picture…" | OK-tested |
 | SC11 | Locked pictures, and unlock | `locked[]`, `POST …/locked/{id}/unlock {why}` | Super admins only; no link or picture; a reason is needed | — | e2e:salonCards "a hidden picture…" | OK-tested |
 | SC12 | A notification about a card | `TEAM_CARD_REPORTED`, `TEAM_CARD_CHECK` | Opens the list it is about; the list is read again | — | unit:sw (pages) | OK-tested |
+| SC13 | It's fine on a reported card | `POST …/{cardId}/fine {lastReportAt}` | Leaves the list; "Reported again. We looked at it on…" when it comes back; stays if a report came meanwhile | backend part C | e2e:salonCards "it's fine…" | OK-tested |
+| SC14 | Taken off lately | `GET …/salon-cards/taken-off` | The list of the last 30 days, with Put back | backend part C | e2e:salonCards "taken off lately…" | OK-tested |
+| SC15 | An action far down the list; Show it | — | The answer and Undo are on screen with the focus; the picture gets the focus | — | e2e:salonCards "after an action far down…" | OK-tested |

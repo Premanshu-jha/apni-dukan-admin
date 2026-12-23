@@ -323,8 +323,10 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 - Notifications about a reported or waiting card open these two pages.
 - On a backend without this yet, More shows no link.
 - A take-off refreshes first, so a card a colleague already took off keeps their reason.
-- Once a card is taken off it leaves the reported list: a support person has Undo, a super admin finds it on the
-  business page.
+- Once a card is taken off it leaves the reported list: Undo, or the **Taken off** tab (`/salon-cards/taken-off`, what
+  our team took off in the last 30 days, with Put back).
+- **It's fine** puts a reported card away; it comes back, marked "Reported again", when someone else reports it.
+- After an action the answer is brought to the screen and has the focus; **Show it** focuses the picture.
 
 ### Unreleased — round 2026-12: support chat, notifications, salon checks (backend `feat/round-2026-12` ce338d5)
 

@@ -1820,6 +1820,8 @@ export interface TeamCard {
   /** How many people told us about it; never who. */
   reports: number
   lastReportAt: string | null
+  /** When our team last said "It's fine"; an older backend doesn't send it. */
+  fineAt?: string | null
 }
 
 /** A card's own picture or words the check left to our team. */

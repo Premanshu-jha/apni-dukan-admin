@@ -217,3 +217,70 @@ test('an older backend: no link on More, and the address says why', async ({ pag
   await page.goto('/salon-cards')
   await expect(page.getByText('The backend needs its update before this page works.')).toBeVisible()
 })
+
+/* The screen review of 23 Dec (M7, M8, M9). */
+
+test("it's fine: off the reported list, and back when someone reports it again", async ({ page, context, api }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  const told = at(1)
+  const c = card(api, { fineAt: null, lastReportAt: told })
+  await signedIn(context, api)
+  await page.goto('/salon-cards')
+  await page.getByRole('button', { name: /^It's fine:/ }).click()
+  await expect(page.getByText(/marked fine\. It comes back if someone reports it again/)).toBeVisible()
+  await expect(page.getByText('Nothing reported')).toBeVisible()
+  expect(api.calls.filter((x) => x.path.endsWith('/fine')).map((x) => x.body)).toEqual([{ lastReportAt: told }])
+
+  c.lastReportAt = new Date(Date.now() + 60_000).toISOString()
+  await page.reload()
+  await expect(page.getByRole('list', { name: 'Reported cards' })).toContainText(/Reported again\. We looked at it on/)
+  // A report that comes while he looks keeps it in the list
+  c.lastReportAt = new Date(Date.now() + 120_000).toISOString()
+  await page.getByRole('button', { name: /^It's fine:/ }).click()
+  await expect(page.getByText(/reported it again while you were looking/)).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Reported cards' })).toBeVisible()
+})
+
+test('taken off lately: the list, and one put back', async ({ page, context, api }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  card(api, { fineAt: null, takenOff: { at: at(2), reason: 'WORDS' } })
+  await signedIn(context, api)
+  await page.goto('/salon-cards')
+  await page.getByRole('tab', { name: 'Taken off' }).click()
+  await expect(page).toHaveURL(/\/salon-cards\/taken-off$/)
+  const list = page.getByRole('list', { name: 'Taken off cards' })
+  await expect(list).toContainText("The words aren't right to show")
+  await expect(list.getByRole('button', { name: /^It's fine:/ })).toHaveCount(0)
+  expect(await page.evaluate(fits)).toBe(true)
+  await list.getByRole('button', { name: /^Put back:/ }).click()
+  await page.getByRole('button', { name: 'Yes, put it back' }).click()
+  await expect(page.getByText(/put back\. The owner isn't told/)).toBeVisible()
+  await expect(page.getByText('Nothing taken off')).toBeVisible()
+})
+
+test('after an action far down the list the answer is on the screen and has the focus; Show it focuses the picture', async ({ page, context, api }) => {
+  await page.setViewportSize({ width: 360, height: 640 })
+  card(api)
+  card(api, { id: 'card2' })
+  card(api, { id: 'card3' })
+  await signedIn(context, api)
+  await page.goto('/salon-cards')
+  await page.getByRole('button', { name: /^Take off:/ }).last().click()
+  await page.getByRole('radio', { name: 'It is against our rules for cards' }).check()
+  await page.getByRole('button', { name: 'Take it off' }).click()
+  const undo = page.getByRole('button', { name: 'Undo' })
+  await expect(undo).toBeInViewport()
+  const inFocus = () => document.activeElement?.textContent ?? ''
+  await expect.poll(() => page.evaluate(inFocus)).toContain('card taken off')
+  await undo.click()
+  await expect.poll(() => page.evaluate(inFocus)).toContain('put back')
+
+  api.cardChecks!.checks = [check({ photoUrl: null, hidden: true })]
+  await page.goto('/salon-cards/checks')
+  await page.getByRole('button', { name: 'Show the picture: Shine Salon' }).click()
+  await expect(page.getByRole('group', { name: 'The picture' })).toBeFocused()
+  await page.getByRole('button', { name: 'Lock it: Shine Salon' }).click()
+  await page.getByRole('button', { name: 'Yes, lock it' }).click()
+  await expect.poll(() => page.evaluate(inFocus)).toContain('locked away')
+})
+

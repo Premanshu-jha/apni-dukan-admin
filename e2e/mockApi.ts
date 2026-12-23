@@ -1074,8 +1074,12 @@ export class MockApi {
       const checks = this.cardChecks
       if (checks === null) return fail(404, 'NOT_FOUND', 'Not found.')
       if (!(isSuper || (this.user.adminRole === 'ADMIN' && this.user.designation === 'SUPPORT'))) return fail(403, 'SUPPORT_ONLY', 'Only support can do this.')
+      if (p === '/admin/salon-cards/taken-off') {
+        return ok(200, this.cards.filter((c) => c.takenOff).slice(0, 50))
+      }
       if (p === '/admin/salon-cards/reported') {
-        return ok(200, this.cards.filter((c) => (c.reports as number) > 0 && !c.takenOff).sort((a, b) => String(b.lastReportAt).localeCompare(String(a.lastReportAt))).slice(0, 50))
+        const unanswered = (c: Json) => !c.fineAt || String(c.lastReportAt) > String(c.fineAt)
+        return ok(200, this.cards.filter((c) => (c.reports as number) > 0 && !c.takenOff && unanswered(c)).sort((a, b) => String(b.lastReportAt).localeCompare(String(a.lastReportAt))).slice(0, 50))
       }
       if (p === '/admin/salon-cards' && method === 'GET') return ok(200, this.cards.filter((c) => c.shopId === url.searchParams.get('shopId')))
       if (p === '/admin/salon-cards/checks') return ok(200, { ...checks, locked: isSuper ? (checks.locked ?? []) : [] })
@@ -1107,13 +1111,15 @@ export class MockApi {
         checks.stopped = checks.stopped.filter((s) => s.shopId !== allow[1])
         return ok(200, checks)
       }
-      const act = p.match(/^\/admin\/salon-cards\/([^/]+)\/(take-off|put-back|made-with-ai|lock)$/)
+      const act = p.match(/^\/admin\/salon-cards\/([^/]+)\/(take-off|put-back|made-with-ai|lock|fine)$/)
       const card = act && this.cards.find((c) => c.id === act[1])
       if (!act || !card) return fail(404, 'CARD_NOT_FOUND', 'No such card.')
       if (act[2] === 'take-off') {
         const has: Record<string, unknown> = { PICTURE: card.photoUrl, WORDS: card.words, LINK: card.link, RULES: true }
         if (!has[body.reason]) return invalid({ reason: 'this card has none' })
         card.takenOff ??= { at: new Date().toISOString(), reason: body.reason }
+      } else if (act[2] === 'fine') {
+        if (String(card.lastReportAt) === body.lastReportAt) card.fineAt = new Date().toISOString()
       } else if (act[2] === 'put-back') card.takenOff = null
       else if (act[2] === 'lock') {
         if (card.design !== 0) return invalid({ cardId: 'no picture of the owner' })

@@ -157,6 +157,10 @@ export const adminApi = {
   releaseWhatsAppHold: (shopId: string) => write<{ released: number }>('POST', `${A}/whatsapp/holds/${encodeURIComponent(shopId)}/release`, {}),
   /** Support and super admins: cards customers told us about, not taken off, the latest first, at most 50. */
   reportedCards: () => api<TeamCard[]>('GET', `${A}/salon-cards/reported`),
+  /** What our team took off in the last 30 days and can still put back, the latest first, at most 50. */
+  takenOffCards: () => api<TeamCard[]>('GET', `${A}/salon-cards/taken-off`),
+  /** "It's fine": off the reported list until someone tells us again. `lastReportAt` exactly as the list gave it. */
+  cardFine: (cardId: string, lastReportAt: string) => write<TeamCard>('POST', `${A}/salon-cards/${encodeURIComponent(cardId)}/fine`, { lastReportAt }),
   /** A salon's cards: those now, and those sent in the last 90 days, at most 50. */
   salonCards: (shopId: string) => api<TeamCard[]>('GET', `${A}/salon-cards?shopId=${encodeURIComponent(shopId)}`),
   /** Off everywhere at once; taking off twice changes nothing. 404 CARD_NOT_FOUND. */
@@ -452,6 +456,7 @@ export const keys = {
   subscriptionsWaiting: ['admin', 'subscriptions', 'waiting'] as const,
   byHand: ['admin', 'subscriptions', 'by-hand'] as const,
   reportedCards: ['admin', 'salon-cards', 'reported'] as const,
+  takenOffCards: ['admin', 'salon-cards', 'taken-off'] as const,
   salonCards: (shopId: string) => ['admin', 'salon-cards', 'salon', shopId] as const,
   cardChecks: ['admin', 'salon-cards', 'checks'] as const,
   whatsAppHealth: ['admin', 'tickets', 'whatsapp'] as const,
@@ -660,6 +665,10 @@ export function useWhatsAppHolds(enabled = true) {
 
 export function useReportedCards(enabled = true) {
   return useQuery({ queryKey: keys.reportedCards, queryFn: adminApi.reportedCards, enabled, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
+}
+
+export function useTakenOffCards() {
+  return useQuery({ queryKey: keys.takenOffCards, queryFn: adminApi.takenOffCards, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
 }
 
 export function useSalonCards(shopId: string) {

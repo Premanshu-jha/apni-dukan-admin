@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { adminApi, keys, useCardChecks } from '../../api/admin'
 import { explain, isApiError, isNetwork } from '../../api/errors'
@@ -7,6 +7,7 @@ import type { CardPart, LockedCardPicture, StoppedCardSalon, TeamCheck, TeamChec
 import { Photo } from '../../components/Photo'
 import { Banner, Button, Card, Chip, EmptyState, ErrorState, Loading, Sheet, TextArea } from '../../components/ui'
 import { dateTimeIst, howLong } from '../../lib/time'
+import { Answer } from './TeamCardItem'
 import { KIND_WORDS, LOCK_ASK, LOCKED_WHY, PART_WORDS, PROBLEMS, refusalsFor, refusalText, WHY_WORDS } from './words'
 
 type Asking = { check: TeamCheck; yes: boolean } | { lock: TeamCheck } | { allow: StoppedCardSalon } | { unlock: LockedCardPicture } | null
@@ -36,7 +37,11 @@ export function Checks() {
   return (
     <>
       {list.isError && <Banner tone="warn">Couldn't refresh: {explain(list.error)} This may be out of date.</Banner>}
-      {notice && <Banner tone={notice.tone}>{notice.text}</Banner>}
+      {notice && (
+        <Answer of={notice}>
+          <Banner tone={notice.tone}>{notice.text}</Banner>
+        </Answer>
+      )}
       {!data.on && <Banner tone="warn">Own pictures and words are switched off for now.</Banner>}
       {data.limitReached && <Banner tone="warn">Checks stopped for today.</Banner>}
       {data.problem && <Banner tone="bad">The AI refuses our account: {PROBLEMS[data.problem] ?? data.problem}.</Banner>}
@@ -203,6 +208,11 @@ function CheckItem({ check: c, onDecide, onLock, onOver }: { check: TeamCheck; o
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const photo = c.hidden ? shown : c.photoUrl
+  // "Show it" is gone once the picture is here: the picture gets the focus
+  const picture = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (shown) picture.current?.focus()
+  }, [shown])
   const unseen = c.hidden && !shown
   async function show() {
     if (busy) return
@@ -240,7 +250,11 @@ function CheckItem({ check: c, onDecide, onLock, onOver }: { check: TeamCheck; o
           {error !== null && <Banner tone="bad">{explain(error)}</Banner>}
         </div>
       ) : (
-        photo && <Photo url={photo} label="Card photo" whole />
+        photo && (
+          <div ref={picture} tabIndex={-1} role="group" aria-label="The picture">
+            <Photo url={photo} label="Card photo" whole />
+          </div>
+        )
       )}
       {c.words && (
         <p className="[overflow-wrap:anywhere]">

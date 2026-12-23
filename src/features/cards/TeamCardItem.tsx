@@ -1,12 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { adminApi } from '../../api/admin'
 import { explain, isApiError, isNetwork } from '../../api/errors'
 import type { CardOffReason, TeamCard } from '../../api/types'
 import { Photo } from '../../components/Photo'
 import { Banner, Button, Card, Pill, Sheet } from '../../components/ui'
-import { dateTimeIst } from '../../lib/time'
+import { dateIst, dateTimeIst } from '../../lib/time'
 import { cardWords, designName, KIND_WORDS, LOCK_ASK, OFF_REASONS, offReasons } from './words'
 
 /** What happened to a card just now, said at the top of the list; `undo`: the card to put back. */
@@ -38,6 +38,23 @@ export function useCardsChanged() {
   return () => qc.invalidateQueries({ queryKey: ['admin', 'salon-cards'] })
 }
 
+/**
+ * The answer to what was just done: brought to the screen and given the focus, so it (and Undo) is seen and read out,
+ * wherever in a long list the button was. `of` changes with each new answer.
+ */
+export function Answer({ of, children }: { of: unknown; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    ref.current?.focus({ preventScroll: true })
+    ref.current?.scrollIntoView?.({ block: 'center' })
+  }, [of])
+  return (
+    <div ref={ref} tabIndex={-1} className="flex flex-col gap-2">
+      {children}
+    </div>
+  )
+}
+
 /** One card: the picture and the words (not drawn as the apps draw it), with what can be done to it. */
 export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamCard; onNotice: (n: CardNotice | null) => void; salonLink?: boolean }) {
   const changed = useCardsChanged()
@@ -49,6 +66,28 @@ export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamC
     void changed()
   }
   const name = `${card.salonName}, ${KIND_WORDS[card.kind].toLowerCase()}`
+  const reportedAgain = Boolean(card.fineAt && card.lastReportAt && Date.parse(card.lastReportAt) > Date.parse(card.fineAt))
+  // "It's fine" needs a report nobody has answered; an older backend has no such call (no `fineAt`)
+  const canSayFine = card.fineAt !== undefined && !card.takenOff && card.lastReportAt !== null && (card.fineAt === null || reportedAgain)
+  const [saying, setSaying] = useState(false)
+  const [fineError, setFineError] = useState<unknown>(null)
+  async function fine() {
+    if (saying || !card.lastReportAt) return
+    setSaying(true)
+    setFineError(null)
+    try {
+      const now = await adminApi.cardFine(card.id, card.lastReportAt)
+      const newer = now.lastReportAt !== null && Date.parse(now.lastReportAt) > Date.parse(card.lastReportAt)
+      done(
+        newer
+          ? { tone: 'warn', text: `${card.salonName}: someone reported it again while you were looking, so it stays. Look once more.` }
+          : { tone: 'good', text: `${card.salonName}: marked fine. It comes back if someone reports it again. Nobody is told.` },
+      )
+    } catch (e) {
+      setFineError(e)
+    }
+    setSaying(false)
+  }
   return (
     <Card className="flex flex-col gap-2 text-sm">
       {salonLink ? (
@@ -67,6 +106,8 @@ export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamC
         {card.madeWithAi && <Pill tone="muted">Made with AI</Pill>}
       </p>
       {card.lastReportAt && <p className="text-muted">Last told {dateTimeIst(card.lastReportAt)}</p>}
+      {reportedAgain && <p className="font-semibold">Reported again. We looked at it on {dateIst(card.fineAt!)}.</p>}
+      {card.fineAt && !reportedAgain && card.reports > 0 && <p className="text-muted">We looked on {dateIst(card.fineAt)}: it's fine.</p>}
       {card.takenOff && (
         <p>
           Taken off {dateTimeIst(card.takenOff.at)}: {OFF_REASONS[card.takenOff.reason] ?? card.takenOff.reason}
@@ -93,7 +134,13 @@ export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamC
           )}
         </p>
       )}
+      {fineError !== null && <Banner tone="bad">{failure(fineError)}</Banner>}
       <div className="flex flex-wrap gap-2">
+        {canSayFine && (
+          <Button variant="secondary" className="text-sm" busy={saying} aria-label={`It's fine: ${name}`} onClick={() => void fine()}>
+            It's fine
+          </Button>
+        )}
         {card.takenOff ? (
           <Button variant="secondary" className="text-sm" aria-label={`Put back: ${name}`} onClick={() => setSheet('back')}>
             Put back
@@ -255,7 +302,7 @@ export function CardNoticeBar({ notice, onNotice }: { notice: CardNotice; onNoti
     setBusy(false)
   }
   return (
-    <div className="flex flex-col gap-2">
+    <Answer of={notice}>
       <Banner tone={notice.tone}>
         <span className="flex flex-wrap items-center justify-between gap-2">
           <span>{notice.text}</span>
@@ -267,6 +314,6 @@ export function CardNoticeBar({ notice, onNotice }: { notice: CardNotice; onNoti
         </span>
       </Banner>
       {error !== null && <Banner tone="bad">{failure(error)}</Banner>}
-    </div>
+    </Answer>
   )
 }
