@@ -14,7 +14,7 @@ import { UNDO_MS, useUndoable } from '../../lib/undoable'
 import { AttachIconButton, AttachmentPicker, MessageFiles, useAttachments } from './Attach'
 import { callbackDueBy, DELIVERY_LABELS, deliveryProblem, draftKey, EVENT_LABELS, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES } from './labels'
 import { Due, ReopenedLine } from './TicketList'
-import { lateText, nextKept, shownAs, shownMessages, startKept, topicText, VISIT_STATUS, withLines, type ChatLine } from './thread'
+import { lateText, nextKept, shownAs, shownMessages, startKept, topicText, visitStatusText, withLines, type ChatLine } from './thread'
 import { clearTicketNotifications } from '../../api/push'
 import { screenName } from './screens'
 import { WalkInNumberSheet } from './WalkInNumbers'
@@ -943,7 +943,7 @@ function Line({ line, number }: { line: ChatLine; number: string }) {
 function VisitCard({ visit: v, canOpen }: { visit: SupportVisit; canOpen: boolean }) {
   const late = v.startedAt ? lateText(v.startsAt, v.startedAt) : null
   const facts: Array<[string, React.ReactNode]> = [
-    ['Where it stands', VISIT_STATUS[v.status] ?? v.status],
+    ['Where it stands', visitStatusText(v)],
     ...(v.barberName ? ([['With', v.barberName]] as Array<[string, React.ReactNode]>) : []),
     ['Booked on', dateTimeIst(v.bookedAt)],
     ...(v.startedAt

@@ -311,6 +311,10 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 
 ## Changelog
 
+### Unreleased — came late
+
+- A visit named in a ticket or the support chat, whose customer came late and was added as a walk-in, says "Came late, added as a walk-in", not "Cancelled by the salon" (`cancelReasonCode` CAME_LATE; an older backend: as before).
+
 ### Unreleased — words
 
 - "Waiting for our check" instead of "Waiting for a visit" and "Waiting for first visit", and "check" wherever our team's visit was meant (owners are told that nobody visits), and "staff" instead of "barber" where a salon's people are named.
