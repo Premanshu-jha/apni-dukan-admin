@@ -8,7 +8,7 @@ export const TYPE_LABELS: Record<ShopType, string> = { KIRANA: 'Kirana', SALON: 
 export const GROUPS: ShopGroup[] = ['FIRST_VISIT', 'RECHECK', 'SENT_BACK', 'LIVE', 'SUSPENDED', 'CLOSED']
 
 export const GROUP_LABELS: Record<ShopGroup, string> = {
-  FIRST_VISIT: 'Waiting for first visit',
+  FIRST_VISIT: 'Waiting for our check',
   RECHECK: 'Re-check after edit',
   SENT_BACK: 'Sent back',
   LIVE: 'Live',

@@ -11,13 +11,13 @@ test('a field agent sees only the businesses assigned to them: counts, lists and
   await atDashboard(page, context, api, 'ADMIN')
   await expect(page.getByText('Only the businesses assigned to you')).toBeVisible()
   await page.getByRole('tab', { name: 'Salon' }).click()
-  await expect(page.getByRole('link', { name: 'First visit: 2' })).toBeVisible()
-  await page.getByRole('link', { name: 'First visit: 2' }).click()
+  await expect(page.getByRole('link', { name: 'Waiting for our check: 2' })).toBeVisible()
+  await page.getByRole('link', { name: 'Waiting for our check: 2' }).click()
   const cards = page.getByRole('list', { name: 'Businesses' }).getByRole('listitem')
   await expect(cards).toHaveCount(2)
-  await expect(cards.first()).not.toContainText('Visit by')
+  await expect(cards.first()).not.toContainText('Check by')
   // No All / Unassigned choice for a field agent
-  await expect(page.getByRole('group', { name: 'Who visits' })).toBeHidden()
+  await expect(page.getByRole('group', { name: 'Who checks' })).toBeHidden()
   expect(api.calls.some((c) => c.path.includes('unassigned=') || c.path.includes('assignedTo='))).toBe(false)
 
   // Someone else's or an unassigned business, by its link: as if it didn't exist
@@ -30,7 +30,7 @@ test('a field agent sees only the businesses assigned to them: counts, lists and
   await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Send back', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Suspend', exact: true })).toBeHidden()
-  await expect(page.getByText(/Visit by|Unassigned/)).toBeHidden()
+  await expect(page.getByText(/Check by|Unassigned/)).toBeHidden()
   await page.getByRole('button', { name: 'Approve', exact: true }).click()
   await page.getByRole('dialog').getByLabel('The same person as on our call or video').check()
   await page.getByRole('dialog').getByRole('button', { name: 'Approve' }).click()
@@ -62,15 +62,15 @@ test('a super admin sees who visits each business, filters the unassigned ones, 
   await page.goto('/shops?type=SALON&group=FIRST_VISIT')
   const cards = page.getByRole('list', { name: 'Businesses' }).getByRole('listitem')
   await expect(cards).toHaveCount(2)
-  await expect(cards.filter({ hasText: 'Ravi Visits' })).toContainText('Visit by Ravi Field')
-  await expect(cards.filter({ hasText: 'Nobody Visits' })).toContainText('Unassigned: no field agent can take 500072')
-  await page.getByRole('group', { name: 'Who visits' }).getByRole('button', { name: 'Unassigned' }).click()
+  await expect(cards.filter({ hasText: 'Ravi Visits' })).toContainText('Check by Ravi Field')
+  await expect(cards.filter({ hasText: 'Nobody Visits' })).toContainText('Unassigned: nobody on our team covers 500072')
+  await page.getByRole('group', { name: 'Who checks' }).getByRole('button', { name: 'Unassigned' }).click()
   await expect(cards).toHaveCount(1)
   await expect(page).toHaveURL(/who=UNASSIGNED/)
   expect(api.calls.some((c) => c.path.includes('unassigned=true'))).toBe(true)
 
   await cards.first().getByRole('link').click()
-  await expect(page.getByText('Unassigned: no field agent can take 500072')).toBeVisible()
+  await expect(page.getByText('Unassigned: nobody on our team covers 500072')).toBeVisible()
   await page.getByRole('button', { name: 'Assign', exact: true }).click()
   const sheet = page.getByRole('dialog')
   // Covering the pincode first, then the others
@@ -80,7 +80,7 @@ test('a super admin sees who visits each business, filters the unassigned ones, 
   await sheet.getByRole('button', { name: /Kiran Field/ }).click()
   await sheet.getByRole('button', { name: 'Assign' }).click()
   await expect(page.getByText('Assigned to Kiran Field. They got a message.')).toBeVisible()
-  await expect(page.getByText('Visit by Kiran Field')).toBeVisible()
+  await expect(page.getByText('Check by Kiran Field')).toBeVisible()
   expect(api.calls.find((c) => c.path.endsWith('/assign'))?.body).toEqual({ adminId: 'u7' })
   expect(nobodys.assignedTo).toEqual({ id: 'u7', name: 'Kiran Field' })
 
@@ -89,7 +89,7 @@ test('a super admin sees who visits each business, filters the unassigned ones, 
   await page.getByRole('button', { name: 'Reassign' }).click()
   await page.getByRole('dialog').getByRole('button', { name: /Ravi Field/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Assign' }).click()
-  await expect(page.getByText("That field agent works in this business, so they can't visit it. Choose someone else.")).toBeVisible()
+  await expect(page.getByText("That field agent works in this business, so they can't check it. Choose someone else.")).toBeVisible()
   expect(nobodys.assignedTo).toEqual({ id: 'u7', name: 'Kiran Field' })
 
   // The chosen agent left the team meanwhile: said in the sheet, the choice clears and the list loses them
@@ -105,7 +105,7 @@ test('a business that is no longer waiting offers no Assign', async ({ page, con
   const live = api.addShop({ name: 'Live Cuts', status: 'APPROVED' })
   await signedIn(context, api, 'SUPER_ADMIN')
   await page.goto(`/shops/${live.id as string}`)
-  await expect(page.getByText('Visit by Ravi Field')).toBeVisible()
+  await expect(page.getByText('Check by Ravi Field')).toBeVisible()
   await expect(page.getByRole('button', { name: /^(Assign|Reassign)$/ })).toBeHidden()
 })
 
@@ -128,13 +128,13 @@ test('a super admin made a field agent while using the site never sees the old l
   api.addShop({ name: 'Ravi Visits' })
   await signedIn(context, api, 'SUPER_ADMIN')
   await page.goto('/')
-  await expect(page.getByRole('link', { name: 'Waiting for first visit: 1' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Waiting for our check: 1' })).toBeVisible()
   // Made a field agent elsewhere: the minute's /admin/me re-read brings the new role, and the counts read under
   // the old one are read again for the new one, with no reload
   api.setRole('ADMIN')
   await page.clock.runFor(61_000)
   await expect(page.getByText('Only the businesses assigned to you')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Waiting for first visit: 0' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Waiting for our check: 0' })).toBeVisible()
 })
 
 test('More names a field agent as "Admin · Field agent"', async ({ page, context, api }) => {

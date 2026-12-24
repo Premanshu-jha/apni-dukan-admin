@@ -66,7 +66,7 @@ export function AssignSheet({
     )
 
   return (
-    <Sheet open title={`Who visits #${shop.shopCode} ${shop.name}?`} onClose={busy ? () => {} : onClose}>
+    <Sheet open title={`Who checks #${shop.shopCode} ${shop.name}?`} onClose={busy ? () => {} : onClose}>
       <div className="flex flex-col gap-4">
         {team.isPending ? (
           <Loading />
@@ -82,7 +82,7 @@ export function AssignSheet({
         )}
         {error !== null && (
           <Banner tone="bad">
-            {isApiError(error, 'OWN_SHOP') ? 'That field agent works in this business, so they can\'t visit it. Choose someone else.' : explain(error)}
+            {isApiError(error, 'OWN_SHOP') ? 'That field agent works in this business, so they can\'t check it. Choose someone else.' : explain(error)}
           </Banner>
         )}
         <div className="flex gap-2">

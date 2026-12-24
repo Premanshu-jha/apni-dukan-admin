@@ -54,7 +54,7 @@ const DONE_TEXT: Record<Decision, string> = {
   approve: 'Approved. The business is live now.',
   reject: 'Sent back to the owner with the reasons you ticked.',
   suspend: 'Suspended. The owner sees your reason.',
-  reinstate: 'Reinstated. It now waits for a re-check visit.',
+  reinstate: 'Reinstated. It now waits for a re-check.',
   'ask-to-fix': 'Sent to the owner. The business stays live and waits here until you approve it.',
 }
 
@@ -264,10 +264,10 @@ export function ShopDetail() {
           <p className="min-w-0 [overflow-wrap:anywhere]">
             {shop.assignedTo ? (
               <>
-                Visit by <span className="font-semibold">{shop.assignedTo.name || 'a field agent with no name yet'}</span>
+                Check by <span className="font-semibold">{shop.assignedTo.name || 'a field agent with no name yet'}</span>
               </>
             ) : waiting ? (
-              <span className="text-warn">Unassigned: no field agent can take {shop.pincode}</span>
+              <span className="text-warn">Unassigned: nobody on our team covers {shop.pincode}</span>
             ) : (
               <span className="text-muted">No field agent</span>
             )}
@@ -564,7 +564,7 @@ function WhatChanged({ detail }: { detail: Detail }) {
   return (
     <section aria-labelledby="changed" className="flex flex-col gap-2 rounded-2xl border border-warn/40 bg-warn/5 p-4">
       <h2 id="changed" className="font-semibold text-warn">What changed</h2>
-      <p className="text-sm text-muted">Since it was last approved. Check these on the visit.</p>
+      <p className="text-sm text-muted">Since it was last approved. Check these before you approve.</p>
       <ul className="flex flex-col gap-3">
         {detail.changes.map((c) => (
           <li key={c.field}>

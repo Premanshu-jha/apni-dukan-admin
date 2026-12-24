@@ -10,9 +10,9 @@ test("a super admin opens one field agent's businesses from the Team page, and b
   // The count says which lists it is in (first visits and re-checks, salons and shops), each with its own count
   const ravi = page.getByRole('list', { name: 'Team' }).getByRole('listitem').filter({ hasText: 'Ravi Field' })
   const n = api.shops.filter((s) => s.type === 'SALON' && s.status === 'PENDING_VISIT' && (s.assignedTo as { id: string } | null)?.id === 'u5').length
-  const salons = `${n} ${n === 1 ? 'salon visit' : 'salon visits'}`
+  const salons = `${n} ${n === 1 ? 'salon check' : 'salon checks'}`
   await expect(ravi.getByRole('link', { name: salons })).toHaveAttribute('href', '/shops?type=SALON&group=FIRST_VISIT&who=u5')
-  await expect(ravi.getByRole('link', { name: '1 shop visit' })).toHaveAttribute('href', '/shops?type=KIRANA&group=FIRST_VISIT&who=u5')
+  await expect(ravi.getByRole('link', { name: '1 shop check' })).toHaveAttribute('href', '/shops?type=KIRANA&group=FIRST_VISIT&who=u5')
   await expect(ravi.getByRole('link', { name: /re-checks/ })).toHaveCount(0)
   await ravi.getByRole('link', { name: salons }).click()
   await expect(page).toHaveURL(/who=u5/)

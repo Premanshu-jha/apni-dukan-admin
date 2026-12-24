@@ -192,8 +192,8 @@ test('an expired session refreshes once and carries on, in two tabs too', async 
   await second.goto('/more')
   await expect(second.getByRole('heading', { name: 'More' })).toBeVisible()
   api.expireAccess()
-  await page.getByRole('link', { name: /Waiting for first visit/ }).click()
-  await expect(page.getByRole('heading', { name: 'Kirana: Waiting for first visit' })).toBeVisible()
+  await page.getByRole('link', { name: /Waiting for our check/ }).click()
+  await expect(page.getByRole('heading', { name: 'Kirana: Waiting for our check' })).toBeVisible()
   await second.reload()
   await expect(second.getByText('Asha Field')).toBeVisible()
   const sent = api.calls.filter((c) => c.path === '/api/v1/auth/refresh').map((c) => (c.body as { refreshToken: string }).refreshToken)
@@ -204,7 +204,7 @@ test('an expired session refreshes once and carries on, in two tabs too', async 
 test("a refused refresh signs out, and the next sign-in sees none of the old data", async ({ page, context, api }) => {
   api.addShop({ name: 'Gupta General Store' })
   await atDashboard(page, context, api)
-  await page.getByRole('link', { name: 'Waiting for first visit: 1' }).click()
+  await page.getByRole('link', { name: 'Waiting for our check: 1' }).click()
   await expect(page.getByText('Gupta General Store')).toBeVisible()
   api.expireAccess()
   api.refreshTokens.clear()
@@ -217,7 +217,7 @@ test("a refused refresh signs out, and the next sign-in sees none of the old dat
 test('More shows the name, phone and role; sign-out is immediate (even on a slow network) and leaves no cached data', async ({ page, context, api }) => {
   api.addShop({ name: 'Gupta General Store' })
   await atDashboard(page, context, api)
-  await page.getByRole('link', { name: 'Waiting for first visit: 1' }).click()
+  await page.getByRole('link', { name: 'Waiting for our check: 1' }).click()
   await expect(page.getByText('Gupta General Store')).toBeVisible()
   api.slow.set('/auth/logout', 10_000)
   await page.getByRole('link', { name: 'More' }).click()
@@ -243,7 +243,7 @@ async function signInAgainWithListFailing(page: Page, api: MockApi) {
   await page.getByLabel('Code from your email').fill(MockApi.ADMIN_CODE)
   await expect(page.getByRole('heading', { name: 'Businesses' })).toBeVisible()
   api.failOnce.set('/admin/shops', { status: 400, code: 'BAD', message: 'The list could not be read.' })
-  await page.getByRole('link', { name: /Waiting for first visit/ }).click()
+  await page.getByRole('link', { name: /Waiting for our check/ }).click()
   await expect(page.getByText('The list could not be read.')).toBeVisible()
   await expect(page.getByText('Gupta General Store')).toBeHidden()
 }

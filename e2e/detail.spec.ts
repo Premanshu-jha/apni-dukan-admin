@@ -81,7 +81,7 @@ test('approve with an optional note: it goes live, the timeline shows it, the li
   const shop = api.addShop({ name: 'Gupta General Store' })
   await signedIn(context, api)
   await page.goto('/')
-  await page.getByRole('link', { name: 'Waiting for first visit: 1' }).click()
+  await page.getByRole('link', { name: 'Waiting for our check: 1' }).click()
   await page.getByRole('link', { name: /Gupta General Store/ }).click()
   await page.getByRole('button', { name: 'Approve', exact: true }).click()
   const sheet = page.getByRole('dialog')
@@ -99,7 +99,7 @@ test('approve with an optional note: it goes live, the timeline shows it, the li
   await expect(page.getByText('Nothing here')).toBeVisible()
   await page.goBack()
   await expect(page.getByRole('link', { name: 'Live: 1' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Waiting for first visit: 0' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Waiting for our check: 0' })).toBeVisible()
 })
 
 test('send back: tick at least one reason (Other needs a note), an optional note, then a sent-back draft has no decisions', async ({ page, context, api }) => {
@@ -224,7 +224,7 @@ test('suspend a live shop, then reinstate it: it waits for a re-check', async ({
   expect(api.calls.find((c) => c.path.endsWith('/suspend'))?.body).toEqual({ version: 3, reason: 'Business was shut.', checklist: ['SHOP_SHUT'] })
   await page.getByRole('button', { name: 'Reinstate', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Reinstate' }).click()
-  await expect(page.getByText('Reinstated. It now waits for a re-check visit.')).toBeVisible()
+  await expect(page.getByText('Reinstated. It now waits for a re-check.')).toBeVisible()
   expect(api.calls.find((c) => c.path.endsWith('/reinstate'))?.body).toEqual({ version: 4 })
   await expect(page.getByText('Re-check after edit')).toBeVisible()
 })
@@ -282,7 +282,7 @@ test('409 WRONG_STATUS: another admin decided first; the shop is re-read and say
   await signedIn(context, api)
   // Through the app (no reloads), so the dashboard and list are cached when the 409 comes
   await page.goto('/')
-  await page.getByRole('link', { name: 'Waiting for first visit: 1' }).click()
+  await page.getByRole('link', { name: 'Waiting for our check: 1' }).click()
   await page.getByRole('link', { name: /Gupta General Store/ }).click()
   await page.getByRole('button', { name: 'Send back', exact: true }).click()
   await page.getByRole('dialog').getByLabel('Name board not visible').check()
