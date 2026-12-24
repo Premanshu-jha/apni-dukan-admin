@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { adminApi, keys, useEarlierTimeline, useShopDetail } from '../../api/admin'
 import { useAdmin } from '../../app/guards'
 import { isSuperAdmin } from '../../lib/roles'
@@ -324,6 +324,12 @@ export function ShopDetail() {
       )}
 
       {shop.type === 'SALON' && <SubscriptionSection shopId={shop.id} superAdmin={superAdmin} />}
+
+      {shop.type === 'SALON' && superAdmin && (
+        <Link to={`/salon-cards/salon/${encodeURIComponent(shop.id)}`} className="min-h-11 self-start py-2 text-link underline">
+          This salon's cards
+        </Link>
+      )}
 
       {/* Nobody is asked for one any more: only a licence sent before, until it is deleted */}
       {shop.type === 'SALON' && data.registrationDoc && (

@@ -20,6 +20,7 @@ import { AppReleases } from '../features/releases/AppReleases'
 import { TicketDetail } from '../features/tickets/TicketDetail'
 import { TicketList } from '../features/tickets/TicketList'
 import { CallbacksWaiting } from '../features/tickets/CallbacksWaiting'
+import { OneSalonCards, SalonCards } from '../features/cards/SalonCards'
 import { PlanRefunds } from '../features/shops/PlanRefunds'
 import { ByHand } from '../features/shops/ByHand'
 import { NewFromEmail } from '../features/tickets/NewFromEmail'
@@ -68,6 +69,10 @@ export function App() {
               <Route path="/tickets/new-from-email" element={<NewFromEmail />} />
               <Route path="/tickets/callbacks" element={<CallbacksWaiting />} />
               <Route path="/tickets/:id" element={<TicketDetail />} />
+              <Route path="/salon-cards" element={<SalonCards />} />
+              <Route path="/salon-cards/checks" element={<SalonCards which="decide" />} />
+              <Route path="/salon-cards/taken-off" element={<SalonCards which="off" />} />
+              <Route path="/salon-cards/salon/:shopId" element={<OneSalonCards />} />
             </Route>
             <Route path="/more" element={<More />} />
             <Route element={<SuperAdminOnly />}>

@@ -1,14 +1,16 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
+import { isApiError } from '../../api/errors'
 import { useAdmin } from '../../app/guards'
 import { Button, Card, Page, Pill } from '../../components/ui'
 import { kiranaOn } from '../../lib/config'
 import { DESIGNATION_LABELS, ROLE_LABELS } from '../../lib/labels'
 import { formatPhone } from '../../lib/phone'
+import { handlesTickets } from '../../lib/roles'
 import { NotificationsCard } from '../notifications/Notifications'
 import { signOutHere } from '../auth/signOut'
 import { useKiranaWaiting } from '../../api/kirana'
-import { useSubscriptionsWaiting, useWhatsAppHolds } from '../../api/admin'
+import { useCardChecks, useReportedCards, useSubscriptionsWaiting, useWhatsAppHolds } from '../../api/admin'
 import { cancelsStuckText } from '../shops/paymentTools'
 import { WalkInWhatsAppStatus } from '../../components/WalkInWhatsAppStatus'
 import { badgeText, kiranaScreensFor, waitingTotal } from '../kirana/menu'
@@ -32,6 +34,11 @@ export function More() {
   const byHand = payments?.byHand ?? 0
   // Salons the WhatsApp safety brake holds (super admins); an older backend answers 404: no link
   const holds = useWhatsAppHolds(me.adminRole === 'SUPER_ADMIN')
+  // Salons' cards to look at (support and super admins); an older backend answers 404: no link
+  const cardsMine = handlesTickets(me.adminRole, me.designation)
+  const reported = useReportedCards(cardsMine)
+  const checks = useCardChecks(cardsMine)
+  const cardsWaiting = (reported.data?.length ?? 0) + (checks.data?.checks.length ?? 0)
   return (
     <Page title="More">
       <Card className="flex flex-col gap-1">
@@ -53,6 +60,18 @@ export function More() {
           <span>▦ Kirana</span>
           <span className="flex items-center gap-2">
             {kiranaWaiting > 0 && <Pill tone="bad">{badgeText(kiranaWaiting)} waiting</Pill>}
+            <span aria-hidden>›</span>
+          </span>
+        </Link>
+      )}
+      {cardsMine && !(isApiError(reported.error) && reported.error.status === 404) && (
+        <Link
+          to="/salon-cards"
+          className="flex min-h-12 items-center justify-between rounded-xl border border-line bg-surface px-4 font-semibold hover:bg-raised"
+        >
+          <span>Salon cards</span>
+          <span className="flex items-center gap-2">
+            {cardsWaiting > 0 && <Pill tone="bad">{badgeText(cardsWaiting)} to look at</Pill>}
             <span aria-hidden>›</span>
           </span>
         </Link>

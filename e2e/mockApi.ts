@@ -424,6 +424,12 @@ export class MockApi {
   walkInWhatsAppLive: boolean | null = false
   /** Salons the WhatsApp safety brake holds (`waiting`: the held thank-yous a release lets go, what it answers: backend 0a61987, 0 when none waited even if a hold ended) */
   whatsAppHolds: Array<{ shopId: string; day: string; yeses: number; heldAt: string; waiting: number }> = []
+  /** Salons' own cards (AdminSalonCardController), as TeamCard; newest reports first is worked out on the way out. */
+  cards: Json[] = []
+  /** null: an older backend (404 on every salon-cards call). */
+  cardChecks: { on: boolean; checks: Json[]; stopped: Json[]; locked?: Json[]; usdSpentToday: number; usdPerDay: number; limitReached: boolean; problem: string | null } | null = {
+    on: true, checks: [], stopped: [], usdSpentToday: 0, usdPerDay: 2, limitReached: false, problem: null,
+  }
   /** Stop AutoPay leaves the cancel unconfirmed by Razorpay: autoPayStopPending on its answer and the GET (backend #124). */
   stopAutoPayPending = false
   /** Stop AutoPay leaves a Google Play stop unconfirmed by Google (googlePlayStopPending, backend e42a052). */
@@ -1061,6 +1067,69 @@ export class MockApi {
       if (at < 0) return ok(200, { released: 0 })
       const [gone] = this.whatsAppHolds.splice(at, 1)
       return ok(200, { released: gone.waiting })
+    }
+
+    // ---------- salons' own cards (AdminSalonCardController): support people and super admins ----------
+    if (p.startsWith('/admin/salon-cards')) {
+      const checks = this.cardChecks
+      if (checks === null) return fail(404, 'NOT_FOUND', 'Not found.')
+      if (!(isSuper || (this.user.adminRole === 'ADMIN' && this.user.designation === 'SUPPORT'))) return fail(403, 'SUPPORT_ONLY', 'Only support can do this.')
+      if (p === '/admin/salon-cards/taken-off') {
+        return ok(200, this.cards.filter((c) => c.takenOff).slice(0, 50))
+      }
+      if (p === '/admin/salon-cards/reported') {
+        const unanswered = (c: Json) => !c.fineAt || String(c.lastReportAt) > String(c.fineAt)
+        return ok(200, this.cards.filter((c) => (c.reports as number) > 0 && !c.takenOff && unanswered(c)).sort((a, b) => String(b.lastReportAt).localeCompare(String(a.lastReportAt))).slice(0, 50))
+      }
+      if (p === '/admin/salon-cards' && method === 'GET') return ok(200, this.cards.filter((c) => c.shopId === url.searchParams.get('shopId')))
+      if (p === '/admin/salon-cards/checks') return ok(200, { ...checks, locked: isSuper ? (checks.locked ?? []) : [] })
+      const look = p.match(/^\/admin\/salon-cards\/checks\/([^/]+)\/(show|lock)$/)
+      if (look && method === 'POST') {
+        const found = checks.checks.find((c) => c.id === look[1])
+        if (!found) return fail(409, 'CHECK_OVER', 'This was decided already, or the owner chose something else.')
+        if (look[2] === 'show') return ok(200, { photoUrl: `${PHOTOS}/card.png` })
+        checks.checks = checks.checks.filter((c) => c !== found)
+        ;(checks.locked ??= []).push({ pictureId: `pic-${found.id}`, shopId: found.shopId, salonName: found.salonName, shopCode: found.shopCode, why: 'TEAM', lockedAt: new Date().toISOString(), storageKey: `cards/${found.id}.jpg` })
+        return ok(200, { ...checks, locked: isSuper ? checks.locked : [] })
+      }
+      const unlock = p.match(/^\/admin\/salon-cards\/locked\/([^/]+)\/unlock$/)
+      if (unlock) {
+        if (!isSuper) return fail(403, 'SUPER_ADMIN_ONLY', 'Only a super admin can do this.')
+        if (!(checks.locked ?? []).some((x) => x.pictureId === unlock[1])) return fail(409, 'NOT_LOCKED', 'It is not locked.')
+        checks.locked = checks.locked!.filter((x) => x.pictureId !== unlock[1])
+        return ok(200, checks)
+      }
+      const decide = p.match(/^\/admin\/salon-cards\/checks\/([^/]+)\/(yes|no)$/)
+      if (decide) {
+        const at = checks.checks.findIndex((c) => c.id === decide[1])
+        if (at < 0) return fail(409, 'CHECK_OVER', 'This was decided already, or the owner chose something else.')
+        const sameOff = (checks.checks[at] as unknown as Json).sameOff && decide[2] === 'yes'
+        checks.checks.splice(at, 1)
+        if (sameOff) return fail(409, 'CARD_TAKEN_OFF', 'We took a card with the same picture, words or link off. Put that back first.')
+        return ok(200, checks)
+      }
+      const allow = p.match(/^\/admin\/salon-cards\/checks\/allow\/([^/]+)$/)
+      if (allow) {
+        checks.stopped = checks.stopped.filter((s) => s.shopId !== allow[1])
+        return ok(200, checks)
+      }
+      const act = p.match(/^\/admin\/salon-cards\/([^/]+)\/(take-off|put-back|made-with-ai|lock|fine)$/)
+      const card = act && this.cards.find((c) => c.id === act[1])
+      if (!act || !card) return fail(404, 'CARD_NOT_FOUND', 'No such card.')
+      if (act[2] === 'take-off') {
+        const has: Record<string, unknown> = { PICTURE: card.photoUrl, WORDS: card.words, LINK: card.link, RULES: true }
+        if (!has[body.reason]) return invalid({ reason: 'this card has none' })
+        card.takenOff ??= { at: new Date().toISOString(), reason: body.reason }
+      } else if (act[2] === 'fine') {
+        if (String(card.lastReportAt) <= String(body.lastReportAt)) card.fineAt = new Date().toISOString()
+      } else if (act[2] === 'put-back') card.takenOff = null
+      else if (act[2] === 'lock') {
+        if (card.design !== 0) return invalid({ cardId: 'no picture of the owner' })
+        card.photoUrl = null
+        card.takenOff ??= { at: new Date().toISOString(), reason: 'PICTURE' }
+      }
+      else card.madeWithAi = true
+      return ok(200, card)
     }
 
     // ---------- support tickets (TicketService) ----------

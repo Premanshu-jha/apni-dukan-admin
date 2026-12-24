@@ -1789,3 +1789,92 @@ export interface WhatsAppHold {
   /** Since when the salon's thank-yous wait. */
   heldAt: string
 }
+
+/*
+ * Salons' own cards (backend AdminSalonCardController; support people and super admins). A card is what goes out with a
+ * salon's next-visit reminder or birthday wish: a ready design or the owner's own picture (design 0), words, a link.
+ */
+export type CardKind = 'NEXT_VISIT' | 'BIRTHDAY'
+export type CardOffReason = 'PICTURE' | 'WORDS' | 'LINK' | 'RULES'
+export type CardPart = 'PICTURE' | 'WORDS'
+
+export interface TeamCard {
+  id: string
+  shopId: string
+  salonName: string
+  shopCode: number
+  kind: CardKind
+  design: number
+  /** A ready line's code; null with his own words, or none. */
+  line: string | null
+  words: string | null
+  photoUrl: string | null
+  madeWithAi: boolean
+  link: { site: string; page: string; url: string } | null
+  /** The salon's card of this kind now; false: an earlier one, still in messages sent. */
+  current: boolean
+  /** The owner has it on. */
+  on: boolean
+  createdAt: string
+  takenOff: { at: string; reason: CardOffReason } | null
+  /** How many people told us about it; never who. */
+  reports: number
+  lastReportAt: string | null
+  /** When our team last said "It's fine"; an older backend doesn't send it. */
+  fineAt?: string | null
+}
+
+/** A card's own picture or words the check left to our team. */
+export interface TeamCheck {
+  id: string
+  shopId: string
+  salonName: string
+  shopCode: number
+  kind: CardKind
+  why: 'ASKED' | 'NO_ANSWER' | 'SPEAKS' | 'TAKEN_OFF' | 'QR_CODE'
+  /** What the check said, when the owner asked us to look again. */
+  refused: { part: CardPart; reason: string } | null
+  /** The parts to look at; the others were fine before. */
+  checked: CardPart[]
+  photoUrl: string | null
+  /** Nobody has looked, or it was found indecent, violent or unsure: photoUrl is null until it is asked for. */
+  hidden: boolean
+  words: string | null
+  madeWithAi: boolean
+  createdAt: string
+  since: string
+}
+
+/** A salon that can't add own pictures or words until we allow it again. */
+export interface StoppedCardSalon {
+  shopId: string
+  salonName: string
+  shopCode: number
+  refusals: number
+  /** One of its pictures is locked away: the written procedure comes first. */
+  locked: boolean
+}
+
+/** A picture nobody can open any more; listed for super admins, without a link. */
+export interface LockedCardPicture {
+  pictureId: string
+  shopId: string
+  salonName: string | null
+  shopCode: number
+  why: 'CHILD' | 'NO_LOOK' | 'TEAM'
+  lockedAt: string
+  storageKey: string
+}
+
+export interface TeamChecks {
+  on: boolean
+  checks: TeamCheck[]
+  stopped: StoppedCardSalon[]
+  /** Empty for support people. */
+  locked: LockedCardPicture[]
+  usdSpentToday: number
+  usdPerDay: number
+  limitReached: boolean
+  /** CREDIT, KEY or MODEL while the AI refuses our account. */
+  problem: string | null
+}
