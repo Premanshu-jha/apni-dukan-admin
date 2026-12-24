@@ -1,4 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { isApiError } from './errors'
 import { api, apiFile } from './client'
 import { ApiError } from './errors'
 import type {
@@ -60,6 +61,10 @@ import type {
   Brand,
   SalonLevel,
   SalonSubscription,
+  CardOffReason,
+  CardPart,
+  TeamCard, TeamCardPage,
+  TeamChecks,
 } from './types'
 import type { Decision } from '../lib/rules'
 
@@ -151,6 +156,45 @@ export const adminApi = {
   whatsAppHolds: () => api<WhatsAppHold[]>('GET', `${A}/whatsapp/holds`),
   /** Super admins: a held salon's thank-yous go again; `released` is how many were waiting (0: none any more). */
   releaseWhatsAppHold: (shopId: string) => write<{ released: number }>('POST', `${A}/whatsapp/holds/${encodeURIComponent(shopId)}/release`, {}),
+  /**
+   * Support and super admins: cards waiting for our look, a page at a time (what nobody looked at first, then the other
+   * hidden ones). A backend without pages (404) gives the first 50 of its reported list.
+   */
+  reportedCards: async (page = 1): Promise<TeamCardPage> => {
+    try {
+      return await api<TeamCardPage>('GET', `${A}/salon-cards/waiting?page=${page}`)
+    } catch (e) {
+      if (!isApiError(e) || e.status !== 404) throw e
+      const cards = await api<TeamCard[]>('GET', `${A}/salon-cards/reported`)
+      return { cards, total: cards.length, page: 1, perPage: 50 }
+    }
+  },
+  /** What our team took off in the last 30 days and can still put back, the latest first, at most 50. */
+  takenOffCards: () => api<TeamCard[]>('GET', `${A}/salon-cards/taken-off`),
+  /** "It's fine": off the reported list until someone tells us again. `lastReportAt` exactly as the list gave it. */
+  cardFine: (cardId: string, lastReportAt: string | null) => write<TeamCard>('POST', `${A}/salon-cards/${encodeURIComponent(cardId)}/fine`, { lastReportAt }),
+  /** A salon's cards: those now, and those sent in the last 90 days, at most 50. */
+  salonCards: (shopId: string) => api<TeamCard[]>('GET', `${A}/salon-cards?shopId=${encodeURIComponent(shopId)}`),
+  /** The same by the salon's code; 404 SALON_NOT_FOUND. */
+  salonCardsByCode: (shopCode: string) => api<TeamCard[]>('GET', `${A}/salon-cards?shopCode=${encodeURIComponent(shopCode)}`),
+  /** Off everywhere at once; taking off twice changes nothing. 404 CARD_NOT_FOUND. */
+  takeOffCard: (cardId: string, reason: CardOffReason) => write<TeamCard>('POST', `${A}/salon-cards/${encodeURIComponent(cardId)}/take-off`, { reason }),
+  putBackCard: (cardId: string) => write<TeamCard>('POST', `${A}/salon-cards/${encodeURIComponent(cardId)}/put-back`),
+  cardMadeWithAi: (cardId: string) => write<TeamCard>('POST', `${A}/salon-cards/${encodeURIComponent(cardId)}/made-with-ai`),
+  /** Own pictures and words a person must decide on, the longest waiting first; and the stopped salons. */
+  cardChecks: () => api<TeamChecks>('GET', `${A}/salon-cards/checks`),
+  /** These three answer the whole list again. 404 CHECK_NOT_FOUND, 409 CHECK_OVER. */
+  cardCheckYes: (id: string, madeWithAi: boolean) => write<TeamChecks>('POST', `${A}/salon-cards/checks/${encodeURIComponent(id)}/yes`, { madeWithAi }),
+  cardCheckNo: (id: string, part: CardPart, reason: string) => write<TeamChecks>('POST', `${A}/salon-cards/checks/${encodeURIComponent(id)}/no`, { part, reason }),
+  /** The link to a picture that is not loaded by itself (`hidden`). */
+  cardCheckShow: (id: string) => write<{ photoUrl: string }>('POST', `${A}/salon-cards/checks/${encodeURIComponent(id)}/show`),
+  /** Nobody can open the picture any more. */
+  cardCheckLock: (id: string) => write<TeamChecks>('POST', `${A}/salon-cards/checks/${encodeURIComponent(id)}/lock`),
+  /** The same for a card with the owner's own picture; takes it off everywhere. */
+  lockCard: (cardId: string) => write<TeamCard>('POST', `${A}/salon-cards/${encodeURIComponent(cardId)}/lock`),
+  /** Super admins only. */
+  unlockCardPicture: (pictureId: string, why: string) => write<TeamChecks>('POST', `${A}/salon-cards/locked/${encodeURIComponent(pictureId)}/unlock`, { why }),
+  allowCardSalon: (shopId: string) => write<TeamChecks>('POST', `${A}/salon-cards/checks/allow/${encodeURIComponent(shopId)}`),
   /** Super admins (backend #155): payment items only a person can finish, oldest first. */
   byHand: () => api<ByHandItem[]>('GET', `${A}/subscriptions/by-hand`),
   /** Done by hand (`note` 3 to 200 characters, on the salon's timeline): 204; 400 VALIDATION_FAILED, 404 NOT_WAITING. */
@@ -425,6 +469,11 @@ export const keys = {
   subscriptionRefundsFailing: ['admin', 'subscriptions', 'refunds', 'failing'] as const,
   subscriptionsWaiting: ['admin', 'subscriptions', 'waiting'] as const,
   byHand: ['admin', 'subscriptions', 'by-hand'] as const,
+  reportedCards: ['admin', 'salon-cards', 'reported'] as const,
+  salonCardsByCode: (code: string) => ['admin', 'salon-cards', 'code', code] as const,
+  takenOffCards: ['admin', 'salon-cards', 'taken-off'] as const,
+  salonCards: (shopId: string) => ['admin', 'salon-cards', 'salon', shopId] as const,
+  cardChecks: ['admin', 'salon-cards', 'checks'] as const,
   whatsAppHealth: ['admin', 'tickets', 'whatsapp'] as const,
   away: ['admin', 'tickets', 'away'] as const,
   ticketSearch: (q: string, requester: string | null) => ['admin', 'tickets', 'search', q, requester] as const,
@@ -627,6 +676,27 @@ export function useWalkInWhatsAppLive() {
 /** Salons held by the WhatsApp safety brake (super admins), read again every 30 seconds while in front. */
 export function useWhatsAppHolds(enabled = true) {
   return useQuery({ queryKey: keys.whatsAppHolds, queryFn: adminApi.whatsAppHolds, enabled, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
+}
+
+export function useReportedCards(enabled = true, page = 1) {
+  return useQuery({ queryKey: [...keys.reportedCards, page], queryFn: () => adminApi.reportedCards(page), enabled, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS, placeholderData: keepPreviousData })
+}
+
+export function useTakenOffCards() {
+  return useQuery({ queryKey: keys.takenOffCards, queryFn: adminApi.takenOffCards, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
+}
+
+export function useSalonCards(by: { shopId: string } | { code: string }) {
+  return useQuery({
+    queryKey: 'code' in by ? keys.salonCardsByCode(by.code) : keys.salonCards(by.shopId),
+    queryFn: () => ('code' in by ? adminApi.salonCardsByCode(by.code) : adminApi.salonCards(by.shopId)),
+    staleTime: 10_000,
+    refetchInterval: LIST_REFRESH_MS,
+  })
+}
+
+export function useCardChecks(enabled = true) {
+  return useQuery({ queryKey: keys.cardChecks, queryFn: adminApi.cardChecks, enabled, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
 }
 
 /** The More menu's alert for failing refunds (super admins only). */

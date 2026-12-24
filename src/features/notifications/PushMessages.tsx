@@ -25,6 +25,10 @@ export function PushMessages() {
           void qc.invalidateQueries({ queryKey: keys.shops })
         } else if (type === 'TEAM_REFUNDS' || type === 'TEAM_BY_HAND') {
           void qc.invalidateQueries({ queryKey: ['admin', 'subscriptions'] })
+        } else if (type === 'TEAM_CARD_REPORTED' || type === 'TEAM_CARD_CHECK') {
+          // A report also shows in the support chats
+          void qc.invalidateQueries({ queryKey: ['admin', 'salon-cards'] })
+          void qc.invalidateQueries({ queryKey: keys.tickets })
         } else if (type !== 'TEAM_SECURITY') {
           void qc.invalidateQueries({ queryKey: keys.tickets })
         }

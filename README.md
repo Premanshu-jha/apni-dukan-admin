@@ -311,6 +311,32 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 
 ## Changelog
 
+### Unreleased — ads to new people, and hidden cards (the backend goes live first)
+
+- Salon cards names a salon's ad "Ad to new people" ("My salon", "Our prices" or the owner's own picture).
+- The waiting list comes a page at a time with its total: what nobody has looked at first, then the other hidden ones. A hidden card says "Hidden from everybody until you decide"; "It's fine" shows it again, for that card only.
+- A hidden card's label says "Hidden"; another page of the waiting list starts at its top, and an emptied last page goes back one.
+- A double tap on **Check payment again** no longer opens the salon's cards: the last answer stays until the new one.
+- Find a salon's cards by its salon code.
+
+### Unreleased — salons' own cards (the backend goes live first)
+
+- **Salon cards** (under More, for support people and super admins): the cards customers told us about, newest report
+  first, each with its salon, its picture, its words and its link. Take one off with a reason (the owner is told why),
+  Undo, put back, and mark a picture as made with AI. A super admin also opens one salon's cards from its business page.
+- **To decide** (`/salon-cards/checks`): own pictures and words a person must decide, with yes or a refusal with its
+  reason, the checker's limit and problems, and the salons whose own pictures were stopped. A picture nobody has checked
+  stays hidden until someone asks to see it. **Lock it** puts away what may be a sexual picture of a child: nobody can
+  open it any more; super admins see the locked ones (never the picture) and can unlock one with a reason.
+- Notifications about a reported or waiting card open these two pages.
+- On a backend without this yet, More shows no link.
+- A take-off refreshes first, so a card a colleague already took off keeps their reason.
+- Once a card is taken off it leaves the reported list: Undo, or the **Taken off** tab (`/salon-cards/taken-off`, what
+  our team took off in the last 30 days, with Put back).
+- **It's fine** puts a reported card away; it comes back, marked "Reported again", when someone else reports it.
+- A "yes" on a card whose like our team took off says to put that one back first.
+- After an action the answer is brought to the screen and has the focus; **Show it** focuses the picture.
+
 ### Unreleased — round 2026-12: support chat, notifications, salon checks (backend `feat/round-2026-12` ce338d5)
 
 Goes live right after the backend: until then a new salon can't be approved (409 `OWNER_NOT_CHECKED`). With an older backend the
