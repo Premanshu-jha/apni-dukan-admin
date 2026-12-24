@@ -311,6 +311,10 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 
 ## Changelog
 
+### Unreleased — words
+
+- "Waiting for our check" instead of "Waiting for a visit" (owners are told that nobody visits), and "staff" instead of "barber" where a salon's people are named.
+
 ### Unreleased — ads to new people, and hidden cards (the backend goes live first)
 
 - Salon cards names a salon's ad "Ad to new people" ("My salon", "Our prices" or the owner's own picture).

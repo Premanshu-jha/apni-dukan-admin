@@ -3,11 +3,11 @@ import { dateIst, dateTimeIst, timeIst } from '../../lib/time'
 import { inFreeTrial, PLAN_LABELS } from '../shops/SubscriptionSection'
 
 /** Their role at the salon, as the partner app names it. */
-const ROLE: Record<TicketShopPlan['role'], string> = { OWNER: 'owner', HELPER: 'helper', BARBER: 'barber' }
+const ROLE: Record<Exclude<TicketShopPlan['role'], 'BARBER'>, string> = { OWNER: 'owner', HELPER: 'helper' }
 
 /** "Sharma Hair: they are its owner." */
 export function shopRoleText(p: TicketShopPlan): string {
-  return `${p.shopName}: they are its ${ROLE[p.role] ?? p.role.toLowerCase()}.`
+  return p.role === 'BARBER' ? `${p.shopName}: they are on its staff.` : `${p.shopName}: they are its ${ROLE[p.role] ?? p.role.toLowerCase()}.`
 }
 
 /** "₹1,999" */

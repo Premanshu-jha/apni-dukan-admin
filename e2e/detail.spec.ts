@@ -58,7 +58,7 @@ test('a first visit: photos enlarge, Navigate and Call owner links, details, no 
   await expect(page.getByText('+91 98111 22233')).toBeVisible()
   // The salon: counts, hours, services with prices, ratings; and its registration document
   const salon = page.getByRole('region', { name: 'Salon', exact: true })
-  await expect(salon).toContainText('2 barbers · 5 services · 4.4 ★ from 7 ratings')
+  await expect(salon).toContainText('2 staff · 5 services · 4.4 ★ from 7 ratings')
   await expect(salon).toContainText('Sun')
   await expect(salon).toContainText('Closed')
   await expect(salon).toContainText('10:00 AM – 9:00 PM')

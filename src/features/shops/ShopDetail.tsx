@@ -380,7 +380,7 @@ export function ShopDetail() {
             {shop.type !== 'SALON' && <Row label="GSTIN">{shop.gstin || '—'}</Row>}
             {shop.type !== 'SALON' && <Row label="Udyam">{shop.udyamNumber || '—'}</Row>}
             <Row label="Registered">{dateIst(shop.createdAt)}</Row>
-            {data.salon && data.salon.serviceList === undefined && <Row label="Barbers">{String(data.salon.barbers)}</Row>}
+            {data.salon && data.salon.serviceList === undefined && <Row label="Staff">{String(data.salon.barbers)}</Row>}
             {data.salon && data.salon.serviceList === undefined && <Row label="Services">{String(data.salon.services)}</Row>}
           </dl>
         </Card>
@@ -704,7 +704,7 @@ function SalonSetup({ facts }: { facts: SalonFacts }) {
       <h2 id="salon-setup" className="font-semibold">Salon</h2>
       <Card className="flex flex-col gap-3 text-sm">
         <p>
-          {facts.barbers} barber{facts.barbers === 1 ? '' : 's'} · {facts.services} service{facts.services === 1 ? '' : 's'}
+          {facts.barbers} staff{facts.barbers === 1 ? ' member' : ''} · {facts.services} service{facts.services === 1 ? '' : 's'}
           {facts.ratings !== undefined &&
             ` · ${facts.ratings ? `${facts.ratingAverage?.toFixed(1) ?? '–'} ★ from ${facts.ratings} rating${facts.ratings === 1 ? '' : 's'}` : 'no ratings yet'}`}
         </p>

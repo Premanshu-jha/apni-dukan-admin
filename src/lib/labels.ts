@@ -43,7 +43,7 @@ export function sinceText(group: ShopGroup | null, since: string, now: number = 
 
 export const STATUS_LABELS: Record<ShopStatus, string> = {
   DRAFT: 'Sent back to the owner',
-  PENDING_VISIT: 'Waiting for a visit',
+  PENDING_VISIT: 'Waiting for our check',
   APPROVED: 'Live',
   SUSPENDED: 'Suspended',
   CLOSED: 'Closed by the owner',
