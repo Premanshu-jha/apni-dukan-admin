@@ -68,16 +68,18 @@ export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamC
   const name = `${card.salonName}, ${KIND_WORDS[card.kind].toLowerCase()}`
   const reportedAgain = Boolean(card.fineAt && card.lastReportAt && Date.parse(card.lastReportAt) > Date.parse(card.fineAt))
   // "It's fine" needs a report nobody has answered; an older backend has no such call (no `fineAt`)
-  const canSayFine = card.fineAt !== undefined && !card.takenOff && card.lastReportAt !== null && (card.fineAt === null || reportedAgain)
+  // A hidden card waits for our word even when nobody's report is left
+  const hidden = Boolean(card.hiddenAt) && !card.takenOff
+  const canSayFine = card.fineAt !== undefined && !card.takenOff && (hidden || (card.lastReportAt !== null && (card.fineAt === null || reportedAgain)))
   const [saying, setSaying] = useState(false)
   const [fineError, setFineError] = useState<unknown>(null)
   async function fine() {
-    if (saying || !card.lastReportAt) return
+    if (saying) return
     setSaying(true)
     setFineError(null)
     try {
       const now = await adminApi.cardFine(card.id, card.lastReportAt)
-      const newer = now.lastReportAt !== null && Date.parse(now.lastReportAt) > Date.parse(card.lastReportAt)
+      const newer = now.lastReportAt !== null && (card.lastReportAt === null || Date.parse(now.lastReportAt) > Date.parse(card.lastReportAt))
       done(
         newer
           ? { tone: 'warn', text: `${card.salonName}: someone reported it again while you were looking, so it stays. Look once more.` }
@@ -101,10 +103,11 @@ export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamC
         {salonLink ? `${KIND_WORDS[card.kind]} · ` : ''}Code {card.shopCode} · {designName(card.design)} · chosen {dateTimeIst(card.createdAt)}
       </p>
       <p className="flex flex-wrap gap-2">
-        {card.takenOff ? <Pill tone="bad">Taken off</Pill> : card.current ? <Pill tone={card.on ? 'good' : 'muted'}>{card.on ? 'On' : 'Stopped by owner'}</Pill> : <Pill tone="muted">Earlier card</Pill>}
+        {card.takenOff ? <Pill tone="bad">Taken off</Pill> : hidden ? <Pill tone="warn">Hidden</Pill> : card.current ? <Pill tone={card.on ? 'good' : 'muted'}>{card.on ? 'On' : 'Stopped by owner'}</Pill> : <Pill tone="muted">Earlier card</Pill>}
         {card.reports > 0 && <Pill tone="warn">{card.reports === 1 ? '1 report' : `${card.reports} reports`}</Pill>}
         {card.madeWithAi && <Pill tone="muted">Made with AI</Pill>}
       </p>
+      {hidden && <p className="font-semibold">{card.reports === 0 && !card.lastReportAt ? "Hidden. Nobody's report is left." : 'Hidden from everybody until you decide'}</p>}
       {card.lastReportAt && <p className="text-muted">Last told {dateTimeIst(card.lastReportAt)}</p>}
       {reportedAgain && <p className="font-semibold">Reported again. We looked at it on {dateIst(card.fineAt!)}.</p>}
       {card.fineAt && !reportedAgain && card.reports > 0 && <p className="text-muted">We looked on {dateIst(card.fineAt)}: it's fine.</p>}
@@ -135,6 +138,7 @@ export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamC
         </p>
       )}
       {fineError !== null && <Banner tone="bad">{failure(fineError)}</Banner>}
+      {canSayFine && <p className="text-muted">It's fine counts for this card. His other cards stay hidden if they carry something you haven't seen here.</p>}
       <div className="flex flex-wrap gap-2">
         {canSayFine && (
           <Button variant="secondary" className="text-sm" busy={saying} aria-label={`It's fine: ${name}`} onClick={() => void fine()}>

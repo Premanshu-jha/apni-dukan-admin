@@ -295,3 +295,82 @@ test('to decide: yes on a card whose like was taken off is said, and the list is
   await expect(page.getByText('Nothing to decide')).toBeVisible()
 })
 
+test('hidden cards are said so, an ad is named, and "It\'s fine" shows it again', async ({ page, context, api }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  card(api, { id: 'ad1', kind: 'NEW_PEOPLE', design: 21, words: null, photoUrl: null, link: null, reports: 0, lastReportAt: null, fineAt: null, hiddenAt: at(1) })
+  await signedIn(context, api, 'ADMIN')
+  api.user = { ...api.user, designation: 'SUPPORT' }
+  await page.goto('/salon-cards')
+  const list = page.getByRole('list', { name: 'Reported cards' })
+  await expect(list).toContainText('Ad to new people')
+  await expect(list).toContainText('Our prices')
+  await expect(list).toContainText("Hidden. Nobody's report is left.")
+  await expect(page.getByText('1 to look at', { exact: true })).toBeVisible()
+  expect(await page.evaluate(fits)).toBe(true)
+  await page.getByRole('button', { name: /^It's fine:/ }).click()
+  await expect(page.getByText(/marked fine/)).toBeVisible()
+  await expect(page.getByText('Nothing reported')).toBeVisible()
+})
+
+test('the waiting list comes 50 at a time, and a salon is found by its code', async ({ page, context, api }) => {
+  for (let i = 0; i < 51; i++) card(api, { id: `c${i}`, salonName: `Salon ${i}`, shopCode: 2000 + i, shopId: `shop-${i}`, photoUrl: null, design: 2, line: 'CHAIR', words: null, link: null, fineAt: null })
+  await signedIn(context, api, 'ADMIN')
+  api.user = { ...api.user, designation: 'SUPPORT' }
+  await page.goto('/salon-cards')
+  await expect(page.getByText('51 to look at', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect(page.getByText('Page 2 of 2')).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Reported cards' }).getByRole('listitem')).toHaveCount(1)
+  // The new page starts at its top
+  await expect(page.getByText('51 to look at', { exact: true })).toBeFocused()
+  await expect(page.getByText('51 to look at', { exact: true })).toBeInViewport()
+  // Its last card marked fine: back to the last page there is, not an empty "Page 2 of 1"
+  await page.getByRole('button', { name: /^It's fine:/ }).click()
+  await expect(page.getByText('50 to look at', { exact: true })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Reported cards' }).getByRole('listitem')).toHaveCount(50)
+  await expect(page.getByText(/Page 2 of/)).toHaveCount(0)
+
+  await page.getByLabel('Find a salon by its code').fill('2007')
+  await page.getByRole('button', { name: 'Find' }).click()
+  await expect(page.getByRole('heading', { name: 'Cards: Salon 7' })).toBeVisible()
+  await page.goto('/salon-cards/code/999999')
+  await expect(page.getByText('No salon with that code')).toBeVisible()
+})
+
+
+test('a hidden card is "Hidden", never "On"; with no report left "It\'s fine" sends no time', async ({ page, context, api }) => {
+  card(api, { reports: 0, lastReportAt: null, fineAt: null, hiddenAt: at(1) })
+  card(api, { id: 'card2', salonName: 'Royal Cuts', shopId: 'shop-b', fineAt: null, hiddenAt: at(2) })
+  await signedIn(context, api, 'ADMIN')
+  api.user = { ...api.user, designation: 'SUPPORT' }
+  await page.goto('/salon-cards')
+  const items = page.getByRole('list', { name: 'Reported cards' }).getByRole('listitem')
+  await expect(items).toHaveCount(2)
+  const unsaid = items.filter({ hasNotText: 'Royal Cuts' })
+  await expect(items.filter({ hasText: 'Royal Cuts' })).toContainText('Hidden from everybody until you decide')
+  await expect(unsaid.getByText('Hidden', { exact: true })).toBeVisible()
+  await expect(items.getByText('On', { exact: true })).toHaveCount(0)
+  await expect(unsaid).toContainText("It's fine counts for this card. His other cards stay hidden")
+  await unsaid.getByRole('button', { name: /^It's fine:/ }).click()
+  await expect(items).toHaveCount(1)
+  expect(api.calls.filter((c) => c.path.endsWith('/fine')).map((c) => c.body)).toEqual([{ lastReportAt: null }])
+})
+
+test('a card held because another of his is hidden says so', async ({ page, context, api }) => {
+  api.cardChecks!.checks = [check({ why: 'HIDDEN', refused: null })]
+  await signedIn(context, api, 'ADMIN')
+  api.user = { ...api.user, designation: 'SUPPORT' }
+  await page.goto('/salon-cards/checks')
+  await expect(page.getByText('Another card of his is hidden and not decided yet. Look at that one first.')).toBeVisible()
+})
+
+test('a backend without the paged list: the reported cards as before', async ({ page, context, api }) => {
+  card(api)
+  await page.route('**/api/v1/admin/salon-cards/waiting**', (route) => route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'NOT_FOUND', message: 'Not found.' }), headers: { 'access-control-allow-origin': '*' } }))
+  await signedIn(context, api, 'ADMIN')
+  api.user = { ...api.user, designation: 'SUPPORT' }
+  await page.goto('/salon-cards')
+  await expect(page.getByRole('list', { name: 'Reported cards' }).getByRole('listitem')).toHaveCount(1)
+  await expect(page.getByText('1 to look at')).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Pages' })).toHaveCount(0)
+})

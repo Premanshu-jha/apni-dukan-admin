@@ -2,10 +2,11 @@ import type { CardKind, CardOffReason, CardPart, LockedCardPicture, TeamCard, Te
 
 /* What the codes of a salon's card mean, in the team's words (backend part-c: designs, lines, reasons). */
 
-export const KIND_WORDS: Record<CardKind, string> = { NEXT_VISIT: 'Next-visit card', BIRTHDAY: 'Birthday card' }
+export const KIND_WORDS: Record<CardKind, string> = { NEXT_VISIT: 'Next-visit card', BIRTHDAY: 'Birthday card', NEW_PEOPLE: 'Ad to new people' }
 
 const DESIGNS = ["Owner's own picture", 'Poster', 'Chair', 'Arch', 'Quiet', 'Mirror', 'Marigold', 'Vanity', 'Poles', 'Gold']
-export const designName = (n: number) => DESIGNS[n] ?? `Design ${n}`
+const AD_DESIGNS: Record<number, string> = { 20: 'My salon', 21: 'Our prices' }
+export const designName = (n: number) => DESIGNS[n] ?? AD_DESIGNS[n] ?? `Design ${n}`
 
 /** The ready lines as the apps write them in English. */
 const LINES: Record<string, string> = {
@@ -18,6 +19,8 @@ const LINES: Record<string, string> = {
   RELAX: 'Time to relax?',
   WARM: 'Warm wishes',
   YEAR: 'Wishing you a lovely year',
+  NEW_HERE: 'New here? Come and see us.',
+  BOOK_FIRST: 'Book your time before you come.',
 }
 
 /** The words on the card: his own, else the ready line (its code when we don't know it), else none. */
@@ -47,6 +50,7 @@ export const WHY_WORDS: Record<TeamCheck['why'], string> = {
   ASKED: 'The owner says our refusal is a mistake.',
   NO_ANSWER: "The check couldn't be done for a day.",
   SPEAKS: 'The picture or words talk to the checker: look with care.',
+  HIDDEN: 'Another card of his is hidden and not decided yet. Look at that one first.',
   QR_CODE: 'Many corner marks, as a QR code has: look whether a real code is among them.',
   TAKEN_OFF: 'The check found nothing, but we took a picture or words of this salon off in the last 30 days: compare.',
 }

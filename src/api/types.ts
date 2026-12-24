@@ -1794,7 +1794,8 @@ export interface WhatsAppHold {
  * Salons' own cards (backend AdminSalonCardController; support people and super admins). A card is what goes out with a
  * salon's next-visit reminder or birthday wish: a ready design or the owner's own picture (design 0), words, a link.
  */
-export type CardKind = 'NEXT_VISIT' | 'BIRTHDAY'
+/** NEW_PEOPLE: the salon's ad to people nearby who haven't booked it. */
+export type CardKind = 'NEXT_VISIT' | 'BIRTHDAY' | 'NEW_PEOPLE'
 export type CardOffReason = 'PICTURE' | 'WORDS' | 'LINK' | 'RULES'
 export type CardPart = 'PICTURE' | 'WORDS'
 
@@ -1822,6 +1823,16 @@ export interface TeamCard {
   lastReportAt: string | null
   /** When our team last said "It's fine"; an older backend doesn't send it. */
   fineAt?: string | null
+  /** Since when nobody sees it, until we decide; an older backend doesn't send it. */
+  hiddenAt?: string | null
+}
+
+/** A page of the cards waiting for our look: `total` is all of them. */
+export interface TeamCardPage {
+  cards: TeamCard[]
+  total: number
+  page: number
+  perPage: number
 }
 
 /** A card's own picture or words the check left to our team. */
@@ -1831,7 +1842,7 @@ export interface TeamCheck {
   salonName: string
   shopCode: number
   kind: CardKind
-  why: 'ASKED' | 'NO_ANSWER' | 'SPEAKS' | 'TAKEN_OFF' | 'QR_CODE'
+  why: 'ASKED' | 'NO_ANSWER' | 'SPEAKS' | 'TAKEN_OFF' | 'QR_CODE' | 'HIDDEN'
   /** What the check said, when the owner asked us to look again. */
   refused: { part: CardPart; reason: string } | null
   /** The parts to look at; the others were fine before. */
