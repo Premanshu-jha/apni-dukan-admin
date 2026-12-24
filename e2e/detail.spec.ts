@@ -72,7 +72,9 @@ test('a first visit: photos enlarge, Navigate and Call owner links, details, no 
   await expect(big.getByRole('img', { name: 'Front photo, large' })).toBeVisible()
   await big.getByRole('button', { name: 'Close' }).click()
   await expect(big).toBeHidden()
-  // Waiting for a visit: these three, and Add note
+  // The status, once: its list has the same words
+  await expect(page.getByText('Waiting for our check', { exact: true })).toHaveCount(1)
+  // Waiting for our check: these three, and Add note
   for (const name of ['Approve', 'Send back', 'Suspend', 'Add note']) await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Reinstate' })).toBeHidden()
 })

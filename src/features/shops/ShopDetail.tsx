@@ -256,7 +256,8 @@ export function ShopDetail() {
 
       <div className="flex flex-wrap items-center gap-2">
         <Pill tone={STATUS_TONES[shop.status] ?? 'warn'}>{STATUS_LABELS[shop.status] ?? shop.status}</Pill>
-        {shop.group && <Pill tone="muted">{GROUP_LABELS[shop.group]}</Pill>}
+        {/* Its list, when that says more than the status beside it */}
+        {shop.group && GROUP_LABELS[shop.group] !== STATUS_LABELS[shop.status] && <Pill tone="muted">{GROUP_LABELS[shop.group]}</Pill>}
         <Pill tone="muted">{TYPE_LABELS[shop.type]}</Pill>
       </div>
       {superAdmin && shop.assignedTo !== undefined && (
