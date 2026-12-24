@@ -54,7 +54,7 @@ const DONE_TEXT: Record<Decision, string> = {
   approve: 'Approved. The business is live now.',
   reject: 'Sent back to the owner with the reasons you ticked.',
   suspend: 'Suspended. The owner sees your reason.',
-  reinstate: 'Reinstated. It now waits for a re-check visit.',
+  reinstate: 'Reinstated. It now waits for a re-check.',
   'ask-to-fix': 'Sent to the owner. The business stays live and waits here until you approve it.',
 }
 
@@ -256,7 +256,8 @@ export function ShopDetail() {
 
       <div className="flex flex-wrap items-center gap-2">
         <Pill tone={STATUS_TONES[shop.status] ?? 'warn'}>{STATUS_LABELS[shop.status] ?? shop.status}</Pill>
-        {shop.group && <Pill tone="muted">{GROUP_LABELS[shop.group]}</Pill>}
+        {/* Its list, when that says more than the status beside it */}
+        {shop.group && GROUP_LABELS[shop.group] !== STATUS_LABELS[shop.status] && <Pill tone="muted">{GROUP_LABELS[shop.group]}</Pill>}
         <Pill tone="muted">{TYPE_LABELS[shop.type]}</Pill>
       </div>
       {superAdmin && shop.assignedTo !== undefined && (
@@ -264,10 +265,10 @@ export function ShopDetail() {
           <p className="min-w-0 [overflow-wrap:anywhere]">
             {shop.assignedTo ? (
               <>
-                Visit by <span className="font-semibold">{shop.assignedTo.name || 'a field agent with no name yet'}</span>
+                Check by <span className="font-semibold">{shop.assignedTo.name || 'a field agent with no name yet'}</span>
               </>
             ) : waiting ? (
-              <span className="text-warn">Unassigned: no field agent can take {shop.pincode}</span>
+              <span className="text-warn">Unassigned: nobody on our team covers {shop.pincode}</span>
             ) : (
               <span className="text-muted">No field agent</span>
             )}
@@ -380,7 +381,7 @@ export function ShopDetail() {
             {shop.type !== 'SALON' && <Row label="GSTIN">{shop.gstin || '—'}</Row>}
             {shop.type !== 'SALON' && <Row label="Udyam">{shop.udyamNumber || '—'}</Row>}
             <Row label="Registered">{dateIst(shop.createdAt)}</Row>
-            {data.salon && data.salon.serviceList === undefined && <Row label="Barbers">{String(data.salon.barbers)}</Row>}
+            {data.salon && data.salon.serviceList === undefined && <Row label="Staff">{String(data.salon.barbers)}</Row>}
             {data.salon && data.salon.serviceList === undefined && <Row label="Services">{String(data.salon.services)}</Row>}
           </dl>
         </Card>
@@ -564,7 +565,7 @@ function WhatChanged({ detail }: { detail: Detail }) {
   return (
     <section aria-labelledby="changed" className="flex flex-col gap-2 rounded-2xl border border-warn/40 bg-warn/5 p-4">
       <h2 id="changed" className="font-semibold text-warn">What changed</h2>
-      <p className="text-sm text-muted">Since it was last approved. Check these on the visit.</p>
+      <p className="text-sm text-muted">Since it was last approved. Check these before you approve.</p>
       <ul className="flex flex-col gap-3">
         {detail.changes.map((c) => (
           <li key={c.field}>
@@ -704,7 +705,7 @@ function SalonSetup({ facts }: { facts: SalonFacts }) {
       <h2 id="salon-setup" className="font-semibold">Salon</h2>
       <Card className="flex flex-col gap-3 text-sm">
         <p>
-          {facts.barbers} barber{facts.barbers === 1 ? '' : 's'} · {facts.services} service{facts.services === 1 ? '' : 's'}
+          {facts.barbers} staff{facts.barbers === 1 ? ' member' : ''} · {facts.services} service{facts.services === 1 ? '' : 's'}
           {facts.ratings !== undefined &&
             ` · ${facts.ratings ? `${facts.ratingAverage?.toFixed(1) ?? '–'} ★ from ${facts.ratings} rating${facts.ratings === 1 ? '' : 's'}` : 'no ratings yet'}`}
         </p>

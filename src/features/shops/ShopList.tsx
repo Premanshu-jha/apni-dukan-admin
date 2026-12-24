@@ -99,7 +99,7 @@ export function ShopList() {
         />
       </form>
       {superAdmin && waitingGroup && (
-        <div className="flex gap-2" role="group" aria-label="Who visits">
+        <div className="flex gap-2" role="group" aria-label="Who checks">
           <Chip selected={!whoParam} onClick={() => setParams(withWho(params, null), { replace: true })}>
             All
           </Chip>
@@ -225,9 +225,9 @@ function ShopCard({ shop, now, index, showAgent }: { shop: AdminShop; now: numbe
         {showAgent && shop.assignedTo !== undefined && (
           <p className="min-w-0 text-sm [overflow-wrap:anywhere]">
             {shop.assignedTo ? (
-              <span className="text-muted">Visit by {shop.assignedTo.name || 'a field agent'}</span>
+              <span className="text-muted">Check by {shop.assignedTo.name || 'a field agent'}</span>
             ) : waitingForVisit(shop) ? (
-              <span className="text-warn">Unassigned: no field agent can take {shop.pincode}</span>
+              <span className="text-warn">Unassigned: nobody on our team covers {shop.pincode}</span>
             ) : null}
           </p>
         )}

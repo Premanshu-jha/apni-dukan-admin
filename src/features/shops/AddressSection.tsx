@@ -117,7 +117,7 @@ export function AddressRequestCard({
           Customers see the old address until you approve.{' '}
           {waiting
             ? "Approve (below) makes this the business's address; the owner is told."
-            : 'It is applied when you approve the business after its visit, or set it now with Change address.'}
+            : 'It is applied when you approve the business, or set it now with Change address.'}
         </p>
         {/* While declining, it is said above the note instead */}
         {reads && !declining && <p className="text-sm">{reads}</p>}

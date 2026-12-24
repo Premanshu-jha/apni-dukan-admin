@@ -82,7 +82,7 @@ function SalonCard({ s }: { s: SalonUse }) {
   const last = !s.lastActiveDay ? 'Not opened in the last 35 days' : s.lastActiveDay === today ? 'Opened today' : `Last opened ${dayLabel(s.lastActiveDay)}`
   const setup = [
     s.services === 0 && 'no services',
-    s.staff === 0 && 'no barbers',
+    s.staff === 0 && 'no staff',
     s.pictures < 3 && `${s.pictures} of 3 photos and video`,
   ].filter(Boolean)
   return (

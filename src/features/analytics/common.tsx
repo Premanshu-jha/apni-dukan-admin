@@ -28,7 +28,7 @@ export const VISIT_LABELS: Record<string, string> = {
 
 export const SALON_STATUS_LABELS: Record<string, string> = {
   DRAFT: 'Still registering',
-  PENDING_VISIT: 'Waiting for the visit',
+  PENDING_VISIT: 'Waiting for our check',
   APPROVED: 'Approved',
   SUSPENDED: 'Suspended',
   CLOSED: 'Closed',
@@ -37,7 +37,7 @@ export const SALON_STATUS_LABELS: Record<string, string> = {
 export const ROLE_LABELS: Record<string, string> = {
   CUSTOMER: 'Customers',
   OWNER: 'Salon owners',
-  STAFF: 'Helpers and barbers',
+  STAFF: 'Helpers and staff',
   ADMIN: 'Our team',
 }
 

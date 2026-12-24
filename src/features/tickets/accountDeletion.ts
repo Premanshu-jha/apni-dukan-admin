@@ -26,7 +26,7 @@ export function shopWord(s: Pick<OwnedShop, 'type'>): string {
 /** What the account is, after the check: a customer's (helpers and barbers too), or a shop's owner. */
 export function kindText(a: AccountToDelete): string {
   if (a.kind === 'SHOP_OWNER' && a.shop) return `Owner of ${salonLabel(a.shop.shopCode, a.shop.name)}`
-  return "A customer's account. If they work at a salon as a helper or barber, they are taken off it too."
+  return "A customer's account. If they work at a salon as a helper or on its staff, they are taken off it too."
 }
 
 /**

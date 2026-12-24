@@ -30,7 +30,7 @@ test("M13: a customer's account is deleted from their ticket: check who it is, a
   api.slow.set('/account-deletion/check', 300)
   await sheet.getByRole('button', { name: 'Check who it is' }).dblclick()
   const who = page.getByRole('dialog', { name: 'Account: Ravi Customer' })
-  await expect(who).toContainText("A customer's account. If they work at a salon as a helper or barber, they are taken off it too.")
+  await expect(who).toContainText("A customer's account. If they work at a salon as a helper or on its staff, they are taken off it too.")
   await expect(who.getByRole('list', { name: 'What happens' })).toContainText('signed out on every phone')
   await expect(who).not.toContainText('AutoPay')
   expect(api.calledTimes('POST', CHECK(t.id))).toBe(1)

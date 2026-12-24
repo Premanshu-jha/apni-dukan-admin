@@ -8,7 +8,7 @@ export const TYPE_LABELS: Record<ShopType, string> = { KIRANA: 'Kirana', SALON: 
 export const GROUPS: ShopGroup[] = ['FIRST_VISIT', 'RECHECK', 'SENT_BACK', 'LIVE', 'SUSPENDED', 'CLOSED']
 
 export const GROUP_LABELS: Record<ShopGroup, string> = {
-  FIRST_VISIT: 'Waiting for first visit',
+  FIRST_VISIT: 'Waiting for our check',
   RECHECK: 'Re-check after edit',
   SENT_BACK: 'Sent back',
   LIVE: 'Live',
@@ -43,7 +43,7 @@ export function sinceText(group: ShopGroup | null, since: string, now: number = 
 
 export const STATUS_LABELS: Record<ShopStatus, string> = {
   DRAFT: 'Sent back to the owner',
-  PENDING_VISIT: 'Waiting for a visit',
+  PENDING_VISIT: 'Waiting for our check',
   APPROVED: 'Live',
   SUSPENDED: 'Suspended',
   CLOSED: 'Closed by the owner',

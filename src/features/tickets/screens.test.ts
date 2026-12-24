@@ -52,7 +52,7 @@ describe('"Opened from" names', () => {
     expect(screenName('CUSTOMER', 'bookings/:id/move')).toBe('Customer app → Moving a booking')
     expect(screenName('PARTNER', 'salon/time-off')).toBe('Partner app → Time off')
     expect(screenName('PARTNER', 'kirana/bills/b12x')).toBe('Partner app → Kirana: a bill (B12X)')
-    expect(screenName('PARTNER', 'setup/staff/:id')).toBe('Partner app → Setup: a barber or helper')
+    expect(screenName('PARTNER', 'setup/staff/:id')).toBe('Partner app → Setup: a staff member or helper')
   })
 
   it('shows a key it does not know as it is', () => {

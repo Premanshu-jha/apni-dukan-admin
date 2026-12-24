@@ -183,7 +183,7 @@ test('a busy backend (503 SERVICE_BUSY, Retry-After): the client waits and tries
   api.busy.set('/admin/dashboard', { times: 2, retryAfter: 2 })
   await signedIn(context, api)
   await page.goto('/')
-  await expect(page.getByRole('link', { name: 'Waiting for first visit: 1' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('link', { name: 'Waiting for our check: 1' })).toBeVisible({ timeout: 15_000 })
   const at = api.calls.filter((c) => c.path === '/api/v1/admin/dashboard').map((c) => c.at)
   expect(at).toHaveLength(3)
   expect(at[1] - at[0]).toBeGreaterThanOrEqual(1900) // the client's own wait

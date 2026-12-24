@@ -58,7 +58,7 @@ test('a first visit: photos enlarge, Navigate and Call owner links, details, no 
   await expect(page.getByText('+91 98111 22233')).toBeVisible()
   // The salon: counts, hours, services with prices, ratings; and its registration document
   const salon = page.getByRole('region', { name: 'Salon', exact: true })
-  await expect(salon).toContainText('2 barbers · 5 services · 4.4 ★ from 7 ratings')
+  await expect(salon).toContainText('2 staff · 5 services · 4.4 ★ from 7 ratings')
   await expect(salon).toContainText('Sun')
   await expect(salon).toContainText('Closed')
   await expect(salon).toContainText('10:00 AM – 9:00 PM')
@@ -72,7 +72,9 @@ test('a first visit: photos enlarge, Navigate and Call owner links, details, no 
   await expect(big.getByRole('img', { name: 'Front photo, large' })).toBeVisible()
   await big.getByRole('button', { name: 'Close' }).click()
   await expect(big).toBeHidden()
-  // Waiting for a visit: these three, and Add note
+  // The status, once: its list has the same words
+  await expect(page.getByText('Waiting for our check', { exact: true })).toHaveCount(1)
+  // Waiting for our check: these three, and Add note
   for (const name of ['Approve', 'Send back', 'Suspend', 'Add note']) await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Reinstate' })).toBeHidden()
 })
@@ -81,7 +83,7 @@ test('approve with an optional note: it goes live, the timeline shows it, the li
   const shop = api.addShop({ name: 'Gupta General Store' })
   await signedIn(context, api)
   await page.goto('/')
-  await page.getByRole('link', { name: 'Waiting for first visit: 1' }).click()
+  await page.getByRole('link', { name: 'Waiting for our check: 1' }).click()
   await page.getByRole('link', { name: /Gupta General Store/ }).click()
   await page.getByRole('button', { name: 'Approve', exact: true }).click()
   const sheet = page.getByRole('dialog')
@@ -99,7 +101,7 @@ test('approve with an optional note: it goes live, the timeline shows it, the li
   await expect(page.getByText('Nothing here')).toBeVisible()
   await page.goBack()
   await expect(page.getByRole('link', { name: 'Live: 1' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Waiting for first visit: 0' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Waiting for our check: 0' })).toBeVisible()
 })
 
 test('send back: tick at least one reason (Other needs a note), an optional note, then a sent-back draft has no decisions', async ({ page, context, api }) => {
@@ -224,7 +226,7 @@ test('suspend a live shop, then reinstate it: it waits for a re-check', async ({
   expect(api.calls.find((c) => c.path.endsWith('/suspend'))?.body).toEqual({ version: 3, reason: 'Business was shut.', checklist: ['SHOP_SHUT'] })
   await page.getByRole('button', { name: 'Reinstate', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Reinstate' }).click()
-  await expect(page.getByText('Reinstated. It now waits for a re-check visit.')).toBeVisible()
+  await expect(page.getByText('Reinstated. It now waits for a re-check.')).toBeVisible()
   expect(api.calls.find((c) => c.path.endsWith('/reinstate'))?.body).toEqual({ version: 4 })
   await expect(page.getByText('Re-check after edit')).toBeVisible()
 })
@@ -282,7 +284,7 @@ test('409 WRONG_STATUS: another admin decided first; the shop is re-read and say
   await signedIn(context, api)
   // Through the app (no reloads), so the dashboard and list are cached when the 409 comes
   await page.goto('/')
-  await page.getByRole('link', { name: 'Waiting for first visit: 1' }).click()
+  await page.getByRole('link', { name: 'Waiting for our check: 1' }).click()
   await page.getByRole('link', { name: /Gupta General Store/ }).click()
   await page.getByRole('button', { name: 'Send back', exact: true }).click()
   await page.getByRole('dialog').getByLabel('Name board not visible').check()

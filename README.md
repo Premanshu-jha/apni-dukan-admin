@@ -9,7 +9,7 @@ roles, OTP test mode, field-visit pages").
 | Who | How they get in | What they see |
 | --- | --- | --- |
 | Admin, designation Field agent (`adminRole: ADMIN`, `designation: FIELD_AGENT`) | A super admin adds them in Team with their phone, email, name and the pincodes they cover | Only the businesses assigned to them (dashboard, lists, shop pages and decisions), More |
-| Super admin (`SUPER_ADMIN`, no designation, no pincodes; there can be several) | Another super admin, in Team (the first one is set on the backend) | Every business, who visits each and assigning them, Support, Team (members and coverage) and Test mode |
+| Super admin (`SUPER_ADMIN`, no designation, no pincodes; there can be several) | Another super admin, in Team (the first one is set on the backend) | Every business, who checks each and assigning them, Support, Team (members and coverage) and Test mode |
 | Anyone else (`NONE`) | Signs in like everywhere else | "This is for the Clozest team" and Sign out, nothing more |
 
 Shop owners use the partner app; customers use the customer app.
@@ -77,7 +77,7 @@ reviews walk the list against the code.
 | Email and name steps | `/welcome/email`, `/welcome/name` | Admins who haven't given them yet |
 | Dashboard: Kirana / Salon, six counts | `/?type=SALON` | Admins |
 | Shop list for a type and group, with search, 50 at a time ("Show more shops"); All / Unassigned for waiting groups | `/shops?type=KIRANA&group=FIRST_VISIT&q=&who=UNASSIGNED` | Admins (a field agent: their own only) |
-| Shop page: what changed, photos, details (with "Reads: <language>" when the owner saved one), Navigate, Call owner, timeline, decisions; "Visit by" with Assign / Reassign | `/shops/:id` | Admins (Assign: super admin) |
+| Shop page: what changed, photos, details (with "Reads: <language>" when the owner saved one), Navigate, Call owner, timeline, decisions; "Check by" with Assign / Reassign | `/shops/:id` | Admins (Assign: super admin) |
 | A salon's page: "Walk-in's number", delete one walk-in's number at this salon when they ask (M11) | `/shops/:id` | Super admin |
 | A ticket: "Delete a walk-in's number": find the salons holding it, choose one or all, delete (M11) | `/tickets/:id` | Support people, super admin |
 | A ticket: "Delete their account" for someone who asks without the app: check who it is, then a tick and the delete (M13) | `/tickets/:id` | Support people (their own), super admin |
@@ -87,7 +87,7 @@ reviews walk the list against the code.
 | Tickets: mine (Waiting on us / on them / Resolved); super admins: everyone's, Unassigned, by person | `/tickets?view=OPEN&who=` | Support people, super admin |
 | A ticket: topic, the visit and its salon, voice messages, older messages, the chat's lines; who asked (account, business, latest bookings, "Reads: <language>"), the conversation, reply / Send & resolve, Close without reply, Give to someone else | `/tickets/:id` | Support people (their own), super admin |
 | Strikes: a customer's strikes | `/support` | Super admin |
-| Team: members (Edit, Move waiting visits, Remove) and Coverage (pincode → agents) | `/team`, `/team?view=coverage` | Super admin |
+| Team: members (Edit, Move waiting checks, Remove) and Coverage (pincode → agents) | `/team`, `/team?view=coverage` | Super admin |
 | Add or edit a member: phone, email, name, role, designation, pincodes (chips) | `/team/new`, `/team/:id` | Super admin |
 | Test mode | `/test-mode` | Super admin |
 | App releases: per app (Partner / Customer), the screen updates CI sent (Pull back / Put back, Mark urgent / Not urgent any more) and the version numbers (on the Play Store, oldest allowed) | `/app-releases` | Super admin |
@@ -310,6 +310,10 @@ time), `PHOTO_ORIGIN` (in production the account's exact `https://<account>.r2.c
 add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks search engines not to index it.
 
 ## Changelog
+
+### Unreleased — words
+
+- "Waiting for our check" instead of "Waiting for a visit" and "Waiting for first visit", and "check" wherever our team's visit was meant (owners are told that nobody visits), and "staff" instead of "barber" where a salon's people are named.
 
 ### Unreleased — ads to new people, and hidden cards (the backend goes live first)
 

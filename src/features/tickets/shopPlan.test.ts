@@ -21,7 +21,7 @@ describe("support's plan summary on a ticket (backend e42a052)", () => {
   it('in one plain line', () => {
     expect(planSummary(pro)).toBe('Pro · ₹1,999 a month · AutoPay on (Razorpay) · paid until 12 Jan 2027 · last payment 12 Dec 2026, paid')
     expect(shopRoleText(pro)).toBe('Sharma Hair: they are its owner.')
-    expect(shopRoleText({ ...pro, role: 'BARBER' })).toBe('Sharma Hair: they are its barber.')
+    expect(shopRoleText({ ...pro, role: 'BARBER' })).toBe('Sharma Hair: they are on its staff.')
   })
   it('a trial, Google Play, a stop pending, a refund, a test payment, not started', () => {
     expect(planSummary({ ...pro, pricePerMonth: 0, state: 'TRIAL', trialEndsAt: '2027-01-05T06:00:00Z', autoPay: 'OFF', paysWith: null, paidUntil: null, lastPayment: null }, NOW)).toBe(

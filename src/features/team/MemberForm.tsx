@@ -277,7 +277,7 @@ function MemberForm({ member, onLoadLatest }: { member: TeamMember | null; onLoa
             {!admin
               ? 'Sees everything and runs the team, assignments, support tickets and test mode.'
               : agent
-                ? 'Visits and decides only the businesses assigned to them.'
+                ? 'Checks and decides only the businesses assigned to them.'
                 : 'Answers only the support tickets given to them. Sees no businesses.'}
           </p>
         </fieldset>
@@ -308,7 +308,7 @@ function MemberForm({ member, onLoadLatest }: { member: TeamMember | null; onLoa
         )}
         {member && member.designation === 'FIELD_AGENT' && !agent && member.pendingVisits > 0 && (
           <Banner tone="warn">
-            Their {member.pendingVisits} waiting {member.pendingVisits === 1 ? 'visit goes' : 'visits go'} to other field agents covering those pincodes, or
+            Their {member.pendingVisits} waiting {member.pendingVisits === 1 ? 'check goes' : 'checks go'} to other field agents covering those pincodes, or
             to Unassigned.
           </Banner>
         )}

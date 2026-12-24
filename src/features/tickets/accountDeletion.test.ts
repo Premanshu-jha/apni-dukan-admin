@@ -18,7 +18,7 @@ describe('M13: delete an account from a ticket (backend #122)', () => {
     expect(whoName(customer)).toBe('Ravi Customer')
     expect(whoName({ name: null })).toBe('this person')
     expect(whoName({ name: '  ' })).toBe('this person')
-    expect(kindText(customer)).toMatch(/^A customer's account\. If they work at a salon as a helper or barber/)
+    expect(kindText(customer)).toMatch(/^A customer's account\. If they work at a salon as a helper or on its staff/)
     expect(kindText(owner)).toBe('Owner of #1042 Sharma Hair')
     expect(shopLine(owner.shop!)).toBe('#1042 Sharma Hair · Salon · Live')
   })

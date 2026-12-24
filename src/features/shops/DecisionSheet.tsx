@@ -48,7 +48,7 @@ export type Conflict = 'SHOP_CHANGED' | 'WRONG_STATUS'
 
 const CONFIRM_TEXT: Record<Decision, string> = {
   approve: 'The business goes live: customers can find it.',
-  reinstate: 'The business comes back for a visit: it waits in "Re-check after edit" until someone approves it.',
+  reinstate: 'The business comes back for a check: it waits in "Re-check after edit" until someone approves it.',
   reject: 'The owner gets it back to fix, with the reasons you tick.',
   suspend: 'The business disappears for customers. The owner sees your reason.',
   'ask-to-fix': 'The business stays live and waits here. The owner sees the reasons you tick and fixes it in the app.',

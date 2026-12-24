@@ -16,16 +16,16 @@ import { dateIst } from '../../lib/time'
 type View = 'members' | 'coverage'
 
 /**
- * Team (super admins only): who can use this site, with Add / Edit / Remove, and "Move waiting visits" for a field
+ * Team (super admins only): who can use this site, with Add / Edit / Remove, and "Move waiting checks" for a field
  * agent going on leave; the Coverage tab shows which pincodes are covered by whom.
  */
 /** The lists a field agent's waiting visits are in (AdminTeamService pendingVisits counts all of them). */
 const waitingLists = [
-  { type: 'SALON', group: 'FIRST_VISIT', label: 'salon visits', one: 'salon visit' },
+  { type: 'SALON', group: 'FIRST_VISIT', label: 'salon checks', one: 'salon check' },
   { type: 'SALON', group: 'RECHECK', label: 'salon re-checks', one: 'salon re-check' },
   ...(kiranaOn
     ? [
-        { type: 'KIRANA', group: 'FIRST_VISIT', label: 'shop visits', one: 'shop visit' },
+        { type: 'KIRANA', group: 'FIRST_VISIT', label: 'shop checks', one: 'shop check' },
         { type: 'KIRANA', group: 'RECHECK', label: 'shop re-checks', one: 'shop re-check' },
       ]
     : []),
@@ -201,8 +201,8 @@ function Members({ onNotice }: { onNotice: (text: string | null) => void }) {
                       </Button>
                     ))}
                   {m.designation === 'FIELD_AGENT' && m.pendingVisits > 0 && (
-                    <Button variant="secondary" className="flex-1 text-sm" onClick={() => setMoving(m)} aria-label={`Move ${m.name || m.phone}'s waiting visits`}>
-                      Move waiting visits
+                    <Button variant="secondary" className="flex-1 text-sm" onClick={() => setMoving(m)} aria-label={`Move ${m.name || m.phone}'s waiting checks`}>
+                      Move waiting checks
                     </Button>
                   )}
                   {m.userId !== me.userId && (
@@ -258,8 +258,8 @@ function Members({ onNotice }: { onNotice: (text: string | null) => void }) {
             // A retry after a lost answer finds them already moved
             onNotice(
               r.moved === 0 && r.stayed === 0
-                ? `No waiting visits were left to move: they may already be with ${who}.`
-                : `Moved ${r.moved} waiting ${r.moved === 1 ? 'visit' : 'visits'} to ${who}.${stayed}`,
+                ? `No waiting checks were left to move: they may already be with ${who}.`
+                : `Moved ${r.moved} waiting ${r.moved === 1 ? 'check' : 'checks'} to ${who}.${stayed}`,
             )
             void qc.invalidateQueries({ queryKey: keys.team })
             void qc.invalidateQueries({ queryKey: keys.shops })
@@ -388,7 +388,7 @@ function RemoveMember({
       <div className="flex flex-col gap-4">
         <p className="text-muted">
           They lose access to this site and are signed out at once.
-          {member.pendingVisits > 0 && ' Their waiting visits go to other field agents covering those pincodes, or to Unassigned.'}
+          {member.pendingVisits > 0 && ' Their waiting checks go to other field agents covering those pincodes, or to Unassigned.'}
           {(member.openTickets ?? 0) > 0 && ' Their open support tickets go to the other support people, or to Unassigned.'}
         </p>
         {error !== null && <Banner tone="bad">{explain(error)}</Banner>}
@@ -405,7 +405,7 @@ function RemoveMember({
   )
 }
 
-/** "Move waiting visits": every business waiting for this agent goes to the agent chosen here (leave). */
+/** "Move waiting checks": every business waiting for this agent goes to the agent chosen here (leave). */
 function MoveVisits({
   from,
   agents,
@@ -443,7 +443,7 @@ function MoveVisits({
   }
 
   return (
-    <Sheet open title={`Move ${who}'s ${from.pendingVisits} waiting ${from.pendingVisits === 1 ? 'visit' : 'visits'}`} onClose={busy ? () => {} : onClose}>
+    <Sheet open title={`Move ${who}'s ${from.pendingVisits} waiting ${from.pendingVisits === 1 ? 'check' : 'checks'}`} onClose={busy ? () => {} : onClose}>
       <div className="flex flex-col gap-4">
         {agents.length === 0 ? (
           <p className="text-muted">There's no other field agent yet. Add one on the Team page first.</p>

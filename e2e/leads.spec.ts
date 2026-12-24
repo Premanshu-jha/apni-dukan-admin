@@ -522,7 +522,7 @@ test('a searched area updates by itself: a new Clozest signup and a teammate’s
   })
   await page.clock.runFor(31_000)
   // Tia no longer matches "not on Clozest", but stays where it was, marked, until the filter changes
-  await expect(tia.getByText('Clozest: Waiting for a visit')).toBeVisible()
+  await expect(tia.getByText('Clozest: Waiting for our check')).toBeVisible()
   await expect(tia.getByText('Changed: no longer matches your filters')).toBeVisible()
   await expect(arifa).toContainText('Called')
   await expect(status).toContainText(/Up to date · checked just now · 2 businesses updated just now/)
@@ -540,7 +540,7 @@ test('a searched area updates by itself: a new Clozest signup and a teammate’s
   // No map search for any of it, and a reload shows the area as it is now
   expect(scans()).toBe(1)
   await page.reload()
-  await expect(tia.getByText('Clozest: Waiting for a visit')).toBeVisible()
+  await expect(tia.getByText('Clozest: Waiting for our check')).toBeVisible()
   expect(scans()).toBe(1)
 
   // Hidden tab or locked phone: no checks; back in front: one right away

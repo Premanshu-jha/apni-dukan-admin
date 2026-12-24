@@ -33,7 +33,7 @@ const NOW = Date.parse('2026-11-05T08:00:00Z') // 1:30 PM in India
 describe('groups and labels', () => {
   it('has the six dashboard groups in order with their words', () => {
     expect(GROUPS.map((g) => GROUP_LABELS[g])).toEqual([
-      'Waiting for first visit',
+      'Waiting for our check',
       'Re-check after edit',
       'Sent back',
       'Live',
