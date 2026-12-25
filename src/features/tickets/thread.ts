@@ -1,4 +1,4 @@
-import type { SupportTopic, TicketEvent, TicketMessage, TicketSource } from '../../api/types'
+import type { SupportTopic, SupportVisit, TicketEvent, TicketMessage, TicketSource } from '../../api/types'
 
 /**
  * The conversation on a ticket: the backend gives the newest 100 messages each time the ticket is read, and older ones a
@@ -97,6 +97,12 @@ export const VISIT_STATUS: Record<string, string> = {
   CANCELLED_BY_CUSTOMER: 'Cancelled by the customer',
   CANCELLED_BY_SALON: 'Cancelled by the salon',
   NO_SHOW: "Marked as didn't come",
+}
+
+/** The same for one visit: a missed booking whose customer came late was closed, but the salon cancelled nothing. */
+export function visitStatusText(v: Pick<SupportVisit, 'status' | 'cancelReasonCode'>): string {
+  if (v.cancelReasonCode === 'CAME_LATE') return 'Came late, added as a walk-in'
+  return VISIT_STATUS[v.status] ?? v.status
 }
 
 /** "41 min late", "1 h 5 min late": from 5 minutes after the booked time; null when it started by then. */

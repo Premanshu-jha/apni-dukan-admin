@@ -215,3 +215,17 @@ test("a walk-in's visit has no booking number: its line and the About line don't
   const about = await page.getByText(/^About: /).innerText()
   expect(about.trim()).toBe('About: శ్రీ వెంకటేశ్వర బ్యూటీ పార్లర్ అండ్ హెయిర్ స్టూడియో, యాప్రాల్, Sat 12 Dec, 5:30 PM')
 })
+
+test('a visit whose customer came late and was added as a walk-in: said so, not "Cancelled by the salon"', async ({ page, context, api }) => {
+  await asSupport(page, context, api)
+  await page.setViewportSize({ width: 360, height: 740 })
+  const t = api.addTicket({
+    subject: 'My booking says cancelled', requester: 'Asha Rani', topic: 'BOOKING', createdAt: at('2026-12-12T13:18:00Z'), lastMessageAt: at('2026-12-12T13:18:00Z'),
+    messages: [said(1, '2026-12-12T13:18:00Z', 'My booking says cancelled', { topic: 'BOOKING', visit: { ...visit, status: 'CANCELLED_BY_SALON', cancelReasonCode: 'CAME_LATE', startedAt: null, finishedAt: null } })],
+  })
+  await page.goto(`/tickets/${t.id}`)
+  const card = page.getByRole('region', { name: 'The visit and the salon' })
+  await expect(card.getByText('Came late, added as a walk-in')).toBeVisible()
+  await expect(card.getByText('Cancelled by the salon')).toHaveCount(0)
+  expect(await noSidewaysScroll(page)).toBe(true)
+})

@@ -656,6 +656,9 @@ export interface SupportVisit {
   startedAt: string | null
   /** Null unless it was completed */
   finishedAt: string | null
+  /** A missed booking the salon took back: NO_SHOW_UNDONE, or CAME_LATE (they came late and were added as a walk-in);
+   *  null for anything else. Missing from an older backend. */
+  cancelReasonCode?: string | null
 }
 
 export interface TicketSummary {

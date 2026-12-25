@@ -1,5 +1,5 @@
 import type { TicketEvent, TicketMessage } from '../../api/types'
-import { clock, lateText, lengthWords, nextKept, shownAs, shownMessages, startKept, topicText, withLines, type Row } from './thread'
+import { clock, lateText, lengthWords, nextKept, shownAs, shownMessages, startKept, topicText, visitStatusText, withLines, type Row } from './thread'
 
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 19, 5, minute)).toISOString()
 const msg = (seq: number, minute = seq, direction: TicketMessage['direction'] = 'IN'): TicketMessage => ({
@@ -81,4 +81,12 @@ it('shows only the first name to the person', () => {
 it('writes lengths', () => {
   expect([clock(0), clock(21), clock(125), clock(180)]).toEqual(['0:00', '0:21', '2:05', '3:00'])
   expect([lengthWords(1), lengthWords(21), lengthWords(60), lengthWords(125)]).toEqual(['1 second', '21 seconds', '1 minute', '2 minutes 5 seconds'])
+})
+
+test('where a visit stands: a late customer added as a walk-in "came late"; the salon cancelled nothing', () => {
+  expect(visitStatusText({ status: 'CANCELLED_BY_SALON', cancelReasonCode: 'CAME_LATE' })).toBe('Came late, added as a walk-in')
+  // Another code, one this website doesn't know, none, and an older backend: by its status, as before
+  for (const cancelReasonCode of ['NO_SHOW_UNDONE', 'SOMETHING_NEW', null, undefined]) expect(visitStatusText({ status: 'CANCELLED_BY_SALON', cancelReasonCode })).toBe('Cancelled by the salon')
+  expect(visitStatusText({ status: 'COMPLETED' })).toBe('Finished')
+  expect(visitStatusText({ status: 'A_NEW_ONE' })).toBe('A_NEW_ONE')
 })
