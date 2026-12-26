@@ -92,9 +92,23 @@ test("a salon video isn't asked for before the tap while a photo is reported", a
   await page.goto(`/shops/${shop.id}`)
   await expect(page.getByRole('button', { name: 'Show the salon video' })).toBeVisible()
   await expect(page.locator('video')).toHaveCount(0)
-  expect(asked.filter((u) => u.endsWith('.mp4'))).toEqual([])
+  expect(asked.filter((u) => new URL(u).pathname.endsWith('.mp4'))).toEqual([])
   await page.getByRole('button', { name: 'Show the salon video' }).click()
   await expect(page.locator('video')).toHaveCount(1)
+})
+
+test("with nothing reported, a salon's video is not asked for before Play", async ({ page, context, api }) => {
+  await signedIn(context, api)
+  const asked = await watch(context)
+  const shop = api.addShop({ name: 'Shine Salon', type: 'SALON', status: 'APPROVED' })
+  await page.goto(`/shops/${shop.id}`)
+  const video = page.getByRole('region', { name: 'Salon video' }).locator('video')
+  await expect(video).toBeVisible()
+  // Long enough for a player that loads by itself to have asked
+  await page.waitForTimeout(1000)
+  expect(asked.filter((u) => new URL(u).pathname.endsWith('.mp4'))).toEqual([])
+  await video.evaluate((v: HTMLVideoElement) => ((v.muted = true), v.play()))
+  await expect.poll(() => asked.filter((u) => new URL(u).pathname.endsWith('.mp4')).length).toBeGreaterThan(0)
 })
 
 test("a link to a salon comes only from the server's own field, never from a name; a helper can't have the number taken off", async ({ page, context, api }) => {

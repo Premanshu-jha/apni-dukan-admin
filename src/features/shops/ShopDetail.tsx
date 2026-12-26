@@ -594,7 +594,7 @@ function WhatChanged({ detail }: { detail: Detail }) {
 /**
  * The salon video for the field team (customers never see it): play it before the visit. Its link lasts at least 15
  * more minutes and the page reads a fresh one every 4 minutes, but the player keeps the address it loaded (changing it
- * would stop a video being watched): a newer link is taken only before it loaded or after it failed. One that can't
+ * would stop a video being watched): a newer link is taken only before it was played or loaded, or after it failed. One that can't
  * play here (a phone's codec the browser lacks) can still be opened on its own.
  */
 function SalonVideo({ url, fromCamera }: { url: string | null; fromCamera?: boolean | null }) {
@@ -642,7 +642,9 @@ function SalonVideo({ url, fromCamera }: { url: string | null; fromCamera?: bool
           src={src}
           controls
           playsInline
-          preload="metadata"
+          // Nothing of it is asked for before Play is tapped; from then on it keeps this link
+          preload="none"
+          onPlay={() => setLoaded(true)}
           aria-label="Salon video"
           className="aspect-video w-full rounded-xl bg-black"
           onLoadedMetadata={() => setLoaded(true)}
