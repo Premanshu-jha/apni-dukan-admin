@@ -141,7 +141,9 @@ const ACTS: Act[] = [
       await press(/^Take it off:/)(p)
       await p.getByRole('radio', { name: 'Too dark' }).check()
     },
-    yes: 'Take it off', sends: '/decide', done: /the photo is taken off/, over: decided,
+    yes: 'Take it off', sends: '/decide', done: /the photo is taken off/,
+    // Only when it is off already: one a colleague found fine is still on the page, and may be taken off
+    over: (a) => void Object.assign(a.checks.photos[0], { state: 'REFUSED', reports: [] }),
   },
   { name: "photo: can't tell", address: '/salon-checks', seed: (a) => void photo(a), open: press(/^Can't tell:/), yes: 'Keep it off', sends: '/decide', done: /the photo stays off, with no mark against the salon/, over: decided },
   { name: 'photo: false report', address: '/salon-checks', seed: (a) => void photo(a), open: press(/^The report was false:/), yes: 'Yes, it was false', sends: '/decide', done: /next reports come to us first/, over: decided },
@@ -153,6 +155,22 @@ const ACTS: Act[] = [
       await press(/^Put it back:/)(p)
     },
     yes: 'Yes, show it', sends: '/decide', done: /the photo is on the page/, over: (a) => void (a.checks.takenOff = []),
+  },
+  { name: 'photo: somebody told us', address: salonPage, seed: (a) => {
+      women(a, { state: 'OFF' })
+      photo(a, { reports: [], dueBy: null, since: null })
+    }, open: press(/^Somebody told us: take it down:/), yes: 'Nudity or a faked picture', sends: '/told', done: /the photo is off the page\. Now decide about it/, over: (a) => void (a.checks.photos[0].state = 'REFUSED') },
+  {
+    name: 'photo of the salon: take off', address: salonPage, seed: (a) => {
+      women(a, { state: 'OFF' })
+      a.checks.shopPhotos.set(SHOP, [{ id: 'f1', kind: 'FRONT', url: null }])
+    },
+    open: async (p) => {
+      await press('Take it off: Outside')(p)
+      await p.getByRole('radio', { name: "Isn't this salon" }).check()
+      await p.getByLabel(/Who told us, or what we saw/).fill('Email, CLZ-1042')
+    },
+    yes: 'Take it off', sends: '/take-off', done: /the photo is off\. The owner is asked for a new one/, over: (a) => void a.checks.shopPhotos.set(SHOP, []),
   },
   { name: 'words: show', address: '/salon-checks/words', seed: (a) => words(a), open: press(/^Show them:/), yes: 'Yes, show them', sends: '/yes', done: /the words show from now on/, over: (a) => void (a.checks.words = []) },
   {

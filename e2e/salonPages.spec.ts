@@ -144,6 +144,13 @@ test('paid more: asked stays on the list, explained leaves it; no customer is na
   await page.goto('/salon-checks/prices')
   await expect(page.getByText('3 of 5 said they paid more, last 30 days')).toBeVisible()
   await expect(page.getByRole('list', { name: 'The visits' })).toContainText('CZ-1001')
+  // The question is there before "We asked the owner"
+  const ask = page.getByRole('region', { name: 'What to ask' })
+  await expect(ask).toContainText('Some customers told us they paid more than the price shown. Is there a reason?')
+  await expect(ask.getByRole('link', { name: "The salon's number" })).toHaveAttribute('href', '/salon-checks/salon/shop-a')
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await ask.getByRole('button', { name: 'Copy the question' }).click()
+  await expect(ask.getByRole('button', { name: 'Copied' })).toBeVisible()
   await page.getByRole('button', { name: 'We asked the owner: Shine Salon' }).click()
   await page.getByRole('button', { name: 'Yes', exact: true }).click()
   await expect(page.getByText(/marked as asked/)).toBeVisible()

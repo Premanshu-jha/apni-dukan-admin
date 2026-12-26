@@ -1,7 +1,7 @@
 /*
  * The fake of AdminSalonPageController ("Salon checks", support people and super admins) and AdminPriceGroupController
  * (super admins; a salon's prices also the field agent it is assigned to): the backend's paths, field names, error codes
- * and paging (backend feat/city-and-profile-2026-12, e7fc0c5f).
+ * and paging (backend feat/city-and-profile-2026-12, 417aab36).
  */
 type Json = Record<string, unknown>
 
@@ -47,6 +47,8 @@ export interface Salons {
 }
 
 const WORDS_REASONS = ['SEXUAL', 'HATEFUL', 'VIOLENT', 'CONTACT', 'OTHER_AD', 'PRICE', 'OTHER_SALON', 'UNSURE', 'OTHER']
+/** PhotoReport.within, in hours */
+const TOLD_WITHIN: Record<string, number> = { NUDITY_OR_FAKE: 2, UNDER_18: 24, ME: 24, NOT_THEIRS: 168, OTHER: 168 }
 const PHOTO_REASONS = [...WORDS_REASONS, 'FAMOUS_PERSON', 'COPIED', 'QR_CODE', 'TOO_DARK', 'NOT_CLEAR', 'UNDER_18', 'MADE_WITH_AI']
 
 export class MockChecks {
@@ -63,6 +65,8 @@ export class MockChecks {
   /** PriceNote, the longest waiting first. */
   notes: Json[] = []
   groups = new Map<string, Json>()
+  /** The photos of the salon itself customers see, by salon. */
+  shopPhotos = new Map<string, Json[]>()
   decisions = new Map<string, Json[]>()
   /** A salon's TeamPage over the default (its number: the one the owner signs in with); tests set what they need. */
   pages = new Map<string, Json>()
@@ -78,12 +82,12 @@ export class MockChecks {
   }
 
   private waiting(page = 1) {
-    return cut(this.photos.filter((p) => (p.reports as unknown[]).length > 0 || p.check).sort((a, b) => String(a.dueBy).localeCompare(String(b.dueBy))), page)
+    return cut(this.photos.filter((p) => (p.reports as unknown[]).length > 0 || p.check || p.state === 'HIDDEN').sort((a, b) => String(a.dueBy).localeCompare(String(b.dueBy))), page)
   }
 
   private numberList(page = 1) {
     const rank = (n: Json) => URGENCY[String(n.bookings ?? 'ON')]
-    const list = this.numbers.map((n): Json => ({ bookings: 'ON', stopsOn: null, ...n }))
+    const list = this.numbers.map((n): Json => ({ bookings: 'ON', stopsOn: null, couldBeMobile: /^0[6-9][0-9]{9}$/.test(String(n.number)), ...n }))
     return cut(list.sort((a, b) => rank(a) - rank(b) || String(a.since).localeCompare(String(b.since))), page)
   }
 
@@ -121,7 +125,7 @@ export class MockChecks {
       g = {
         shopId,
         salonName,
-        priceGroup: { now: null, live, counted: [], next: null, missing: ["Men's haircut", 'Beard trim'], bridalOnly: false, correctsUntil: null, levelsGone: false, suggestions: [], note: null },
+        priceGroup: { now: null, live, counted: [], next: null, missing: ["Men's haircut", 'Beard trim'], fromPrices: [], bridalOnly: false, correctsUntil: null, levelsGone: false, suggestions: [], note: null },
         history: [],
         suggestions: [],
       }
@@ -211,7 +215,7 @@ export class MockChecks {
       }
       if (p === '/counts') {
         return ok({
-          photos: this.photos.filter((x) => (x.reports as unknown[]).length > 0 || x.check).length,
+          photos: this.photos.filter((x) => (x.reports as unknown[]).length > 0 || x.check || x.state === 'HIDDEN').length,
           words: this.words.length,
           womenStaff: this.women.filter((w) => w.state === 'HIDDEN').length,
           numbers: this.numbers.length,
@@ -226,6 +230,8 @@ export class MockChecks {
       if (p === '/numbers') return ok(this.numberList(page))
       const salon = p.match(/^\/salons\/([^/]+)\/(photos|decisions)$/)
       if (salon) return ok(salon[2] === 'photos' ? { photos: this.photos.filter((x) => x.shopId === salon[1]) } : cut(this.decisions.get(salon[1]) ?? [], page))
+      const shopPhotos = p.match(/^\/salons\/([^/]+)\/shop-photos$/)
+      if (shopPhotos) return this.shopPhotos.has(shopPhotos[1]) || salons.byId(shopPhotos[1]) ? ok(this.shopPhotos.get(shopPhotos[1]) ?? []) : fail(404, 'SALON_NOT_FOUND', 'No such salon.')
       const women = p.match(/^\/women-staff\/([^/]+)$/)
       if (women) {
         const name = this.women.find((w) => w.shopId === women[1])?.salonName as string | undefined ?? salonName(women[1])
@@ -244,20 +250,65 @@ export class MockChecks {
         this.decided(x.shopId as string, 'PHOTO', 'LOCKED', null, x.id as string)
         return ok({ photos: this.waiting() })
       }
-      if (unknownField(body, ['decision', 'reason'])) return fail(400, 'UNKNOWN_FIELD', 'A field is not known.')
+      if (unknownField(body, ['decision', 'reason', 'falseReportsOf'])) return fail(400, 'UNKNOWN_FIELD', 'A field is not known.')
       const what = String(body?.decision)
       if (!['BACK', 'FALSE_REPORT', 'OFF', 'CANT_TELL'].includes(what)) return invalid({ decision: 'must not be null' })
       if (what === 'OFF' && !PHOTO_REASONS.includes(String(body?.reason))) return invalid({ reason: 'choose why, one for a photo' })
-      const asked = (x.reports as unknown[]).length > 0 || Boolean(x.check)
+      const asked = (x.reports as unknown[]).length > 0 || Boolean(x.check) || x.state === 'HIDDEN'
+      const shown = what === 'OFF' && x.state === 'ON'
       const undo = what === 'BACK' && x.state === 'REFUSED' && this.takenOff.includes(x)
-      if (!asked && !undo) return fail(409, 'PHOTO_OVER', 'Someone else decided this.')
+      if (!asked && !undo && !shown) return fail(409, 'PHOTO_OVER', 'Someone else decided this.')
+      if (what === 'FALSE_REPORT') {
+        // WorkPhotoDesk.chosen: of those who told us; may be left out while only one did
+        const all = (x.reports as Array<{ userId: string | null }>).map((r) => r.userId).filter((u) => u !== null)
+        const liars = (body?.falseReportsOf as string[] | undefined) ?? []
+        if (liars.length ? !liars.every((id) => all.includes(id)) : all.length > 1) return invalid({ falseReportsOf: 'say whose reports were false, of those who told us of this photo' })
+      }
       const off = what === 'OFF' || what === 'CANT_TELL'
       const after = { ...x, reports: [], check: null, state: off ? 'REFUSED' : 'ON', refusal: what === 'OFF' ? body!.reason : what === 'CANT_TELL' ? 'UNSURE' : null }
-      this.photos = [...this.photos.filter((k) => k !== x && k.id !== x.id), after]
+      this.photos = this.photos.filter((k) => k !== x && k.id !== x.id)
+      // One the owner had taken away: decided, it is gone
+      if (!x.removedByOwner) this.photos.push(after)
       this.takenOff = this.takenOff.filter((k) => k !== x && k.id !== x.id)
       if (off) this.takenOff.unshift(after)
       this.decided(x.shopId as string, 'PHOTO', what, what === 'OFF' ? String(body!.reason) : null, x.id as string)
       return ok({ photos: this.waiting() })
+    }
+
+    // Somebody told us by email, phone or chat
+    const told = p.match(/^\/photos\/([^/]+)\/told$/)
+    if (told) {
+      if (unknownField(body, ['reason', 'how', 'at', 'note'])) return fail(400, 'UNKNOWN_FIELD', 'A field is not known.')
+      const reason = String(body?.reason)
+      const how = String(body?.how)
+      if (!(reason in TOLD_WITHIN)) return invalid({ reason: 'must not be null' })
+      if (!['EMAIL', 'PHONE', 'CHAT'].includes(how)) return invalid({ how: 'must not be null' })
+      if (body?.note !== undefined && !text(body.note, 0, 300)) return invalid({ note: 'size must be between 0 and 300' })
+      const x = this.photos.find((k) => k.id === told[1])
+      if (!x) return fail(404, 'PHOTO_NOT_FOUND', 'No such photo.')
+      const reports = x.reports as Json[]
+      if (reports.some((r) => r.reason === reason && r.how === how)) return ok({ photos: this.waiting() })
+      if (x.state !== 'ON' && x.state !== 'HIDDEN') return fail(409, 'PHOTO_OVER', 'Someone else decided this.')
+      const now = new Date().toISOString()
+      const hid = ['NUDITY_OR_FAKE', 'UNDER_18', 'ME'].includes(reason)
+      const report = { userId: null, name: null, reason, at: now, hid, falseBefore: false, how, note: body?.note ?? null }
+      const due = new Date(Date.now() + TOLD_WITHIN[reason] * 3_600_000).toISOString()
+      Object.assign(x, { reports: [...reports, report], since: x.since ?? now, dueBy: x.dueBy && String(x.dueBy) < due ? x.dueBy : due, ...(hid ? { state: 'HIDDEN' } : {}), ...(reason === 'NUDITY_OR_FAKE' ? { covered: true, url: null } : {}) })
+      this.decided(x.shopId as string, 'PHOTO', 'TOLD', `${how}: ${reason}`, x.id as string)
+      return ok({ photos: this.waiting() })
+    }
+
+    const shopPhoto = p.match(/^\/salons\/([^/]+)\/shop-photos\/([^/]+)\/take-off$/)
+    if (shopPhoto) {
+      if (unknownField(body, ['reason', 'note'])) return fail(400, 'UNKNOWN_FIELD', 'A field is not known.')
+      if (!['NOT_ALLOWED', 'SHOWS_A_FACE', 'NOT_THIS_SALON'].includes(String(body?.reason))) return invalid({ reason: 'must not be null' })
+      if (!text(body?.note, 1, 300)) return invalid({ note: 'must not be blank' })
+      const list = this.shopPhotos.get(shopPhoto[1]) ?? []
+      if (!list.some((k) => k.id === shopPhoto[2])) return fail(409, 'PHOTO_OVER', "Customers don't see this photo any more.")
+      const left = list.filter((k) => k.id !== shopPhoto[2])
+      this.shopPhotos.set(shopPhoto[1], left)
+      this.decided(shopPhoto[1], 'SHOP_PHOTO', 'OFF', `${String(body!.reason)}: ${String(body!.note).trim()}`, shopPhoto[2])
+      return ok(left)
     }
 
     const words = p.match(/^\/words\/([^/]+)\/(yes|no)$/)
@@ -306,6 +357,21 @@ export class MockChecks {
       this.numbers = this.numbers.filter((k) => k !== n)
       this.decided(number[1], 'NUMBER', number[2] === 'confirm' ? 'CONFIRMED' : 'NOT_THEIRS')
       return ok(this.numberList())
+    }
+
+    // SalonChecksDesk.takeLandmarkOff
+    const landmark = p.match(/^\/salons\/([^/]+)\/landmark\/take-off$/)
+    if (landmark) {
+      if (unknownField(body, ['landmark', 'note'])) return fail(400, 'UNKNOWN_FIELD', 'A field is not known.')
+      if (!text(body?.landmark, 1, 60)) return invalid({ landmark: 'must not be blank' })
+      if (!text(body?.note, 1, 500)) return invalid({ note: 'must not be blank' })
+      const s = salons.byId(landmark[1])
+      if (!s) return fail(404, 'SALON_NOT_FOUND', 'No such salon.')
+      const page = this.page(s)
+      if (page.landmark !== body!.landmark) return fail(409, 'LANDMARK_CHANGED', 'Someone else did this, or the owner wrote something else.')
+      page.landmark = null
+      this.decided(landmark[1], 'LANDMARK', 'TAKEN_OFF', String(body!.note).trim())
+      return ok(page)
     }
 
     // SalonChecksDesk.takeNumberOff

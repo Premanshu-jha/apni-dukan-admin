@@ -231,3 +231,18 @@ test('a visit whose customer came late and was added as a walk-in: said so, not 
   await expect(card.getByText('Cancelled by the salon')).toHaveCount(0)
   expect(await noSidewaysScroll(page)).toBe(true)
 })
+
+test("a missed booking: what became of \"I can't find the salon\", and whether it counts now", async ({ page, context, api }) => {
+  await asSupport(page, context, api)
+  await page.setViewportSize({ width: 360, height: 740 })
+  const cantFind = { sentAt: at('2026-12-12T12:05:00Z'), seenAt: at('2026-12-12T12:06:00Z'), answer: null, answeredAt: null, answeredBy: null, nobodyAnswered: true, counted: false }
+  const t = api.addTicket({
+    subject: 'I could not find it', requester: 'Asha Rani', topic: 'BOOKING', createdAt: at('2026-12-12T13:18:00Z'), lastMessageAt: at('2026-12-12T13:18:00Z'),
+    messages: [said(1, '2026-12-12T13:18:00Z', 'I could not find it', { topic: 'BOOKING', visit: { ...visit, status: 'NO_SHOW', startedAt: null, finishedAt: null, cantFind } })],
+  })
+  await page.goto(`/tickets/${t.id}`)
+  const card = page.getByRole('region', { name: 'The visit and the salon' })
+  await expect(card).toContainText('Sent at 5:35 PM. The salon had it on a screen at 5:36 PM. Nobody answered.')
+  await expect(card).toContainText('Counts as missedNo')
+  expect(await noSidewaysScroll(page)).toBe(true)
+})
