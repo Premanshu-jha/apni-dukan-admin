@@ -77,7 +77,8 @@ export const DECISION_WORDS: Record<string, string> = {
   ASKED: 'Owner asked',
   EXPLAINED: 'Explained',
   LATER: 'Look again in 30 days',
-  // A landline
+  // A number
+  TAKEN_BACK: 'Number taken off: the owner asked',
   CONFIRMED: "The salon's landline",
   NOT_THEIRS: "Not the salon's landline",
 }
@@ -95,3 +96,20 @@ export const WOMEN_STATE: Record<WomenStaffState, string> = { ON: 'Showing', OFF
 
 /** The question our team sends about prices (plan P13): never how many, who or when. */
 export const PAID_MORE_QUESTION = 'Some customers told us they paid more than the price shown. Is there a reason?'
+
+/** The ready lines and "Good to know" ticks, as customers read them in English (partner and customer apps' page.json). */
+export const READY_LINES: Record<string, string> = {
+  ready1: 'We listen first, then we start.',
+  ready2: 'We tell you the price before we begin.',
+  ready3: 'We start on time.',
+  ready4: 'We are patient with children.',
+  ready5: 'We love weddings and functions.',
+}
+export const GOOD_TO_KNOW: Record<string, string> = {
+  WOMEN_ONLY: 'Women only',
+  WOMEN_ROOM: 'Separate room for women',
+  AC: 'AC',
+  PARKING: 'Parking',
+  CHILDREN: 'Children welcome',
+  NO_STEPS: 'No steps at the door',
+}

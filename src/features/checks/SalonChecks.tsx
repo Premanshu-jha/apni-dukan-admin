@@ -4,6 +4,7 @@ import { useAdmin } from '../../app/guards'
 import { Tabs } from '../../components/Tabs'
 import { Page } from '../../components/ui'
 import { isSuperAdmin } from '../../lib/roles'
+import { FindSalon } from './FindSalon'
 import { Numbers } from './Numbers'
 import { Photos } from './Photos'
 import { PriceGroups } from './PriceGroups'
@@ -44,6 +45,7 @@ export function SalonChecks() {
   if (!tabs.some((t) => t.value === tab)) return <Navigate to="/salon-checks" replace />
   return (
     <Page title="Salon checks" back="/more">
+      <FindSalon />
       <Tabs label="Which list" columns={3} value={tab as Which} onChange={(v) => navigate(`/salon-checks/${v}`, { replace: true })} options={tabs} />
       {tab === 'photos' && <Photos />}
       {tab === 'words' && <Words />}

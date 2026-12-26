@@ -1,11 +1,11 @@
-import { useQueryClient, type UseQueryResult } from '@tanstack/react-query'
+import { useQueryClient, type UseInfiniteQueryResult, type UseQueryResult } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { keys } from '../../api/admin'
 import { explain, isApiError } from '../../api/errors'
 import type { Decided } from '../../api/types'
 import { useAdmin } from '../../app/guards'
-import { Banner, ErrorState, Loading } from '../../components/ui'
+import { Banner, Button, ErrorState, Loading } from '../../components/ui'
 import { isSuperAdmin } from '../../lib/roles'
 import { dateTimeIst } from '../../lib/time'
 import { Answer } from '../cards/TeamCardItem'
@@ -14,15 +14,18 @@ import { DECIDED_ABOUT, DECISION_WORDS, reasonText } from './words'
 
 /** An older backend has no such call. */
 export const missing = (e: unknown) => isApiError(e) && e.status === 404
-export const readError = (e: unknown) => (missing(e) ? 'The backend needs its update before this page works.' : isApiError(e, 'SUPPORT_ONLY') ? failureText(e) : explain(e))
+export const readError = (e: unknown) => (isApiError(e, 'SALON_NOT_FOUND') ? 'No such salon.' : missing(e) ? 'The backend needs its update before this page works.' : isApiError(e, 'SUPPORT_ONLY') ? failureText(e) : explain(e))
 
 /** Loading, error (with Try again), and "this may be out of date" over what was read before. */
-export function Loaded<T>({ query, children }: { query: UseQueryResult<T>; children: (data: T) => ReactNode }) {
+type Read<T> = Pick<UseQueryResult<T>, 'isPending' | 'data' | 'error' | 'isError' | 'refetch'> & { isFetchNextPageError?: boolean }
+
+export function Loaded<T>({ query, children }: { query: Read<T>; children: (data: T) => ReactNode }) {
   if (query.isPending) return <Loading />
   if (query.data === undefined) return <ErrorState message={readError(query.error)} onRetry={() => void query.refetch()} />
   return (
     <>
-      {query.isError && <Banner tone="warn">Couldn't refresh: {readError(query.error)} This may be out of date.</Banner>}
+      {/* A next page that failed is said by its own button, below the list */}
+      {query.isError && !query.isFetchNextPageError && <Banner tone="warn">Couldn't refresh: {readError(query.error)} This may be out of date.</Banner>}
       {children(query.data)}
     </>
   )
@@ -70,11 +73,24 @@ export function SalonLink({ shopId, name, code }: { shopId: string; name: string
   )
 }
 
-/** The backend sends at most 50 of a list, without pages yet. */
+/** "Show more" under a list that came full; a page that failed says why, and the same button asks again. */
+export function More({ query }: { query: Pick<UseInfiniteQueryResult, 'hasNextPage' | 'isFetchingNextPage' | 'isFetchNextPageError' | 'fetchNextPage' | 'error'> }) {
+  if (!query.hasNextPage) return null
+  return (
+    <>
+      {query.isFetchNextPageError && <Banner tone="bad">{readError(query.error)}</Banner>}
+      <Button variant="secondary" busy={query.isFetchingNextPage} onClick={() => void query.fetchNextPage({ cancelRefetch: false })}>
+        Show more
+      </Button>
+    </>
+  )
+}
+
+/** The backend sends the price group's history 50 at most, without pages. */
 export const AT_MOST = 50
 
 /** Says so under a list that came full. `which` follows the order the backend sends that list in. */
-export function Capped({ shown, which, after = 'More appear as you decide these.' }: { shown: number; which: string; after?: string }) {
+export function Capped({ shown, which, after }: { shown: number; which: string; after: string }) {
   if (shown < AT_MOST) return null
   return (
     <p className="text-sm text-muted">

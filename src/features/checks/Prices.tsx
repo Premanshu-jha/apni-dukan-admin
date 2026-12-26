@@ -5,7 +5,7 @@ import { Button, Card, EmptyState, Pill, TextArea } from '../../components/ui'
 import { rupees } from '../../lib/salon'
 import { dateIst, dateTimeIst } from '../../lib/time'
 import { ActSheet } from './ActSheet'
-import { Decisions, Capped, Loaded, SalonLink, useOutcome } from './common'
+import { Decisions, Loaded, More, SalonLink, useOutcome } from './common'
 import { PAID_MORE_QUESTION } from './words'
 
 const STEP: Record<PriceCheckStep, { button: string; title: string; body: string; done: string }> = {
@@ -34,7 +34,6 @@ export function Prices() {
           ) : (
             <>
               <p className="text-sm text-muted">Customers' answers, not proof: ask the owner. Nothing happens to a salon by itself, and nobody is named.</p>
-              <Capped shown={items.length} which="50 with the most yes answers" />
               <ul aria-label="Prices to ask about" className="flex flex-col gap-2">
                 {items.map((s) => (
                   <li key={s.shopId}>
@@ -72,6 +71,7 @@ export function Prices() {
           )
         }
       </Loaded>
+      <More query={list} />
       {asking && <StepSheet {...asking} onClose={() => setAsking(null)} onDone={outcome.done} onOver={outcome.over} />}
     </>
   )

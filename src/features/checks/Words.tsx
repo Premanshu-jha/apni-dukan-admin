@@ -4,7 +4,7 @@ import type { TeamWords } from '../../api/types'
 import { Button, Card, EmptyState } from '../../components/ui'
 import { dateTimeIst, howLong } from '../../lib/time'
 import { ActSheet, Reasons } from './ActSheet'
-import { Capped, Loaded, SalonLink, useOutcome } from './common'
+import { Loaded, More, SalonLink, useOutcome } from './common'
 import { WHY_PERSON, WORDS_REFUSALS } from './words'
 
 /** Owners' own words for their page that a person must decide on. */
@@ -21,7 +21,6 @@ export function Words() {
             <EmptyState title="Nothing to decide" body="No owner's words are waiting for us." />
           ) : (
             <>
-              <Capped shown={items.length} which="oldest 50" />
               <ul aria-label="Owners' words" className="flex flex-col gap-2">
                 {items.map((w) => (
                   <li key={w.id}>
@@ -48,6 +47,7 @@ export function Words() {
           )
         }
       </Loaded>
+      <More query={list} />
       {asking && <WordsSheet {...asking} onClose={() => setAsking(null)} onDone={outcome.done} onOver={outcome.over} />}
     </>
   )

@@ -1981,12 +1981,19 @@ export interface TeamWomen {
 }
 
 /** A landline to call once. */
+/** Whether a salon takes new online bookings, as far as its number for customers goes. */
+export type NumberBookings = 'ON' | 'STOP_ON_A_DAY' | 'STOPPED'
+
 export interface NumberToCall {
   shopId: string
   salonName: string
   shopCode: number
   number: string
   since: string
+  /** STOPPED: it takes no online bookings until we call. STOP_ON_A_DAY: so from `stopsOn`. */
+  bookings: NumberBookings
+  /** yyyy-MM-dd, India's; null unless STOP_ON_A_DAY */
+  stopsOn: string | null
 }
 
 export type PriceCheckStep = 'ASKED' | 'EXPLAINED' | 'LATER'
@@ -2062,4 +2069,66 @@ export interface PriceNote {
 export interface PriceNotes {
   notes: PriceNote[]
   total: number
+}
+
+/** A salon found by its code. */
+export interface FoundSalon {
+  shopId: string
+  salonName: string
+  shopCode: number
+  area: string
+  city: string
+  status: ShopStatus
+}
+
+/** A salon's number for customers, as our team sees it. */
+export interface TeamNumber {
+  /** What customers see now; null: none */
+  shown: string | null
+  /** The owner chose it for everybody; false with a number: the older "Show my number" */
+  chosen: boolean
+  sameAsSignIn: boolean
+  landline: boolean
+  /** The one he wants instead, not confirmed yet */
+  waiting: { number: string; landline: boolean } | null
+  /** He wrote that he wants none and our team took it off */
+  takenBack: boolean
+  bookings: NumberBookings
+  stopsOn: string | null
+}
+
+/** What a salon tells customers. */
+export interface TeamPage {
+  shopId: string
+  salonName: string
+  shopCode: number
+  status: ShopStatus
+  number: TeamNumber
+  /** ready1 to ready5; null: none, or his own words */
+  readyLine: string | null
+  ownWords: string | null
+  /** Own words that wait for their check, or were refused */
+  newWords: { words: string; state: 'CHECKING' | 'REFUSED'; reason: string | null } | null
+  knownFor: string[]
+  goodToKnow: string[]
+  womenStaff: WomenStaffState
+  landmark: string | null
+}
+
+/** Every active service of a salon with its price, for our team to ask the owner about. */
+export interface TeamPrices {
+  shopId: string
+  salonName: string
+  prices: TeamPrice[]
+}
+
+export interface TeamPrice {
+  serviceId: string
+  name: string
+  pricePaise: number
+  priceIsFrom: boolean
+  durationMinutes: number
+  /** The question that waits for the owner */
+  asked: { id: string; suggestedPaise: number; at: string; byName: string | null } | null
+  lastAnswer: 'YES' | 'NO' | null
 }

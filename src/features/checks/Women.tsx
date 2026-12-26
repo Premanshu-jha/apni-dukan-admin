@@ -5,7 +5,7 @@ import { Button, Card, EmptyState, Pill, TextArea } from '../../components/ui'
 import { CATEGORY_LABELS } from '../../lib/labels'
 import { dateIst, dateTimeIst } from '../../lib/time'
 import { ActSheet } from './ActSheet'
-import { Capped, Decisions, Loaded, SalonLink, useOutcome } from './common'
+import { Decisions, Loaded, More, SalonLink, useOutcome } from './common'
 import { WOMEN_STATE } from './words'
 
 export type WomenAsk = { item: TeamWomen; what: 'hide' | 'back' | 'off' }
@@ -18,7 +18,7 @@ export function Women() {
   return (
     <>
       {outcome.bar}
-      <p className="text-sm text-muted">To hide it after a complaint, open the salon's page (from its ticket, or its business page).</p>
+      <p className="text-sm text-muted">To hide it after a complaint, open the salon's page (from its ticket, its business page, or by its code above).</p>
       <Loaded query={list}>
         {(items) =>
           items.length === 0 ? (
@@ -32,11 +32,11 @@ export function Women() {
                   </li>
                 ))}
               </ul>
-              <Capped shown={items.length} which="first 50: hidden ones, waiting longest, come before those taken off" />
             </>
           )
         }
       </Loaded>
+      <More query={list} />
       {asking && <WomenSheet asking={asking} onClose={() => setAsking(null)} onDone={outcome.done} onOver={outcome.over} />}
     </>
   )

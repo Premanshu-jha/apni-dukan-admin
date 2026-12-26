@@ -45,14 +45,18 @@ const READS: Read[] = [
   { name: 'numbers', path: 'salon-checks/numbers', address: '/salon-checks/numbers', seed: (api) => (number(api), 'Call 04027001234') },
   { name: 'paid more', path: 'salon-checks/prices', address: '/salon-checks/prices', seed: (api) => (paid(api), '3 of 5 said they paid more') },
   { name: 'price group notes', path: 'price-groups/notes', address: '/salon-checks/groups', seed: (api) => (note(api, 1), 'We are not a costly salon.') },
-  { name: "a salon page's women staff", path: `salon-checks/women-staff/${SHOP}`, address: `/salon-checks/salon/${SHOP}`, seed: (api) => (women(api), 'She works on weekends.') },
-  { name: "a salon page's photos", path: `salon-checks/salons/${SHOP}/photos`, address: `/salon-checks/salon/${SHOP}`, seed: (api) => (women(api), photo(api), 'Who told us is for our team only') },
+  { name: "a salon page's women staff", path: `salon-checks/women-staff/${SHOP}`, address: `/salon-checks/salon/${SHOP}`, seed: (api) => (salon(api), women(api), 'She works on weekends.') },
+  { name: "a salon page's photos", path: `salon-checks/salons/${SHOP}/photos`, address: `/salon-checks/salon/${SHOP}`, seed: (api) => (salon(api), women(api), photo(api), 'Who told us is for our team only') },
   {
     name: "a salon page's decisions", path: `salon-checks/salons/${SHOP}/decisions`, address: `/salon-checks/salon/${SHOP}`,
-    seed: (api) => (women(api), api.checks.decisions.set(SHOP, [{ about: 'WOMEN', item: null, decision: 'HIDDEN', byName: 'Meera', note: 'Said on the phone', at: at(1) }]), 'Said on the phone'),
+    seed: (api) => (salon(api), women(api), api.checks.decisions.set(SHOP, [{ about: 'WOMEN', item: null, decision: 'HIDDEN', byName: 'Meera', note: 'Said on the phone', at: at(1) }]), 'Said on the phone'),
   },
 ]
 
+/** The salon the other seeds speak of: its page can be read. */
+function salon(api: MockApi) {
+  api.addShop({ id: SHOP, name: 'Shine Salon', type: 'SALON' })
+}
 function words(api: MockApi, over: Record<string, unknown> = {}) {
   api.checks.words.push({ id: 'w1', shopId: SHOP, salonName: 'Shine Salon', shopCode: 1042, words: 'Since 2009', why: 'ASKED', since: at(5), ...over })
 }
@@ -289,9 +293,9 @@ test('"Show it" on a covered photo: a server failure and offline are said, two t
   await expect(page.getByText('Nothing to decide')).toBeVisible()
 })
 
-/* A list that came full says so, and which 50 they are, in the order the backend sends them. */
+/* 50 a page: "Show more" reads the next one, in the order the backend sends them. */
 
-const fifty = (n: number, add: (i: number) => void) => {
+const many = (n: number, add: (i: number) => void) => {
   for (let i = 0; i < n; i++) add(i)
 }
 
@@ -299,29 +303,41 @@ interface Full {
   name: string
   address: string
   list: string
-  says: string
-  /** Seeds `n`, the one the backend leaves out of 51 first, so that the order is what decides */
+  /** After /api/v1/admin/salon-checks/ */
+  path: string
+  /** Seeds `n`; "Salon 0." comes last in the backend's order */
   seed: (api: MockApi, n: number) => void
-  left: string
 }
 
 const FULL: Full[] = [
-  { name: 'words', address: '/salon-checks/words', list: "Owners' words", says: 'Showing the oldest 50. More appear as you decide these.', seed: (a, n) => fifty(n, (i) => words(a, { id: `w${i}`, salonName: `Salon ${i}.`, since: at(i + 1) })), left: 'Salon 0.' },
-  { name: 'numbers', address: '/salon-checks/numbers', list: 'Numbers to call', says: 'Showing the oldest 50. More appear as you decide these.', seed: (a, n) => fifty(n, (i) => number(a, { shopId: `s${i}`, salonName: `Salon ${i}.`, since: at(i + 1) })), left: 'Salon 0.' },
-  { name: 'paid more', address: '/salon-checks/prices', list: 'Prices to ask about', says: 'Showing the 50 with the most yes answers. More appear as you decide these.', seed: (a, n) => fifty(n, (i) => paid(a, { shopId: `s${i}`, salonName: `Salon ${i}.`, yes: 3 + i, answers: 60 })), left: 'Salon 0.' },
-  { name: 'photos', address: '/salon-checks', list: 'Work photos', says: 'Showing the 50 due soonest. More appear as you decide these.', seed: (a, n) => fifty(n, (i) => photo(a, { id: `p${i}`, salonName: `Salon ${i}.`, url: null, dueBy: at(i - 100) })), left: 'Salon 0.' },
-  { name: 'women staff', address: '/salon-checks/women', list: 'Women staff', says: 'Showing the first 50: hidden ones, waiting longest, come before those taken off.', seed: (a, n) => fifty(n, (i) => women(a, { shopId: `s${i}`, salonName: `Salon ${i}.`, hiddenAt: at(i + 1) })), left: 'Salon 0.' },
+  { name: 'words', address: '/salon-checks/words', list: "Owners' words", path: 'words', seed: (a, n) => many(n, (i) => words(a, { id: `w${i}`, salonName: `Salon ${i}.`, since: at(i + 1) })) },
+  { name: 'numbers', address: '/salon-checks/numbers', list: 'Numbers to call', path: 'numbers', seed: (a, n) => many(n, (i) => number(a, { shopId: `s${i}`, salonName: `Salon ${i}.`, since: at(i + 1) })) },
+  { name: 'paid more', address: '/salon-checks/prices', list: 'Prices to ask about', path: 'prices', seed: (a, n) => many(n, (i) => paid(a, { shopId: `s${i}`, salonName: `Salon ${i}.`, yes: 3 + i, answers: 90 })) },
+  { name: 'photos', address: '/salon-checks', list: 'Work photos', path: 'photos', seed: (a, n) => many(n, (i) => photo(a, { id: `p${i}`, salonName: `Salon ${i}.`, url: null, dueBy: at(i - 100) })) },
+  { name: 'women staff', address: '/salon-checks/women', list: 'Women staff', path: 'women-staff', seed: (a, n) => many(n, (i) => women(a, { shopId: `s${i}`, salonName: `Salon ${i}.`, hiddenAt: at(i + 1) })) },
 ]
 
 for (const full of FULL) {
-  test(`${full.name}: 50 of 51 are shown and said so; under 50 nothing is said`, async ({ page, context, api }) => {
+  test(`${full.name}: 51 come as 50 and then "Show more"; a failed page is said and asked again; 49 have no button`, async ({ page, context, api }) => {
     full.seed(api, 51)
     await signedIn(context, api)
     await page.goto(full.address)
-    await expect(page.getByText(full.says)).toBeVisible()
     const list = page.getByRole('list', { name: full.list })
-    await expect(list.getByRole('link', { name: /^Salon \d+\.$/ })).toHaveCount(50)
-    await expect(list.getByRole('link', { name: full.left, exact: true })).toHaveCount(0)
+    const names = list.getByRole('link', { name: /^Salon \d+\.$/ })
+    const more = page.getByRole('button', { name: 'Show more' })
+    await expect(names).toHaveCount(50)
+    await expect(list.getByRole('link', { name: 'Salon 0.', exact: true })).toHaveCount(0)
+
+    const url = new RegExp(`/api/v1/admin/salon-checks/${full.path}\\?page=2$`)
+    await page.route(url, (route) => (route.request().method() === 'OPTIONS' ? route.fallback() : route.abort('internetdisconnected')))
+    await more.click()
+    await expect(page.getByRole('alert')).toContainText(OFFLINE)
+    await expect(names).toHaveCount(50)
+    await page.unroute(url)
+    await more.dblclick()
+    await expect(names).toHaveCount(51)
+    await expect(list.getByRole('link', { name: 'Salon 0.', exact: true })).toBeVisible()
+    await expect(more).toHaveCount(0)
 
     api.checks.words = []
     api.checks.numbers = []
@@ -330,23 +346,42 @@ for (const full of FULL) {
     api.checks.women = []
     full.seed(api, 49)
     await page.reload()
-    await expect(list.getByRole('link', { name: /^Salon \d+\.$/ })).toHaveCount(49)
-    await expect(page.getByText(/^Showing the/)).toHaveCount(0)
+    await expect(names).toHaveCount(49)
+    await expect(more).toHaveCount(0)
   })
 }
 
-test('photos taken off, a salon page\'s decisions and the price group history say when they are the latest 50', async ({ page, context, api }) => {
+test('after a decision the pages are read again from the first', async ({ page, context, api }) => {
+  many(51, (i) => number(api, { shopId: `s${i}`, salonName: `Salon ${i}.`, since: at(i + 1) }))
+  await signedIn(context, api)
+  await page.goto('/salon-checks/numbers')
+  await page.getByRole('button', { name: 'Show more' }).click()
+  const names = page.getByRole('list', { name: 'Numbers to call' }).getByRole('link', { name: /^Salon \d+\.$/ })
+  await expect(names).toHaveCount(51)
+  await page.getByRole('button', { name: "It's the salon's number: Salon 0." }).click()
+  await page.getByRole('button', { name: "Yes, it's theirs" }).click()
+  await expect(names).toHaveCount(50)
+  await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0)
+})
+
+test("photos taken off and a salon page's decisions come 50 a page; the price group history says it is the latest 50", async ({ page, context, api }) => {
   const shop = api.addShop({ name: 'Shine Salon', type: 'SALON' })
   const id = shop.id as string
-  fifty(50, (i) => api.checks.takenOff.push({ ...photo(api, { id: `p${i}`, url: null, state: 'REFUSED', reports: [] }) }))
-  api.checks.decisions.set(id, Array.from({ length: 50 }, (_, i) => ({ about: 'PHOTO', item: null, decision: 'BACK', byName: 'Meera', note: null, at: at(i) })))
+  many(51, (i) => api.checks.takenOff.push({ ...photo(api, { id: `p${i}`, url: null, state: 'REFUSED', reports: [] }) }))
+  api.checks.decisions.set(id, Array.from({ length: 51 }, (_, i) => ({ about: 'PHOTO', item: null, decision: 'BACK', byName: 'Meera', note: null, at: at(i) })))
   api.checks.groups.set(id, { shopId: id, salonName: 'Shine Salon', priceGroup: view(), history: Array.from({ length: 50 }, (_, i) => ({ kind: 'MOVED', from: 'MID', to: 'HIGHER', byName: null, reason: null, at: at(i) })), suggestions: [] })
   await signedIn(context, api)
   await page.goto('/salon-checks')
   await page.getByRole('button', { name: 'Taken off, last 30 days' }).click()
-  await expect(page.getByText("Showing the latest 50 taken off. Older ones aren't listed.")).toBeVisible()
+  const photos = page.getByRole('list', { name: 'Work photos' }).getByRole('listitem')
+  await expect(photos).toHaveCount(50)
+  await page.getByRole('button', { name: 'Show more' }).click()
+  await expect(photos).toHaveCount(51)
   await page.goto(`/shops/${id}`)
-  await expect(page.getByText("Showing the latest 50. Older ones aren't listed.")).toHaveCount(2)
+  await expect(page.getByText("Showing the latest 50. Older ones aren't listed.")).toHaveCount(1)
+  await page.getByRole('button', { name: 'Show more' }).click()
+  await expect(page.getByText('Photo: Fine: on the page', { exact: false })).toHaveCount(51)
+  await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0)
 })
 
 test('More: Salon checks is above the notification help while something waits, else with the other pages', async ({ page, context, api }) => {

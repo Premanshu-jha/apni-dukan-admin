@@ -3,13 +3,14 @@ import { useParams } from 'react-router'
 import { useSalonDecisions, useSalonWomenStaff, useSalonWorkPhotos } from '../../api/admin'
 import { isApiError } from '../../api/errors'
 import { EmptyState, Page } from '../../components/ui'
-import { Capped, Decisions, Loaded, useOutcome } from './common'
+import { Decisions, Loaded, More, useOutcome } from './common'
+import { PageFacts } from './PageFacts'
 import { PhotoItem, PhotoSheet, type Asking } from './Photos'
 import { WomenItem, WomenSheet, type WomenAsk } from './Women'
 
 /**
- * What our team sees of one salon's own page: its work photos, its women-staff ticks and everything we decided. The
- * backend sends no more of the page (no public number, no profile texts).
+ * What our team sees of one salon's own page: its number for customers and its texts, its women-staff ticks, its work
+ * photos and everything we decided.
  */
 export function SalonPageSection({ shopId }: { shopId: string }) {
   const photos = useSalonWorkPhotos(shopId)
@@ -27,6 +28,7 @@ export function SalonPageSection({ shopId }: { shopId: string }) {
         Salon's page
       </h2>
       {outcome.bar}
+      <PageFacts shopId={shopId} />
       <h3 className="text-sm font-semibold">Women staff</h3>
       <Loaded query={women}>{(item) => <WomenItem item={item} salon={false} onAsk={(what) => setWomenAsk({ item, what })} />}</Loaded>
       <h3 className="text-sm font-semibold">Work photos</h3>
@@ -52,9 +54,9 @@ export function SalonPageSection({ shopId }: { shopId: string }) {
       ) : (
         <>
           <Decisions items={items} />
-          <Capped shown={items.length} which="latest 50" after="Older ones aren't listed." />
         </>
       ))}</Loaded>
+      <More query={decisions} />
       {asking && <PhotoSheet asking={asking} onClose={() => setAsking(null)} onDone={outcome.done} onOver={outcome.over} />}
       {womenAsk && <WomenSheet asking={womenAsk} onClose={() => setWomenAsk(null)} onDone={outcome.done} onOver={outcome.over} />}
     </section>

@@ -5,7 +5,7 @@ import { Photo } from '../../components/Photo'
 import { Banner, Button, Card, Chip, EmptyState, Pill } from '../../components/ui'
 import { dateTimeIst, howLong } from '../../lib/time'
 import { ActSheet, failureText, isOver, Reasons } from './ActSheet'
-import { Capped, Loaded, SalonLink, useOutcome } from './common'
+import { Loaded, More, SalonLink, useOutcome } from './common'
 import { PHOTO_DONE, PHOTO_REFUSALS, REPORT_WORDS, reasonText, WHY_PERSON } from './words'
 
 export type Asking = { photo: TeamPhoto; what: PhotoDecision | 'LOCK' }
@@ -36,16 +36,11 @@ function PhotoList({ which }: { which: 'photos' | 'taken-off' }) {
     <>
       {outcome.bar}
       <Loaded query={list}>
-        {({ photos }) =>
+        {(photos) =>
           photos.length === 0 ? (
             <EmptyState title={which === 'photos' ? 'Nothing to decide' : 'Nothing taken off'} body={which === 'photos' ? 'No photo is waiting for us.' : 'No photo was taken off in the last 30 days.'} />
           ) : (
             <>
-              {which === 'photos' ? (
-                <Capped shown={photos.length} which="50 due soonest" />
-              ) : (
-                <Capped shown={photos.length} which="latest 50 taken off" after="Older ones aren't listed." />
-              )}
               <ul aria-label="Work photos" className="flex flex-col gap-2">
                 {photos.map((p) => (
                   <li key={p.id}>
@@ -57,6 +52,7 @@ function PhotoList({ which }: { which: 'photos' | 'taken-off' }) {
           )
         }
       </Loaded>
+      <More query={list} />
       {asking && <PhotoSheet asking={asking} onClose={() => setAsking(null)} onDone={outcome.done} onOver={outcome.over} />}
     </>
   )
