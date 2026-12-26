@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { adminApi, keys, useOlderMessages, useTicket, useTicketShopPlan, useTicketStats, useAway, useWhatsAppHealth } from '../../api/admin'
 import { ApiError, explain, isApiError, isNetwork } from '../../api/errors'
-import type { SupportVisit, TicketDetail as Detail, WhatsAppDelivery } from '../../api/types'
+import type { RequesterShop, SupportVisit, TicketDetail as Detail, WhatsAppDelivery } from '../../api/types'
 import { useAdmin } from '../../app/guards'
 import { Banner, Button, Card, EmptyState, ErrorState, Loading, Page, Pill, Sheet, TextArea } from '../../components/ui'
 import { readsText } from '../../lib/labels'
@@ -11,14 +11,17 @@ import { isSuperAdmin } from '../../lib/roles'
 import { storage } from '../../lib/storage'
 import { dateTimeIst, timeIst } from '../../lib/time'
 import { UNDO_MS, useUndoable } from '../../lib/undoable'
-import { AttachIconButton, AttachmentPicker, MessageFiles, useAttachments } from './Attach'
+import { AttachIconButton, AttachmentPicker, MessageFiles, useAttachments, type ShownFile } from './Attach'
 import { callbackDueBy, DELIVERY_LABELS, deliveryProblem, draftKey, EVENT_LABELS, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES } from './labels'
 import { Due, ReopenedLine } from './TicketList'
-import { lateText, nextKept, shownAs, shownMessages, startKept, topicText, visitStatusText, withLines, type ChatLine } from './thread'
+import { lateText, nextKept, shownAs, shownMessages, startKept, topicText, cantFindText, visitStatusText, withLines, type ChatLine } from './thread'
 import { clearTicketNotifications } from '../../api/push'
 import { screenName } from './screens'
 import { WalkInNumberSheet } from './WalkInNumbers'
 import { AccountDeletionSheet } from './AccountDeletion'
+import { LOCK_ASK } from '../cards/words'
+import { ActSheet } from '../checks/ActSheet'
+import { ProcedureLink } from '../../components/Photo'
 import { planSummary, shopRoleText } from './shopPlan'
 import { CallbackDue } from './CallbacksWaiting'
 
@@ -27,6 +30,22 @@ const ACK_LANGUAGE_NAMES: Record<string, string> = { en: 'English', hi: 'Hindi',
 
 /** Longest reply the backend takes (TicketService.REPLY_MAX). */
 const REPLY_MAX = 5000
+/** Who wrote, in words, when the server says they signed in with a salon's account; and the way to that salon's page. */
+function WroteFrom({ shop, number }: { shop: RequesterShop; number: string }) {
+  const who = shop.role === 'OWNER' ? 'the owner of' : shop.role === 'HELPER' ? 'a helper at' : 'on the staff of'
+  return (
+    <div className="flex flex-col gap-1 border-t border-line pt-2 text-sm" data-testid="wrote-from">
+      <p className="[overflow-wrap:anywhere]">
+        Signed in when they wrote: <strong>{who} {shop.salonName}</strong> (salon {shop.shopCode}).
+        {shop.role === 'OWNER' ? '' : " Not the owner: their word isn't enough to take the number off."}
+      </p>
+      <Link to={`/salon-checks/salon/${encodeURIComponent(shop.shopId)}`} state={{ asker: { number, role: shop.role } }} className="min-h-11 py-2 text-link underline">
+        Number and page of salon {shop.shopCode}
+      </Link>
+    </div>
+  )
+}
+
 /** Answers that mean the ticket on screen is out of date: read it again. */
 const STALE_CODES = ['NEW_MESSAGE', 'NOT_YOURS', 'REQUESTER_GONE', 'TICKET_CHANGED', 'WHATSAPP_OFF', 'NOT_FAILED', 'RECIPIENT_CHANGED', 'WHATSAPP_OPTED_OUT']
 
@@ -51,7 +70,7 @@ function isGone(e: unknown): boolean {
 /** Where the arrow goes: the list (with its view or search) the ticket was opened from, else all tickets. */
 function useBackTo(): string {
   const state = useLocation().state as { back?: unknown } | null
-  return typeof state?.back === 'string' && state.back.startsWith('/tickets') ? state.back : '/tickets'
+  return typeof state?.back === 'string' && (state.back === '/' || state.back.startsWith('/tickets')) ? state.back : '/tickets'
 }
 
 export function TicketDetail() {
@@ -108,6 +127,9 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
   const [moving, setMoving] = useState(false)
   // "Move to a new ticket": the message (its seq) the sheet asks about
   const [splitting, setSplitting] = useState<number | null>(null)
+  // A picture or file to lock away, and those locked from here: an older message kept on screen isn't read again
+  const [locking, setLocking] = useState<ShownFile | null>(null)
+  const [lockedIds, setLockedIds] = useState<string[]>([])
   const navigate = useNavigate()
   // The newest 100 come with the ticket; "Show older messages" asks for the ones before. What the newest 100 leave
   // behind while the ticket stays open is kept, so nothing goes from the screen
@@ -371,7 +393,10 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             ? `No WhatsApp from them in 24 hours: it sends "We replied to ${t.number}" first.`
             : 'No WhatsApp from them in 24 hours: your reply waits until they write again.'
           : null
-  const ackBy = dateTimeIst(new Date(new Date(t.createdAt).getTime() + 24 * 60 * 60 * 1000).toISOString())
+  // 24 hours from when it came in (or was opened again); the backend says when (tellBy)
+  const ackBy = dateTimeIst(t.tellBy ?? new Date(new Date(t.createdAt).getTime() + 24 * 60 * 60 * 1000).toISOString())
+  // An email whose sender isn't proven got our ticket number only: the answer with their words is sent by hand
+  const sendByHand = t.source === 'EMAIL' && t.notAcknowledged && (d.manualAck ?? []).length > 0
   // BY_HAND: how support reaches them themselves (the address, and the phone the email gave)
   const byHandWays = [d.requesterEmail ? `email ${d.requesterEmail}` : null, wa?.phone ? `call ${wa.phone}` : null].filter(Boolean).join(' or ') || 'email or call them'
 
@@ -485,6 +510,46 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
       }
     >
       {stale && <Banner tone="warn">Couldn't refresh this ticket just now. What you see may be out of date.</Banner>}
+      {sendByHand && (
+        <section aria-labelledby="send-by-hand" className="flex flex-col gap-3 rounded-2xl border-2 border-bad bg-bad/10 p-4 text-sm">
+          <h2 id="send-by-hand" className="text-lg font-semibold text-bad">
+            Send this answer by hand
+          </h2>
+          <p className="font-semibold">Send it by {ackBy}: a complaint must be answered within 24 hours.</p>
+          <p className="[overflow-wrap:anywhere]">
+            {d.senderVerified
+              ? 'Our automatic answer didn\'t reach them.'
+              : 'Their address isn\'t proven, so our automatic reply gave the ticket number only, not what they wrote.'}{' '}
+            Copy the text, send it from the support mailbox to <strong>{d.requesterEmail ?? 'their address'}</strong>, then tap “I sent it”. A reply typed
+            below doesn't count.
+            {!d.senderVerified && (
+              <>
+                {' '}
+                <strong>Not proven: this may be somebody else's address. Their words aren't in it.</strong> When they answer yes, send the copy as an ordinary reply,
+                but only if their answer has the ticket number in it.
+              </>
+            )}
+          </p>
+          {(d.manualAck ?? []).map((a) => {
+            const lang = (d.manualAck ?? []).length > 1 ? ` (${ACK_LANGUAGE_NAMES[a.language] ?? a.language})` : ''
+            const key = `${a.language}-email`
+            return (
+              <div key={a.language} className="flex flex-col gap-2 rounded-xl border border-line bg-raised p-3">
+                <p className="whitespace-pre-wrap [overflow-wrap:anywhere]" lang={a.language} data-testid={`manual-ack-${a.language}`}>
+                  {a.text}
+                </p>
+                <Button variant="secondary" className="self-start text-sm" onClick={() => void copyAck(key, a.text)}>
+                  {copied?.language === key ? (copied.ok ? 'Copied' : "Couldn't copy: select the text and copy it") : `Copy the text${lang}`}
+                </Button>
+              </div>
+            )
+          })}
+          {error !== null && <Banner tone="bad">{isNetwork(error) ? "You're offline, so it may not be marked. Tap “I sent it” again when you're back." : explain(error)}</Banner>}
+          <Button variant="secondary" className="border-2 border-bad font-semibold" busy={acking} onClick={() => void acknowledged()}>
+            I sent it
+          </Button>
+        </section>
+      )}
       {!d.senderVerified && (
         <Banner tone="warn">
           We couldn't prove this email came from {d.requesterEmail ?? 'them'}: it may be from someone else. Don't change
@@ -553,12 +618,16 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             {t.dueBy && <Due dueBy={t.dueBy} now={Date.now()} />}
             {t.notAcknowledged && (
               <Pill tone="warn">
-                {fromEmail && via !== 'WHATSAPP' ? `Not acknowledged: send the acknowledgement by ${ackBy}` : 'Not acknowledged: our "we\'ve got it" didn\'t reach them'}
+                {sendByHand
+                  ? `Not acknowledged: send it by hand by ${ackBy}`
+                  : fromEmail && via !== 'WHATSAPP'
+                    ? `Not acknowledged: send the acknowledgement by ${ackBy}`
+                    : 'Not acknowledged: our "we\'ve got it" didn\'t reach them'}
               </Pill>
             )}
           </p>
         )}
-        {t.notAcknowledged && via === 'BY_HAND' && (d.manualAck ?? []).length > 0 && (
+        {!sendByHand && t.notAcknowledged && via === 'BY_HAND' && (d.manualAck ?? []).length > 0 && (
           <div className="flex flex-col gap-2 rounded-xl border border-line bg-raised p-3 text-sm">
             <p className="font-medium">Acknowledgement to send them: by email from the inbox, or for a call or a letter</p>
             {(d.manualAck ?? []).flatMap((a) => {
@@ -582,7 +651,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
           </div>
         )}
         {/* Only where nothing reaches them from here: elsewhere the backend's own "Got it" clears it */}
-        {t.notAcknowledged && via === 'BY_HAND' && (
+        {!sendByHand && t.notAcknowledged && via === 'BY_HAND' && (
           <Button variant="secondary" className="text-sm" busy={acking} onClick={() => void acknowledged()}>
             I&apos;ve sent the acknowledgement
           </Button>
@@ -667,6 +736,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             <p className="text-xs text-muted">Read only. Payment questions you can't answer from this: give the ticket to a super admin.</p>
           </div>
         )}
+        {d.requesterShop?.shopType === 'SALON' && <WroteFrom shop={d.requesterShop} number={t.number} />}
         {d.profile.map((s) => (
           <div key={s.title} className="flex flex-col gap-1 border-t border-line pt-2">
             <h3 className="text-sm font-semibold text-muted">{s.title}</h3>
@@ -748,7 +818,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             )}
             {m.about && <p className="text-sm text-muted [overflow-wrap:anywhere]">Opened from: {screenName(m.aboutApp ?? t.source, m.about)}</p>}
             {m.body && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</p>}
-            <MessageFiles files={m.files ?? []} removedNote="removed (6 months after the ticket was resolved or last written on, or their account was deleted)" />
+            <MessageFiles files={(m.files ?? []).map((f) => (lockedIds.includes(f.id) ? { ...f, removed: true, locked: true, url: null } : f))} covered={m.direction !== 'OUT'} onLock={setLocking} removedNote="removed (6 months after the ticket was resolved or last written on, or their account was deleted)" />
             {m.attachments > 0 && (
               <p className="text-xs text-muted">
                 📎 {m.attachments} {(m.files ?? []).length > 0 ? 'more ' : ''}{m.attachments === 1 ? 'file' : 'files'} only in the email: open it in the support Gmail inbox.
@@ -834,6 +904,31 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             })
           }}
         />
+      )}
+      {locking && (
+        <ActSheet
+          title="Lock this away?"
+          yes="Yes, lock it"
+          danger
+          onClose={() => setLocking(null)}
+          onOver={() => {
+            setLocking(null)
+            setNotice('It was gone already.')
+            refetch()
+          }}
+          run={async () => {
+            const next = await adminApi.lockTicketFile(t.id, locking.id)
+            setLockedIds((ids) => [...ids, locking.id])
+            qc.setQueryData(keys.ticket(t.id), next)
+            setLocking(null)
+            setNotice('Locked away: nobody can open it any more.')
+          }}
+        >
+          <p className="text-sm text-muted">{LOCK_ASK}</p>
+          <p className="text-sm font-semibold">The email itself stays in Gmail. Don't open it.</p>
+          <p className="text-sm text-muted">A copy sent on WhatsApp stays on WhatsApp too.</p>
+          <ProcedureLink className="self-start" />
+        </ActSheet>
       )}
       {forgetting && (
         <ForgetSheet
@@ -949,6 +1044,12 @@ function VisitCard({ visit: v, canOpen }: { visit: SupportVisit; canOpen: boolea
     ...(v.startedAt
       ? ([['Started', <span key="s" className={late ? 'font-semibold text-warn' : undefined}>{timeIst(v.startedAt)}{late && `, ${late}`}</span>]] as Array<[string, React.ReactNode]>)
       : []),
+    ...(v.cantFind
+      ? ([
+          ['“I can\'t find the salon”', cantFindText(v.cantFind)],
+          ['Counts as missed', v.cantFind.counted ? 'Yes, now' : 'No'],
+        ] as Array<[string, React.ReactNode]>)
+      : []),
     ...(v.finishedAt ? ([['Finished', timeIst(v.finishedAt)]] as Array<[string, React.ReactNode]>) : []),
   ]
   return (
@@ -975,6 +1076,15 @@ function VisitCard({ visit: v, canOpen }: { visit: SupportVisit; canOpen: boolea
           className="inline-flex min-h-12 items-center justify-center rounded-xl border border-line bg-raised px-5 text-sm text-ink hover:bg-line"
         >
           Open salon
+        </Link>
+      )}
+      {/* Support can't open a business page: the salon's own page (women staff, photos) is under Salon checks */}
+      {!canOpen && (
+        <Link
+          to={`/salon-checks/salon/${encodeURIComponent(v.salonId)}`}
+          className="inline-flex min-h-12 items-center justify-center rounded-xl border border-line bg-raised px-5 text-sm text-ink hover:bg-line"
+        >
+          Salon's number and page
         </Link>
       )}
     </section>

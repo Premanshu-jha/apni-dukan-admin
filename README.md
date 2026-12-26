@@ -75,7 +75,8 @@ reviews walk the list against the code.
 | --- | --- | --- |
 | Sign in, code, recovery | `/signin`, `/signin/code`, `/signin/recover` | Everyone |
 | Email and name steps | `/welcome/email`, `/welcome/name` | Admins who haven't given them yet |
-| Dashboard: Kirana / Salon, six counts | `/?type=SALON` | Admins |
+| Dashboard: what is due (super admins: tickets and salon checks in one list, late ones first), then Kirana / Salon, six counts | `/?type=SALON` | Admins |
+| Your day: one person's morning and evening, and what may wake them; each step opens its screen | `/your-day` | Support people, super admin |
 | Shop list for a type and group, with search, 50 at a time ("Show more shops"); All / Unassigned for waiting groups | `/shops?type=KIRANA&group=FIRST_VISIT&q=&who=UNASSIGNED` | Admins (a field agent: their own only) |
 | Shop page: what changed, photos, details (with "Reads: <language>" when the owner saved one), Navigate, Call owner, timeline, decisions; "Check by" with Assign / Reassign | `/shops/:id` | Admins (Assign: super admin) |
 | A salon's page: "Walk-in's number", delete one walk-in's number at this salon when they ask (M11) | `/shops/:id` | Super admin |
@@ -86,6 +87,12 @@ reviews walk the list against the code.
 | Refunds failing (salon plans): Paid back by hand | `/payments/refunds` | Super admin |
 | Tickets: mine (Waiting on us / on them / Resolved); super admins: everyone's, Unassigned, by person | `/tickets?view=OPEN&who=` | Support people, super admin |
 | A ticket: topic, the visit and its salon, voice messages, older messages, the chat's lines; who asked (account, business, latest bookings, "Reads: <language>"), the conversation, reply / Send & resolve, Close without reply, Give to someone else | `/tickets/:id` | Support people (their own), super admin |
+| Serious photos: what to do (Pooja's written procedure, a plain page that opens without a connection too). Linked from Your day, every covered photo, each lock sheet and the offline page | `/procedure.html` | Anybody with the address |
+| Salon checks: Find a salon by its code (super admins: or name); Photos (to decide, taken off), Words, Women staff, Numbers (landlines to call, whose online bookings stop soonest first, with the day), Paid more, and Price group (super admins). Lists come 50 at a time ("Show more") | `/salon-checks/:tab` | Support people, super admin |
+| One salon: its number for customers ("The owner asked: take the number off", with a required note), what its page says, "How to find us" (can be taken off), women-staff ticks, work photos ("Somebody told us: take it down", "Take it off"), the salon's outside and inside photos (each can be taken off) and what we decided (from a ticket's visit or business line, or by code) | `/salon-checks/salon/:shopId` | Support people, super admin |
+| A salon's business page: its price group with ask-the-owner, the same number and page checks, and Refuse / Take off a brand | `/shops/:id` | Super admin |
+| The Approve sheet: "Ask about this price" on every listed service (the owner answers in the app) | `/shops/:id` | Super admin, the assigned field agent |
+| A ticket from an email whose sender isn't proven: "Send this answer by hand" (copy the text, send it within 24 hours, "I sent it") | `/tickets/:id` | Support people (their own), super admin |
 | Strikes: a customer's strikes | `/support` | Super admin |
 | Team: members (Edit, Move waiting checks, Remove) and Coverage (pincode → agents) | `/team`, `/team?view=coverage` | Super admin |
 | Add or edit a member: phone, email, name, role, designation, pincodes (chips) | `/team/new`, `/team/:id` | Super admin |
@@ -293,10 +300,14 @@ header:** the browser itself talks to its push service.
 `public/manifest.webmanifest` ("Clozest Admin", short "Clozest Team") lists the SVG icon and PNGs (192, 512,
 maskable 512) plus `apple-touch-icon.png` for iPhone, all made from `public/icon.svg` by `npm run icons` (sharp);
 commit the PNGs after changing the SVG. `public/sw.js` only keeps a small offline page (`offline.html`, its CSS and
-the icon): opening the app without a connection shows "You're offline" with "Try again". Nothing else is cached (the
-team always works on live data). A new version of `sw.js` waits after installing; the app shows "New version
-available — Reload" and only that button switches over. Change `OFFLINE_CACHE` in `sw.js` when the offline page
-changes.
+the icon): opening the app without a connection shows "You're offline" with "Try again". It also keeps the written
+procedure (`procedure.html`, `procedure.css`), which the offline page links to. Nothing else is cached (the
+team always works on live data).
+
+The procedure's text is `src/features/day/serious-photos.md`, kept word for word. `public/procedure.html` is made from it:
+after changing the text run `npx vitest run -u procedure` (CI fails when the two differ), and change `OFFLINE_CACHE`. A new version of `sw.js` waits after installing; the app shows "New version
+available — Reload" and only that button switches over. Change `OFFLINE_CACHE` in `sw.js` when the offline page or the
+procedure changes.
 
 ## Deploying
 
@@ -310,6 +321,82 @@ time), `PHOTO_ORIGIN` (in production the account's exact `https://<account>.r2.c
 add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks search engines not to index it.
 
 ## Changelog
+
+### Unreleased — city list, salon's page and price groups (backend `feat/city-and-profile-2026-12`, #188, goes live first)
+
+- **The last small batch:** the written procedure's new text (offline store `offline-v5`). A picture's link works 10 to 15
+  minutes, so a page older than 10 minutes is read again before a picture opens (`src/lib/pictureAge.ts`: work photos, the
+  salon's own, cards, ticket pictures); when that read fails, nothing opens and it is said. A photo opened with "Show it" and
+  left that long goes back behind "Show it".
+- **Salon checks** (under More, for support people and super admins, with a count): work photos customers told us about
+  or the check left to us (the soonest due first; put back, take off with a reason, can't tell, false report, lock) and
+  those taken off in the last 30 days; owners' own words; "Women staff" hidden or taken off; landlines to call once;
+  salons where customers say they paid more (asked, explained, look again in 30 days). One salon's page is reached from
+  a ticket's visit or business line, its business page, or **Find a salon by its code**.
+- **Price groups** (super admins): owners' notes 20 a page (the group is right, or change the group), and on a salon's
+  business page the group, the services that count, where it moves next and its history. A price is never changed by us:
+  "Ask about this price" sends the owner a question, and only their yes changes it.
+- **Approving a salon** lists its services and prices with a tick, "I looked at the prices" (not on a live re-check).
+  The tick stays on the page; the approval call is unchanged.
+- **Levels are gone** from the business page: only the brand link stays, for super admins. A brand name the owner wrote
+  still keeps Approve off until it is linked or removed.
+- **Inside photos are 1 to 3**; a salon with more keeps them and customers see the first 3.
+- **Salon cards:** no ads to new people and no links on cards any more.
+- While something waits, **Salon checks** is above the notification help on More.
+- Each list comes 50 at a time, with "Show more"; after a decision they are read again from the first page. The price
+  group's history says it is the latest 50.
+- **A salon's number and page texts** for support: what customers see, what waits, the ready line or own words, known
+  for, good to know, women staff and landmark. **"The owner asked: take the number off"** (a required note; new online
+  bookings stop at once; `NUMBER_CHANGED` is explained).
+- **Numbers to call** say which salons lose online bookings, and the day; the soonest are first.
+- **Ask about any listed price** on the Approve sheet, for super admins and the assigned field agent.
+- **Refuse the brand / Take the brand off** (super admins), with nothing about levels sent to the owner. It replaces
+  "Take it off" in the link sheet.
+- **A ticket from an email whose sender isn't proven** shows "Send this answer by hand" on top: the text to copy, by
+  when, then "I sent it". Only for an unproven sender it says "Not proven", and that the copy of their words goes by hand
+  only when their "yes" has the ticket number in it.
+- With an older backend, More shows no Salon checks link and the pages say the backend needs its update.
+- **What is due** on the start page (super admins): tickets (past or in the last 2 of their 7 days, to be told by hand, Pro
+  call-backs), photos, words, women staff, landlines and price group notes in one list, a nude or faked photo on top, then the soonest first, late ones in red
+  and in words. Each opens its own item, and Back comes back. What couldn't be read is named, so an empty list never passes
+  for "nothing is due". Paid more, salon cards and unanswered tickets are counted below it.
+  - Due times: the backend's for tickets and photos. For words, women staff, landlines and price group notes it sends only
+    since when they wait, so the page counts 24 hours, as the backend does for a photo's "one working day" (`lib/due.ts`); a
+    landline's stop day counts when it is sooner. So on a Sunday they show late a little early, never too late.
+  - Requests: two small counts every 30 seconds. A list is read only while its count isn't 0, again when that count changes,
+    and every 5 minutes. The bottom bar asks every minute (counts) and every 5 minutes (price notes, cards).
+- **The number on More** counts salon checks and salon cards too, not only kirana.
+- **Your day**: Deepak's daily routine in plain words, one tap from the start page.
+- **A photo told of by email, phone or chat**: on the salon's page, "Somebody told us: take it down", then what they said.
+  Nude or faked, under 18 and "this is me" take it off the page at once; then it is decided like any other. One our team saw
+  itself: "Take it off" with a reason. The salon's outside and inside photos, and "How to find us", are taken off there too.
+- **Find a salon by its name** (super admins; the backend has no search by name for support people).
+- A photo that may show somebody under 18 is covered too, and the cover says when not to open it. With reports from several
+  people, whose was false is ticked. "The owner removed it" is said.
+- **Due marks** on words, women staff, landlines and price group notes; Overdue and Due soon tickets come by their day.
+- **Paid more** shows the question to ask, with Copy, before "We asked the owner".
+- A ticket's visit says what became of **"I can't find the salon"**, and whether the booking counts as missed now.
+- A landline that could be a mobile is marked; a "from" price that keeps a service out of the price group is named.
+
+#### After the support and legal checks (backend 4d9991c3)
+
+- **Covered until tapped, and nothing loads before the tap:** every photo somebody reported (also by email, phone or
+  chat), one that may show a child (also after it was taken off), a reported card, and every picture or video sent to us in
+  a chat or email. While one work photo of a salon is reported, every photo on that salon's admin page is covered. On the
+  business page nothing loads until the reports are read; if they can't be read, the photos wait for a tap. A field agent
+  can't read reports, so there only a photo sent back as not allowed is covered.
+- **The written procedure** is a page of the site (`/procedure.html`), linked from each lock sheet, each covered photo and
+  "Your day", and it opens without a connection.
+- **Lock it** for work photos in every state, the salon's outside and inside photos (with a note) and any file of a ticket.
+  The sheets say what it is for: a picture that may show a child in a sexual way, or a nude or sexual picture of an adult
+  put up without their yes. The Locked list names all four kinds.
+- **Kept out of use:** a photo taken off after it was up has no picture for anybody for 180 days; "Put it back" works
+  without seeing it. **Locked** ones say so and have nothing to decide.
+- **Telling the salon** (nude, faked, under 18): "Tell the salon now" or "Not yet", then "Tell them" on the photo.
+- Every decision on a work photo sends the version the screen showed, so a colleague's earlier one isn't overwritten.
+- How they told us and the ticket number stand above the reasons. "Your day" starts with "What is due" and says what rings
+  at night. A ticket says when a booking was moved after "I can't find the salon". The text for an unproven address no
+  longer carries their words, and the page says so.
 
 ### Unreleased — came late
 
@@ -509,7 +596,7 @@ merge those first. Nothing to do in Railway or Cloudflare.
 - **Logo:** the approved artwork as a file (`public/brand/logo-on-dark.svg`, the same file as the apps), with ADMIN in
   muted (was orange) and the tagline "Near You. For You." as live text on the sign-in screens. New favicon and
   install icons (`public/icon.svg`, `npm run icons` from it and `scripts/brand/icon-square.svg`); theme colour
-  `#0a1f44`. The offline page shows the logo and an orange "Try again"; its store is `offline-v3`.
+  `#0a1f44`. The offline page shows the logo and an orange "Try again"; its store is `offline-v4`.
 - **Top bar on the tab screens** (Businesses, Tickets, Strikes, Team, Leads, More): the logo with ADMIN under it
   (tapping it opens the first tab) and the person's initial (to More, as the More tab; hidden from screen readers).
   The screen's title is the page's first heading under it. Inner screens keep their own bar with Back, now solid
@@ -1172,3 +1259,12 @@ pages" first):
     sign-out, no-reload navigation), and new rows for weak networks, search by "#1042" and "+91", long names,
     shops with no photos, India time, `REAL_ACCOUNT`, test accounts signed out, removal mid-decision and the
     100-row cap.
+
+After Nikhil's review (backend `dd14c882`): a salon's page and its cards load no photo before a tap ("Show this salon's photos",
+or one at a time), and wait again after a lock; a covered picture goes back under its cover when closed or when the page goes
+out of sight; ticket pictures open inside the page, never in a tab of their own; internal notes' pictures are covered; the
+salon video waits for a tap while photos are covered. The link from a ticket to a salon is made only from `requesterShop`,
+and the number can't be taken off from a helper's or a staff member's ticket.
+
+After Nikhil's last check: the salon video asks for nothing until Play is tapped, also with nothing reported
+(`preload="none"`; from the tap on it keeps its link), and a salon's cards page offers "Show this salon's photos" once.

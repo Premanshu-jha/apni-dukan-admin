@@ -2,11 +2,10 @@ import type { CardKind, CardOffReason, CardPart, LockedCardPicture, TeamCard, Te
 
 /* What the codes of a salon's card mean, in the team's words (backend part-c: designs, lines, reasons). */
 
-export const KIND_WORDS: Record<CardKind, string> = { NEXT_VISIT: 'Next-visit card', BIRTHDAY: 'Birthday card', NEW_PEOPLE: 'Ad to new people' }
+export const KIND_WORDS: Record<CardKind, string> = { NEXT_VISIT: 'Next-visit card', BIRTHDAY: 'Birthday card' }
 
 const DESIGNS = ["Owner's own picture", 'Poster', 'Chair', 'Arch', 'Quiet', 'Mirror', 'Marigold', 'Vanity', 'Poles', 'Gold']
-const AD_DESIGNS: Record<number, string> = { 20: 'My salon', 21: 'Our prices' }
-export const designName = (n: number) => DESIGNS[n] ?? AD_DESIGNS[n] ?? `Design ${n}`
+export const designName = (n: number) => DESIGNS[n] ?? `Design ${n}`
 
 /** The ready lines as the apps write them in English. */
 const LINES: Record<string, string> = {
@@ -19,8 +18,6 @@ const LINES: Record<string, string> = {
   RELAX: 'Time to relax?',
   WARM: 'Warm wishes',
   YEAR: 'Wishing you a lovely year',
-  NEW_HERE: 'New here? Come and see us.',
-  BOOK_FIRST: 'Book your time before you come.',
 }
 
 /** The words on the card: his own, else the ready line (its code when we don't know it), else none. */
@@ -37,12 +34,19 @@ export const OFF_REASONS: Record<CardOffReason, string> = {
   RULES: 'It is against our rules for cards',
 }
 
-/** The reasons that fit this card (the backend refuses PICTURE, WORDS or LINK for a card without one). */
+/** The reasons that fit this card (the backend refuses PICTURE or WORDS for a card without one, and LINK always). */
 export function offReasons(c: TeamCard): CardOffReason[] {
-  return (['PICTURE', 'WORDS', 'LINK', 'RULES'] as const).filter(
-    (r) => (r !== 'PICTURE' || c.photoUrl !== null) && (r !== 'WORDS' || c.words !== null) && (r !== 'LINK' || c.link !== null),
-  )
+  return (['PICTURE', 'WORDS', 'RULES'] as const).filter((r) => (r !== 'PICTURE' || c.photoUrl !== null) && (r !== 'WORDS' || c.words !== null))
 }
+
+/** Somebody told us about it and we haven't answered. */
+export function openReport(c: TeamCard): boolean {
+  if (c.takenOff) return false
+  return Boolean(c.hiddenAt) || (c.lastReportAt !== null && (!c.fineAt || Date.parse(c.lastReportAt) > Date.parse(c.fineAt)))
+}
+
+/** Its picture waits for a tap: reported, or taken off for the picture or after a report. */
+export const coveredCard = (c: TeamCard) => openReport(c) || (c.takenOff !== null && (c.takenOff.reason === 'PICTURE' || c.reports > 0))
 
 export const PART_WORDS: Record<CardPart, string> = { PICTURE: 'Picture', WORDS: 'Words' }
 
@@ -51,18 +55,20 @@ export const WHY_WORDS: Record<TeamCheck['why'], string> = {
   NO_ANSWER: "The check couldn't be done for a day.",
   SPEAKS: 'The picture or words talk to the checker: look with care.',
   HIDDEN: 'Another card of his is hidden and not decided yet. Look at that one first.',
+  CHILD_SEEN: 'The check says somebody in it is clearly a child.',
   QR_CODE: 'Many corner marks, as a QR code has: look whether a real code is among them.',
   TAKEN_OFF: 'The check found nothing, but we took a picture or words of this salon off in the last 30 days: compare.',
 }
 
 export const LOCKED_WHY: Record<LockedCardPicture['why'], string> = {
-  CHILD: 'May be a sexual picture of a child.',
+  CHILD: 'May show a child in a sexual way.',
   NO_LOOK: 'The AI refused to look at it; that proves nothing about the owner.',
   TEAM: 'Our team locked it.',
 }
 
 /** What is asked once before a picture is locked away. */
-export const LOCK_ASK = 'Only for what may be a sexual picture of a child. Nobody can open it any more, and the super admins are told.'
+export const LOCK_ASK =
+  'Only for a picture that may show a child in a sexual way, or a nude or sexual picture of an adult put up without their yes. Nobody can open it any more, and the super admins are told. It is then listed under Salon cards, "To decide", "Locked pictures".'
 
 const BOTH: CardPart[] = ['PICTURE', 'WORDS']
 const PICTURE: CardPart[] = ['PICTURE']

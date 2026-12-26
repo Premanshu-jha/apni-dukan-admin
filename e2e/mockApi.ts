@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { BrowserContext, Route } from '@playwright/test'
+import { MockChecks, type MockSalon, type Salons } from './mockChecks'
 
 /**
  * A fake backend for the end-to-end tests, answering exactly as the admin API contract says (paths, fields, status
@@ -50,6 +51,8 @@ export interface MockTicket {
   messages: Json[]
   events: Json[]
   profile: Json[]
+  /** TicketService: the business of the account signed in when it wrote; else null. */
+  requesterShop?: Json | null
   emailsWaiting: number
   emailsFailed: number
   version: number
@@ -394,6 +397,9 @@ function matches(ifNoneMatch: string | undefined, etag: string): boolean {
 }
 
 export class MockApi {
+  /** Salon checks and price groups (mockChecks.ts). */
+  checks = new MockChecks()
+
   /** What LicenceCheckJob's AI read from a passed licence. */
   static readonly licenceRead = {
     readable: true, tradeLicence: true, looksEdited: false, provisional: false, salonTrade: true,
@@ -659,6 +665,22 @@ export class MockApi {
   }
 
   /** The signed-in person is a field agent who may see this shop (or a super admin, who sees all). */
+  /** The salons as "Salon checks" and the price questions know them. */
+  private salons(): Salons {
+    const found = (shop: Json | undefined): MockSalon | null =>
+      shop
+        ? {
+            id: String(shop.id), name: String(shop.name), shopCode: Number(shop.shopCode), area: String(shop.area), city: String(shop.city), status: String(shop.status), phone: String(shop.ownerPhone),
+            services: ((this.extra.get(shop.id as string)?.salon as { serviceList?: MockSalon['services'] } | null)?.serviceList ?? []),
+          }
+        : null
+    return {
+      byId: (id) => found(this.shops.find((s) => s.id === id && s.type === 'SALON')),
+      byCode: (code) => found(this.shops.find((s) => s.shopCode === code && s.type === 'SALON')),
+      canSee: (id) => this.shops.some((s) => s.id === id && this.sees(s)),
+    }
+  }
+
   private sees(shop: Json): boolean {
     return this.user.adminRole === 'SUPER_ADMIN' || (shop.assignedTo as Json | null)?.id === this.user.id
   }
@@ -1069,6 +1091,9 @@ export class MockApi {
       return ok(200, { released: gone.waiting })
     }
 
+    const salonChecks = this.checks.handle(method, p, url, body, isSuper || (this.user.adminRole === 'ADMIN' && this.user.designation === 'SUPPORT'), isSuper, this.salons())
+    if (salonChecks) return ok(salonChecks.status, salonChecks.body as Json)
+
     // ---------- salons' own cards (AdminSalonCardController): support people and super admins ----------
     if (p.startsWith('/admin/salon-cards')) {
       const checks = this.cardChecks
@@ -1117,7 +1142,7 @@ export class MockApi {
         if (at < 0) return fail(409, 'CHECK_OVER', 'This was decided already, or the owner chose something else.')
         const sameOff = (checks.checks[at] as unknown as Json).sameOff && decide[2] === 'yes'
         checks.checks.splice(at, 1)
-        if (sameOff) return fail(409, 'CARD_TAKEN_OFF', 'We took a card with the same picture, words or link off. Put that back first.')
+        if (sameOff) return fail(409, 'CARD_TAKEN_OFF', 'We took a card with the same picture or words off. Put that back first.')
         return ok(200, checks)
       }
       const allow = p.match(/^\/admin\/salon-cards\/checks\/allow\/([^/]+)$/)
@@ -1129,7 +1154,8 @@ export class MockApi {
       const card = act && this.cards.find((c) => c.id === act[1])
       if (!act || !card) return fail(404, 'CARD_NOT_FOUND', 'No such card.')
       if (act[2] === 'take-off') {
-        const has: Record<string, unknown> = { PICTURE: card.photoUrl, WORDS: card.words, LINK: card.link, RULES: true }
+        // LINK is refused: no card has a link since the ads went (backend V308)
+        const has: Record<string, unknown> = { PICTURE: card.photoUrl, WORDS: card.words, RULES: true }
         if (!has[body.reason]) return invalid({ reason: 'this card has none' })
         card.takenOff ??= { at: new Date().toISOString(), reason: body.reason }
       } else if (act[2] === 'fine') {
@@ -1358,7 +1384,7 @@ export class MockApi {
         }))
       const detail = (t: MockTicket) => ({
         ticket: summary(t), requesterId: t.requesterId, requesterLanguage: t.requesterLanguage ?? null, requesterEmail: t.requesterEmail, messages: withDeliveries(t).slice(-TICKET_MESSAGES_PAGE),
-        events: t.events, profile: t.profile, olderMessages: t.messages.length > TICKET_MESSAGES_PAGE, earlierTickets: t.requesterId ? this.tickets.filter((x) => x.requesterId === t.requesterId).length - 1 : 0, emailsWaiting: t.emailsWaiting, emailsFailed: t.emailsFailed,
+        events: t.events, profile: t.profile, requesterShop: t.requesterShop ?? null, olderMessages: t.messages.length > TICKET_MESSAGES_PAGE, earlierTickets: t.requesterId ? this.tickets.filter((x) => x.requesterId === t.requesterId).length - 1 : 0, emailsWaiting: t.emailsWaiting, emailsFailed: t.emailsFailed,
         lastIncomingSeq: Math.max(0, ...t.messages.filter((m) => m.direction === 'IN').map((m) => m.seq as number)),
         version: t.version,
         senderVerified: t.senderVerified ?? true,
@@ -1366,14 +1392,16 @@ export class MockApi {
         whatsapp: whatsapp(t),
         matchedByWhatsApp: (t.source === 'WHATSAPP' || t.source === 'EMAIL_MANUAL') && t.requesterId !== null,
         phoneConfirmed: t.source === 'EMAIL_MANUAL' && t.whatsapp?.wa ? (t.phoneConfirmed ?? false) : null,
-        manualAck: replyVia(t) === 'BY_HAND' ? manualAck(t) : null,
+        manualAck: replyVia(t) === 'BY_HAND' || (t.source === 'EMAIL' && t.notAcknowledged) ? manualAck(t) : null,
       })
       // TicketService.manualAck: English (the fake knows no one's language for these), with the Due by day in India
       const manualAck = (t: MockTicket) => {
         const due = new Date(new Date(t.createdAt).getTime() + DUE_DAYS * 86_400_000)
         const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric' }).format(due)
         const call = `Clozest Support: we've got your request and opened ticket ${t.number}. We'll resolve it by ${day}.`
-        return [{ language: 'en', text: `${call} To add anything, reply to this email and keep ${t.number} in the subject.`, callText: call }]
+        // An email from an unproven address: only the number, the day and the question, never their words
+        const text = t.source === 'EMAIL' && t.notAcknowledged && replyVia(t) !== 'BY_HAND' ? `${call} Did you write to us?` : `${call} To add anything, reply to this email and keep ${t.number} in the subject.`
+        return [{ language: 'en', text, callText: call }]
       }
       if (p === '/admin/tickets' && method === 'GET') {
         const view = url.searchParams.get('view') ?? 'ACTIVE'
@@ -1562,6 +1590,16 @@ export class MockApi {
           .filter((r) => afterDue === null || r.dueAt > afterDue || (r.dueAt === afterDue && r.ticketId > afterId!))
           .slice(0, 200)
         return ok(200, rows)
+      }
+      // Second round: a chat's or email's file locked away, by whoever may open the ticket
+      const lockFile = p.match(/^\/admin\/tickets\/([^/]+)\/files\/([^/]+)\/lock$/)
+      if (lockFile && method === 'POST') {
+        const of = this.tickets.find((x) => x.id === lockFile[1])
+        const file = of?.messages.flatMap((x) => (x.files ?? []) as Json[]).find((f) => f.id === lockFile[2])
+        if (!of || !file || (support && of.assigneeId !== this.user.id)) return fail(404, 'NOT_FOUND', 'Ticket not found.')
+        if (file.removed) return fail(409, 'FILE_REMOVED', 'This file is removed already.')
+        Object.assign(file, { removed: true, locked: true, url: null, downloadUrl: null })
+        return ok(200, detail(of))
       }
       const m = p.match(/^\/admin\/tickets\/([^/]+)(\/messages\/\d+\/move|\/messages|\/reply|\/close|\/assign|\/reopen|\/whatsapp\/[^/]+\/retry|\/whatsapp\/opt-out|\/whatsapp\/forget|\/from-email|\/acknowledged|\/called|\/no-answer|\/shop-plan)?$/)
       // The backend's ids are UUIDs (the fake's are t1001…): anything else is a 400 from the path's conversion
@@ -2178,6 +2216,26 @@ export class MockApi {
       const made = { id: `brand-${this.brands.length + 1}`, name, branches: 0 }
       this.brands.push(made)
       return ok(201, made)
+    }
+    // ShopAdminService.noBrand: super admins only; a brand asked for is refused, a linked one taken off, with its level
+    const noBrand = p.match(/^\/admin\/shops\/([^/]+)\/no-brand$/)
+    if (noBrand && method === 'POST') {
+      if (this.user.adminRole !== 'SUPER_ADMIN') return fail(403, 'SUPER_ADMIN_ONLY', 'Only a super admin can do this.')
+      if (Object.keys(body ?? {}).some((k) => k !== 'version')) return fail(400, 'UNKNOWN_FIELD', 'A field is not known.')
+      const shop = this.shops.find((s) => s.id === noBrand[1])
+      if (!shop || !this.sees(shop)) return fail(404, 'NOT_FOUND', 'No such shop.')
+      const x = this.extra.get(shop.id as string)!
+      if (shop.status === 'CLOSED') return fail(409, 'WRONG_STATUS', 'The shop is CLOSED.', { status: 'CLOSED' })
+      if (body.version !== shop.version) return fail(409, 'SHOP_CHANGED', 'The shop was changed. Reload and check again.')
+      if (shop.type !== 'SALON') return fail(409, 'NOT_A_SALON', 'Only a salon has a level and a brand.')
+      const branded = (l: unknown) => typeof l === 'string' && BRAND_LEVELS.includes(l)
+      if (!branded(x.level.now) && !x.level.requested && !x.level.brandId && x.level.brandName === null && x.level.branchName === null) return ok(200, this.view(shop))
+      const was = this.brands.find((b) => b.id === x.level.brandId)
+      if (was) was.branches -= 1
+      x.timeline.unshift({ at: new Date().toISOString(), event: 'NOTE', byName: this.user.name, byAdmin: true, reason: null, reasonCodes: [], note: x.level.requested ? 'Brand refused' : 'Brand taken off', checklist: [] })
+      Object.assign(x.level, { now: branded(x.level.now) ? null : x.level.now, requested: null, brandName: null, branchName: null, brandId: null })
+      shop.version = (shop.version as number) + 1
+      return ok(200, this.view(shop))
     }
     const levelPath = p.match(/^\/admin\/shops\/([^/]+)\/(level|brand)$/)
     if (levelPath && method === 'PUT') {

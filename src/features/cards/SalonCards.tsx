@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useCardChecks, useReportedCards, useSalonCards, useTakenOffCards } from '../../api/admin'
 import { explain, isApiError } from '../../api/errors'
+import { CoverPhotos } from '../../components/Photo'
 import { Tabs } from '../../components/Tabs'
 import { Banner, Button, EmptyState, ErrorState, Field, Loading, Page } from '../../components/ui'
 import { Checks } from './Checks'
 import { CardNoticeBar, TeamCardItem, type CardNotice } from './TeamCardItem'
+import { openReport } from './words'
 
 /** An older backend has no such call. */
 const missing = (e: unknown) => isApiError(e) && e.status === 404
@@ -153,7 +155,13 @@ function TakenOff() {
 export function OneSalonCards() {
   const { shopId = '', code } = useParams()
   const list = useSalonCards(code ? { code } : { shopId })
-  const [notice, setNotice] = useState<CardNotice | null>(null)
+  const [notice, setNoticed] = useState<CardNotice | null>(null)
+  // A report by email may not be written down yet: here no picture loads before a tap, and after any decision they wait again
+  const [opened, setOpened] = useState(false)
+  const setNotice = (n: CardNotice | null) => {
+    setNoticed(n)
+    if (n) setOpened(false)
+  }
   const name = list.data?.[0]?.salonName
   return (
     <Page title={name ? `Cards: ${name}` : "A salon's cards"} back="/salon-cards">
@@ -167,16 +175,23 @@ export function OneSalonCards() {
         <>
           {list.isError && <Banner tone="warn">Couldn't refresh: {explain(list.error)} This may be out of date.</Banner>}
           {notice && <CardNoticeBar notice={notice} onNotice={setNotice} />}
+          {!opened && !list.data.some(openReport) && list.data.some((c) => c.photoUrl) && (
+            <Button variant="secondary" className="text-sm" onClick={() => setOpened(true)}>
+              Show this salon's photos
+            </Button>
+          )}
           {list.data.length === 0 ? (
             <EmptyState title="No cards" body="This salon has no card now, and none sent in the last 90 days." />
           ) : (
-            <ul aria-label="This salon's cards" className="flex flex-col gap-2">
-              {list.data.map((c) => (
-                <li key={c.id}>
-                  <TeamCardItem card={c} onNotice={setNotice} salonLink={false} />
-                </li>
-              ))}
-            </ul>
+            <CoverPhotos.Provider value={list.data.some(openReport) ? true : opened ? false : 'wait'}>
+              <ul aria-label="This salon's cards" className="flex flex-col gap-2">
+                {list.data.map((c) => (
+                  <li key={c.id}>
+                    <TeamCardItem card={c} onNotice={setNotice} salonLink={false} />
+                  </li>
+                ))}
+              </ul>
+            </CoverPhotos.Provider>
           )}
         </>
       )}

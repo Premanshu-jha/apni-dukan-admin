@@ -29,6 +29,8 @@ export function PushMessages() {
           // A report also shows in the support chats
           void qc.invalidateQueries({ queryKey: ['admin', 'salon-cards'] })
           void qc.invalidateQueries({ queryKey: keys.tickets })
+        } else if (type === 'TEAM_PAGE_CHECK' || type === 'TEAM_NUMBER_TO_CALL' || type === 'TEAM_PHOTO_REPORTED' || type === 'TEAM_PHOTO_URGENT') {
+          void qc.invalidateQueries({ queryKey: keys.salonChecks })
         } else if (type !== 'TEAM_SECURITY') {
           void qc.invalidateQueries({ queryKey: keys.tickets })
         }

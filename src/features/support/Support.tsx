@@ -108,7 +108,7 @@ export function Support() {
           onClose={() => setRemoving(null)}
           onDone={async () => {
             setRemoving(null)
-            setNotice(`Strike ${removing.bookingNo} removed.`)
+            setNotice(`Strike ${removing.bookingNo} removed. The customer is told in the app.`)
             await lookup(found.phone)
           }}
           onGone={async () => {

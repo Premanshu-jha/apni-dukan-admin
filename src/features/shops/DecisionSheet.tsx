@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 import { adminApi } from '../../api/admin'
 import { explain, fieldError, isApiError, isNetwork } from '../../api/errors'
-import type { AdminShop, ChecklistItem, PhotoBack, ReviewReason, ShopPhoto, TimelineEntry } from '../../api/types'
+import type { AdminShop, ChecklistItem, PhotoBack, ReviewReason, SalonServiceFact, ShopPhoto, TimelineEntry } from '../../api/types'
+import { CoverPhotos, Photo } from '../../components/Photo'
 import { Banner, Button, Sheet, TextArea } from '../../components/ui'
 import { CHECKLIST_LABELS, checklistFor, fixReasonsFor, reviewReasonsFor } from '../../lib/labels'
 import {
@@ -23,6 +24,8 @@ import { ownerToCheck } from './photoChecks'
 import { ReadsHint, ReasonPicker } from './ReasonPicker'
 
 /** What the admin has typed for a decision; kept by the page so a reload after a 409 doesn't lose it. */
+import { PriceCheck } from './PriceCheck'
+
 export interface Draft {
   checklist: ChecklistItem[]
   /** Send back and Ask to fix: the reasons the owner is told (in their language). */
@@ -74,6 +77,7 @@ export function DecisionSheet({
   onUncertain,
   extra,
   check,
+  prices,
 }: {
   shop: AdminShop
   decision: Decision
@@ -88,6 +92,8 @@ export function DecisionSheet({
   /** More to say before confirming (Approve with the owner's address request: it is applied too). */
   extra?: string
   check?: PhotoCheck
+  /** A salon being approved: its prices, to look at (and ask the owner about) before the yes. */
+  prices?: SalonServiceFact[]
 }) {
   const sending = useRef(false)
   const [busy, setBusy] = useState(false)
@@ -99,7 +105,10 @@ export function DecisionSheet({
   const back = withCodes && check ? check.back : []
   const asksOwner = decision === 'approve' && check !== undefined && ownerToCheck(check.photos)
   const [sameOwner, setSameOwner] = useState(false)
+  const asksPrices = decision === 'approve' && prices !== undefined && prices.length > 0
+  const [pricesSeen, setPricesSeen] = useState(false)
   const owner = check?.photos.find((p) => p.kind === 'OWNER')
+  const cover = useContext(CoverPhotos)
   const photoProblem = back.some((b) => b.reasons.length === 0)
   const errors = checkDecision(decision, draft.reason, draft.note, draft.reasonCodes, back.length)
   const label = DECISION_LABELS[decision]
@@ -112,7 +121,7 @@ export function DecisionSheet({
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setShown(true)
-    if (sending.current || errors.reasonCodes || errors.reason || errors.note || photoProblem || (asksOwner && !sameOwner)) return
+    if (sending.current || errors.reasonCodes || errors.reason || errors.note || photoProblem || (asksOwner && !sameOwner) || (asksPrices && !pricesSeen)) return
     sending.current = true
     setBusy(true)
     setError(null)
@@ -144,7 +153,12 @@ export function DecisionSheet({
         {asksOwner && (
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-3">
-              {owner?.url && <img src={owner.url} alt="The owner's photo" className="h-28 w-28 shrink-0 rounded-xl border border-line object-cover" />}
+              {owner?.url &&
+                (cover === false ? (
+                  <img src={owner.url} alt="The owner's photo" className="h-28 w-28 shrink-0 rounded-xl border border-line object-cover" />
+                ) : (
+                  <Photo url={owner.url} label="The owner's photo" className="!w-28 shrink-0" small />
+                ))}
               <p className="text-sm text-muted">Compare it with the person on your call, or in the salon&apos;s video, before you approve.</p>
             </div>
             <label className="flex min-h-12 items-center gap-3 rounded-xl border border-line px-3">
@@ -161,6 +175,31 @@ export function DecisionSheet({
             {shown && !sameOwner && (
               <p id="same-owner-error" role="alert" className="text-sm text-bad">
                 Compare first, then tick this. Not the same person? Cancel and send the photo back.
+              </p>
+            )}
+          </div>
+        )}
+        {asksPrices && (
+          <div role="group" aria-label="Check the prices" className="flex flex-col gap-2">
+            <p className="font-semibold">Check the prices</p>
+            <PriceCheck shopId={shop.id} facts={prices} />
+            <p className="text-sm text-muted">
+              One looks typed wrong (₹2,000 for ₹200)? Ask about it here: the owner answers in the app, and only the owner changes a price. Approve now, or cancel and wait for the answer.
+            </p>
+            <label className="flex min-h-12 items-center gap-3 rounded-xl border border-line px-3">
+              <input
+                type="checkbox"
+                className="h-5 w-5 shrink-0 accent-brand"
+                checked={pricesSeen}
+                disabled={busy}
+                aria-describedby={shown && !pricesSeen ? 'prices-error' : undefined}
+                onChange={(e) => setPricesSeen(e.target.checked)}
+              />
+              <span>I looked at the prices</span>
+            </label>
+            {shown && !pricesSeen && (
+              <p id="prices-error" role="alert" className="text-sm text-bad">
+                Look at the prices first, then tick this.
               </p>
             )}
           </div>

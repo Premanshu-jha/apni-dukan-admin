@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, useContext } from 'react'
 import { Link, useParams } from 'react-router'
 import { adminApi, keys, useEarlierTimeline, useShopDetail } from '../../api/admin'
 import { useAdmin } from '../../app/guards'
@@ -19,7 +19,8 @@ import type {
   TimelineEntry,
   TimelineNext,
 } from '../../api/types'
-import { Photo } from '../../components/Photo'
+import { Cover, CoverPhotos, Photo } from '../../components/Photo'
+import { useWhenHidden } from '../../lib/useWhenHidden'
 import { Banner, Button, Card, EmptyState, ErrorState, Loading, Page, Pill } from '../../components/ui'
 import { CHECKLIST_LABELS, eventLabel, GROUP_LABELS, languageName, STATUS_LABELS, STATUS_TONES, TYPE_LABELS } from '../../lib/labels'
 import { directionsUrl, distanceLabel, telUrl } from '../../lib/links'
@@ -28,7 +29,10 @@ import { clean, DECISION_LABELS, decisionsFor, liveRecheck, waitingForVisit, typ
 import { dateIst, dateTimeIst } from '../../lib/time'
 import { clock12, rupees } from '../../lib/salon'
 import { type Conflict, DecisionSheet, type Draft, EMPTY_DRAFT, NoteSheet } from './DecisionSheet'
-import { LevelSection } from './LevelSection'
+import { BrandSection } from './BrandSection'
+import { PriceGroupSection } from '../checks/PriceGroupSection'
+import { SalonPageSection } from '../checks/SalonPage'
+import { useSalonCover } from '../checks/useSalonCover'
 import { CameraClaim, PhotoChecks } from './PhotoChecks'
 import { approveBlocked, marked, type Marks, otherReasons, sentBackAlready } from './photoChecks'
 import { ToldReasons } from './ReasonPicker'
@@ -76,6 +80,9 @@ export function ShopDetail() {
   const [reloading, setReloading] = useState(false)
   // A salon's photos marked to go back, with what is wrong with each; kept through a reload
   const [marks, setMarks] = useState<Marks>({})
+
+  // Only super admins can read who reported what; a field agent's photos are covered only when sent back as not allowed
+  const cover = useSalonCover(id, superAdmin && detail.data?.shop.type === 'SALON')
 
   if (detail.isPending) return <Page title="Business" back><Loading /></Page>
   if (detail.isError && !detail.data) {
@@ -177,7 +184,7 @@ export function ShopDetail() {
     }
   }
 
-  /** The level or the brand was set: the page is read again (its version moved on). */
+  /** The brand was set: the page is read again (its version moved on). */
   function changed(text: string) {
     setStale(null)
     setWarning(null)
@@ -213,6 +220,7 @@ export function ShopDetail() {
   const current = open !== null && open !== 'note' && open !== 'assign' ? open : null
 
   return (
+    <CoverPhotos.Provider value={cover}>
     <Page
       title={`#${shop.shopCode} ${shop.name}`}
       back={backTo}
@@ -321,7 +329,7 @@ export function ShopDetail() {
       {shop.type === 'SALON' && <SalonVideo url={data.videoUrl ?? null} fromCamera={data.videoUrl ? data.videoFromCamera : undefined} />}
 
       {shop.type === 'SALON' && data.level && (
-        <LevelSection shop={shop} level={data.level} canAct={canChange} superAdmin={superAdmin} onRefused={setWarning} onDone={changed} onConflict={(e) => void conflicted(isApiError(e, 'SHOP_CHANGED') ? 'SHOP_CHANGED' : 'WRONG_STATUS', e)} />
+        <BrandSection shop={shop} level={data.level} canAct={canChange} superAdmin={superAdmin} onRefused={setWarning} onDone={changed} onConflict={(e) => void conflicted(isApiError(e, 'SHOP_CHANGED') ? 'SHOP_CHANGED' : 'WRONG_STATUS', e)} />
       )}
 
       {shop.type === 'SALON' && <SubscriptionSection shopId={shop.id} superAdmin={superAdmin} />}
@@ -388,7 +396,11 @@ export function ShopDetail() {
         <ChangeAddress shop={shop} request={data.addressRequest ?? null} canAct={canChange} onDone={addressDone} onConflict={addressConflict} />
       </section>
 
-      {data.salon && <SalonSetup facts={data.salon} />}
+      {data.salon && <SalonSetup facts={data.salon} checkPrices={waiting && !liveRecheck(shop)} />}
+
+      {/* The backend answers price groups to super admins only, and salons' pages to super admins and support */}
+      {shop.type === 'SALON' && superAdmin && <PriceGroupSection shopId={shop.id} />}
+      {shop.type === 'SALON' && superAdmin && <SalonPageSection shopId={shop.id} />}
 
       {/* M11: a field agent is refused (403 SUPPORT_ONLY) and a support person can't open a business page, so super admins only */}
       {shop.type === 'SALON' && superAdmin && <WalkInNumberSection shop={shop} />}
@@ -401,6 +413,7 @@ export function ShopDetail() {
           decision={current.decision}
           version={current.version}
           draft={drafts[current.decision] ?? EMPTY_DRAFT}
+          prices={shop.type === 'SALON' && !liveRecheck(shop) ? data.salon?.serviceList : undefined}
           check={photos ? { photos, back, others: otherReasons(photos) } : undefined}
           extra={
             current.decision === 'approve' && data.addressRequest
@@ -446,6 +459,7 @@ export function ShopDetail() {
         />
       )}
     </Page>
+    </CoverPhotos.Provider>
   )
 }
 
@@ -580,13 +594,20 @@ function WhatChanged({ detail }: { detail: Detail }) {
 /**
  * The salon video for the field team (customers never see it): play it before the visit. Its link lasts at least 15
  * more minutes and the page reads a fresh one every 4 minutes, but the player keeps the address it loaded (changing it
- * would stop a video being watched): a newer link is taken only before it loaded or after it failed. One that can't
+ * would stop a video being watched): a newer link is taken only before it was played or loaded, or after it failed. One that can't
  * play here (a phone's codec the browser lacks) can still be opened on its own.
  */
 function SalonVideo({ url, fromCamera }: { url: string | null; fromCamera?: boolean | null }) {
   const [src, setSrc] = useState(url)
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
+  // Covered like the photos: the video isn't asked for before a tap, and goes again with the page out of sight
+  const cover = useContext(CoverPhotos)
+  const [tapped, setTapped] = useState(false)
+  useWhenHidden(() => {
+    setTapped(false)
+    setLoaded(false)
+  })
 
   useEffect(() => {
     if (!url || url === src) return
@@ -605,6 +626,10 @@ function SalonVideo({ url, fromCamera }: { url: string | null; fromCamera?: bool
         <div className="flex aspect-video items-center justify-center rounded-xl border border-dashed border-line p-2 text-center text-sm text-muted">
           No video yet
         </div>
+      ) : cover === 'checking' ? (
+        <div className="flex aspect-video items-center justify-center rounded-xl bg-raised p-2 text-center text-sm text-muted">Checking for reports…</div>
+      ) : cover !== false && !tapped ? (
+        <Cover why="Covered: a photo here was reported, or may show a child." name="the salon video" onShow={() => setTapped(true)} />
       ) : failed ? (
         <div className="flex flex-col gap-2 rounded-xl border border-line p-3 text-sm">
           <p>This video can't play here.</p>
@@ -617,7 +642,9 @@ function SalonVideo({ url, fromCamera }: { url: string | null; fromCamera?: bool
           src={src}
           controls
           playsInline
-          preload="metadata"
+          // Nothing of it is asked for before Play is tapped; from then on it keeps this link
+          preload="none"
+          onPlay={() => setLoaded(true)}
           aria-label="Salon video"
           className="aspect-video w-full rounded-xl bg-black"
           onLoadedMetadata={() => setLoaded(true)}
@@ -697,7 +724,7 @@ function RegistrationDocument({ doc, shopId, version, canAct, onDone }: { doc: R
 }
 
 /** What the salon offers, when it is open and what customers think: checked on the visit. */
-function SalonSetup({ facts }: { facts: SalonFacts }) {
+function SalonSetup({ facts, checkPrices }: { facts: SalonFacts; checkPrices: boolean }) {
   const hours = facts.hours ?? []
   const services = facts.serviceList ?? []
   return (
@@ -731,7 +758,8 @@ function SalonSetup({ facts }: { facts: SalonFacts }) {
         )}
         {services.length > 0 && (
           <div>
-            <p className="font-medium">Services</p>
+            <p className="font-medium">Services and prices</p>
+            {checkPrices && <p className="text-warn">Check these prices before you approve: a typing mistake shows the salon in the wrong price group.</p>}
             <ul className="flex flex-col gap-0.5">
               {services.map((s) => (
                 <li key={s.name} className="flex justify-between gap-3">

@@ -1,11 +1,15 @@
 import type { PhotoBack, PhotoReason, ReviewReason, ShopLevel, ShopPhoto } from '../../api/types'
-import { fixReasonsFor, LEVEL_LABELS, PHOTO_REASONS } from '../../lib/labels'
+import { fixReasonsFor, PHOTO_REASONS } from '../../lib/labels'
 
 /** The photos marked to go back, with what is wrong with each (none chosen yet: an empty list). */
 export type Marks = Record<string, PhotoReason[]>
 
 /** At most this many reasons a photo (the backend's limit). */
 export const PHOTO_REASONS_MAX = 3
+
+/** Inside photos: 1 to 3 (backend PhotoKind); a salon from before the limit keeps more. */
+export const INSIDE_MIN = 1
+export const INSIDE_MAX = 3
 
 /** "Front photo", "Inside 1, shown first", "Inside 2". */
 export function photoLabel(photos: ShopPhoto[], photo: ShopPhoto): string {
@@ -41,9 +45,8 @@ export function approveBlocked(photos: ShopPhoto[], marks: Marks, level: ShopLev
   const waiting = photos.filter((p) => p.state === 'SENT_BACK').length
   if (waiting > 0) return `The owner hasn't taken ${waiting === 1 ? '1 photo' : `${waiting} photos`} again yet, so Approve is off.`
   if (level?.requested && isBrandLevel(level.requested) && !level.brand) {
-    return superAdmin
-      ? `The owner asked for ${LEVEL_LABELS[level.requested]}: link the brand below, or set another level. Then approve.`
-      : `The owner asked for ${LEVEL_LABELS[level.requested]}: a super admin links the brand, or you set another level. Then approve.`
+    const fix = superAdmin ? 'link the brand below, or refuse it' : 'a super admin links the brand, or send it back to have the brand name removed'
+    return `The owner says this salon is part of a brand: ${fix}. Then approve.`
   }
   return null
 }
@@ -65,7 +68,7 @@ export function otherReasons(photos: ShopPhoto[]): ReviewReason[] {
   const missing: Partial<Record<ReviewReason, boolean>> = {
     SHOP_FRONT_PHOTO: !photos.some((p) => p.kind === 'FRONT'),
     BOARD_NOT_VISIBLE: false,
-    INSIDE_PHOTOS: photos.filter((p) => p.kind === 'INSIDE').length < 2,
+    INSIDE_PHOTOS: photos.filter((p) => p.kind === 'INSIDE').length < INSIDE_MIN,
   }
   return fixReasonsFor('SALON').filter((r) => missing[r] ?? true)
 }
