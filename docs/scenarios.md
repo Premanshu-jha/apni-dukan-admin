@@ -933,16 +933,16 @@ Licence rows above (a salon's trade licence, its check, "Check again", the follo
 | R33 | The owner hasn't taken it again | 409 `PHOTOS_NOT_CHECKED` | Approve is off and says why | same | OK-tested |
 | R34 | The owner's photo | 409 `OWNER_NOT_CHECKED` without `sameOwner` | Approve shows the photo and asks for the tick "The same person as on our call or video"; on the timeline afterwards | e2e:salonChecks "approving a new salon…" | OK-tested |
 | R35 | Where a photo or the video came from | `fromCamera`, `videoFromCamera` | "App says: its own camera / not its own camera": a claim, nothing depends on it | e2e:salonChecks | OK-tested |
-| R36 | A salon from an older app, no inside photos | `photos` without INSIDE | Said; "Inside photos missing or unclear" is offered | e2e:salonChecks "a salon from an older app…" | OK-tested |
-| R37 | Correct the level | `PUT …/level`; 409 `BRAND_NOT_LINKED`, `SHOP_CHANGED` | Asks first; "The owner is told" only when ours is another than his | e2e:salonChecks "the level is corrected…", "keeping the level…" | OK-tested |
-| R38 | A brand level asked for | `level.requested`; `GET/POST /admin/brands`; `PUT …/brand` | Approve waits for the link; found by name, or added once (409 `BRAND_EXISTS`: that one); taken off (409 `BRAND_NEEDED` in words) | e2e:salonChecks "a brand the owner asked for…" | OK-tested |
+| R36 | A salon from an older app, no inside photos; or more than 3 | `photos` | No inside photo: said, and "Inside photos missing or unclear" is offered. More than 3: they stay, "Customers see the first 3" | e2e:salonChecks "a salon from an older app…", "an inside photo too many…"; unit:photoChecks | OK-tested |
+| R37 | A salon's kind and people | — | Shown; no level anywhere (price groups took their place) | e2e:salonChecks "a salon's kind and people…" | OK-tested |
+| R38 | A brand the owner asked for | `level.requested`; `GET/POST /admin/brands`; `PUT …/brand` | Approve waits for the link; found by name, or added once (409 `BRAND_EXISTS`: that one). A link whose level is a brand's has no "Take it off" | e2e:salonChecks "a brand the owner asked for…", "a link that is not a level yet…" | OK-tested |
 | R39 | An older backend | None of these fields | The page as before | e2e:salonChecks "an older backend…" | OK-tested |
 | R40 | No licence | Four licence reasons gone | Not offered; old timeline entries still read them | unit:lib; e2e:detail | OK-tested |
 | R41 | A licence sent before | `registrationDoc` | Open, Remove with a reason; "Salons don't need it any more"; none: no section | e2e:detail "a licence a salon sent before…" | OK-tested |
 | R42 | Licences to follow up | Kiranas only | On the Kirana tab, while there are any; the cost of the AI checks while it read some in this credit period | e2e:detail | OK-tested |
-| R43 | Anyone but a super admin opens a salon with a brand level or link | `level`, `brand`; they get 403 `SUPER_ADMIN_ONLY` on a brand level, a link or a new brand (backend d6f0bbf) | The level and the link are shown read-only: City Brand and Big Brand can't be pressed, no Link / Change the brand button, one line "Only a super admin can set City Brand or Big Brand, or link and unlink branches."; Neighbourhood and Premium still work; Approve's line says a super admin links the brand, or set another level | e2e:salonChecks "a field agent sees the level…"; unit:photoChecks | OK-tested |
-| R44 | A super admin | — | Everything as in R37-R38; the read-only line is not shown | e2e:salonChecks "a super admin is the one…" | OK-tested |
-| R45 | The role changed while the page was open (403 `SUPER_ADMIN_ONLY`) | 403 on `PUT …/level` (brand level) or `PUT …/brand`; the role is read again at once | The sheet closes and the page says "Only a super admin can set a brand level or link branches. Ask one to do it." (on the page, because reading the role again reloads the page and would take a sheet's message with it); nothing changed; the controls go once the role is read | e2e:salonChecks "the backend's refusal…"; unit:level | OK-tested |
+| R43 | Anyone but a super admin opens a salon with a brand | `brand`; 403 `SUPER_ADMIN_ONLY` | Read-only, with "Only a super admin can link and unlink branches."; Approve's line says a super admin links the brand, or send it back | e2e:salonChecks "a field agent sees the brand link…"; unit:photoChecks | OK-tested |
+| R44 | A super admin | — | Link / Change the brand; the read-only line is not shown | e2e:salonChecks "a super admin is the one…" | OK-tested |
+| R45 | The role changed while the page was open | 403 `SUPER_ADMIN_ONLY` on `PUT …/brand` | The sheet closes and the page says "Only a super admin can link branches. Ask one to do it."; nothing changed | e2e:salonChecks "the backend's refusal…"; unit:brand | OK-tested |
 | R46 | A sheet taller than the screen (large text on a small phone) | — | The shared bottom sheet has a maximum height and scrolls inside itself: its title is on screen and the last button can be reached (360x560, 130% text) | e2e:sheetScroll | OK-tested |
 | R47 | The safety brake holds salons (more than 50 new WhatsApp yeses at one in a day) | `GET /admin/whatsapp/holds` → `[{shopId, day, yeses, heldAt}]`, super admins | More (super admins) has "WhatsApp thank-yous on hold" with the number; the page lists each salon by name (its page one tap away), "61 new yeses on 20 Dec 2026", "On hold since … (5 h)", count at the top; nothing: "Nothing on hold" | e2e:whatsAppHolds; unit:whatsAppHolds | OK-tested |
 | R48 | Release a held salon | `POST /admin/whatsapp/holds/{shopId}/release` → `{released: n}`, n = the held thank-yous let go (backend 0a61987; 0 when none waited, even if a hold ended) | A question first ("can't be undone", Not yet releases nothing); then "Shine Salon: 61 thank-yous go now."; the salon leaves the list; 0 released (none waited, or someone else released it): "Shine Salon: hold ended. No thank-yous were waiting." | e2e:whatsAppHolds "super admins…", "nothing on hold…"; unit:whatsAppHolds | OK-tested |
@@ -974,7 +974,7 @@ Licence rows above (a salon's trade licence, its check, "Check again", the follo
 ## Ads to new people and hidden cards — 2026-12-24
 | Case | Expected | Test |
 |---|---|---|
-| A hidden ad with no report left | Named "Ad to new people"; said hidden; "It's fine" takes it off the list | e2e:salonCards "hidden cards are said so" |
+| A hidden card with no report left | Said hidden; "It's fine" takes it off the list | e2e:salonCards "a hidden card with no report left…" |
 | More than 50 waiting | Total shown; next and back a page | e2e:salonCards "the waiting list comes 50 at a time" |
 | Find by salon code; a code of no salon | That salon's cards; "No salon with that code" | e2e:salonCards "the waiting list comes 50 at a time" |
 | Next page; the last card of the last page marked fine | The new page starts at its total, focused; an emptied page goes back to the last there is | e2e:salonCards "the waiting list comes 50 at a time" |
@@ -984,3 +984,26 @@ Licence rows above (a salon's trade licence, its check, "Check again", the follo
 | A double tap on Check payment again | One check; the last answer stays till the new one, so nothing moves under the second tap | e2e:paymentTools "Check payment again" |
 | A backend without the paged list | The first 50 of the reported list | by hand |
 
+## Salon checks and price groups (backend `feat/city-and-profile-2026-12`, #188) — 2026-12-26
+
+Backend tests are in the backend repo (#188).
+
+| # | Scenario | What the API answers | What the screen shows | App test | Verdict |
+|---|---|---|---|---|---|
+| CP1 | Something waits | `GET /admin/salon-checks/counts` | More: "N to decide"; each tab with its number | e2e:salonPages "More counts what waits…" | OK-tested |
+| CP2 | A reported photo: put back, take off with a reason, can't tell, false report | `GET …/photos`, `POST …/{id}/decide` | Who told us is for the team only; take off needs a reason; a double tap sends once; put back from "Taken off" | e2e:salonPages "More counts what waits…", "can't tell…" | OK-tested |
+| CP3 | A covered photo; lock | `covered`, `POST …/show`, `…/lock` | Loads only on "Show it"; can't be put back unseen | e2e:salonPages "a covered photo…" | OK-tested |
+| CP4 | Two admins decide the same thing | 409 `PHOTO_OVER`, `CHECK_OVER`, `WOMEN_STAFF_OVER`, `NUMBER_CHANGED`, `PRICES_OVER`, `NOTE_OVER` | "Someone else decided this, or the owner changed it", and the list is read again | e2e:salonPages "two admins…", "a landline…", "two super admins…"; unit:checks/words | OK-tested |
+| CP5 | Offline or weak network | no answer | A list says so with Try again; a decision keeps what was chosen and says it may or may not have happened | e2e:salonPages "offline…" | OK-tested |
+| CP6 | Owner's own words | `GET …/words`, `…/yes`, `…/no {reason}` | A refusal needs a reason that fits words | e2e:salonPages "an owner's words are refused…" | OK-tested |
+| CP7 | Women staff: credible complaint, show again, take off, allow again | `…/women-staff/{shopId}/hide {words}`, `/back`, `/take-off {note}` | Hidden at once and the owner told; taking off needs a note | e2e:salonPages "…women staff…", "a business's page…", "paid more can be looked at again…" | OK-tested |
+| CP8 | A landline to call | `GET …/numbers`, `…/confirm`, `/not-theirs` | A call button, then one of two answers | e2e:salonPages "a landline…" | OK-tested |
+| CP9 | Customers say they paid more | `GET …/prices`, `POST …/prices/{shopId}` | "Asked" stays on the list; "Explained" and "Look again" leave it; no customer named | e2e:salonPages "paid more…", "paid more can be looked at again…" | OK-tested |
+| CP10 | More than 20 price group notes | `GET /admin/price-groups/notes?page=` | 20 a page; an emptied last page goes back | e2e:salonPages "price group notes come 20 a page…" | OK-tested |
+| CP11 | A price typed wrong | `POST /admin/price-groups/{shopId}/price-suggestions` | The owner's question is shown before sending; the price changes only on their yes | same | OK-tested |
+| CP12 | The group is wrong | `PUT /admin/price-groups/{shopId}` | A reason is needed; no price changes | same | OK-tested |
+| CP13 | More than 50 of a capped list | counts above 50 | "Showing the 50 most urgent of N" | e2e:salonPages "a list is sent 50 at most…" | OK-tested (words; photos, numbers and paid more share the line) |
+| CP14 | Support person; field agent | 403 `SUPPORT_ONLY`, `SUPER_ADMIN_ONLY` | Support: no price group tab, salon pages from tickets. Field agent: no link, no page, nothing asked | e2e:salonPages "support reaches…", "a field agent…"; e2e:supportChat | OK-tested |
+| CP15 | Older backend | 404 | No link; the address says the backend needs its update | e2e:salonPages "an older backend…" | OK-tested |
+| CP16 | Approve a salon | `POST …/approve` (unchanged) | Services and prices listed; "I looked at the prices" needed, except on a live re-check | e2e:salonChecks "approving a new salon…" | OK-tested |
+| CP17 | A notification about the salon's page | `TEAM_PAGE_CHECK`, `TEAM_NUMBER_TO_CALL`, `TEAM_PHOTO_REPORTED` | Opens `/salon-checks`; the lists are read again | unit:sw (pages) | OK-tested |

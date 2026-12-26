@@ -86,6 +86,9 @@ reviews walk the list against the code.
 | Refunds failing (salon plans): Paid back by hand | `/payments/refunds` | Super admin |
 | Tickets: mine (Waiting on us / on them / Resolved); super admins: everyone's, Unassigned, by person | `/tickets?view=OPEN&who=` | Support people, super admin |
 | A ticket: topic, the visit and its salon, voice messages, older messages, the chat's lines; who asked (account, business, latest bookings, "Reads: <language>"), the conversation, reply / Send & resolve, Close without reply, Give to someone else | `/tickets/:id` | Support people (their own), super admin |
+| Salon checks: Photos (to decide, taken off), Words, Women staff, Numbers (landlines to call), Paid more, and Price group (super admins) | `/salon-checks/:tab` | Support people, super admin |
+| One salon's page checks: its women-staff ticks, work photos and what we decided (from a ticket's visit) | `/salon-checks/salon/:shopId` | Support people, super admin |
+| A salon's business page: its price group with ask-the-owner, and the same page checks | `/shops/:id` | Super admin |
 | Strikes: a customer's strikes | `/support` | Super admin |
 | Team: members (Edit, Move waiting checks, Remove) and Coverage (pincode → agents) | `/team`, `/team?view=coverage` | Super admin |
 | Add or edit a member: phone, email, name, role, designation, pincodes (chips) | `/team/new`, `/team/:id` | Super admin |
@@ -310,6 +313,24 @@ time), `PHOTO_ORIGIN` (in production the account's exact `https://<account>.r2.c
 add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks search engines not to index it.
 
 ## Changelog
+
+### Unreleased — city list, salon's page and price groups (backend `feat/city-and-profile-2026-12`, #188, goes live first)
+
+- **Salon checks** (under More, for support people and super admins, with a count): work photos customers told us about
+  or the check left to us (the soonest due first; put back, take off with a reason, can't tell, false report, lock) and
+  those taken off in the last 30 days; owners' own words; "Women staff" hidden or taken off; landlines to call once;
+  salons where customers say they paid more (asked, explained, look again in 30 days). One salon's page is reached from
+  a ticket's visit, or its business page.
+- **Price groups** (super admins): owners' notes 20 a page (the group is right, or change the group), and on a salon's
+  business page the group, the services that count, where it moves next and its history. A price is never changed by us:
+  "Ask about this price" sends the owner a question, and only their yes changes it.
+- **Approving a salon** lists its services and prices with a tick, "I looked at the prices" (not on a live re-check).
+  The tick stays on the page; the approval call is unchanged.
+- **Levels are gone** from the business page: only the brand link stays, for super admins. A brand name the owner wrote
+  still keeps Approve off until it is linked or removed.
+- **Inside photos are 1 to 3**; a salon with more keeps them and customers see the first 3.
+- **Salon cards:** no ads to new people and no links on cards any more.
+- With an older backend, More shows no Salon checks link and the pages say the backend needs its update.
 
 ### Unreleased — came late
 
