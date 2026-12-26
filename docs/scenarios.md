@@ -1070,3 +1070,6 @@ Backend tests are in the backend repo (#188).
 | CP68 | A shown picture is closed, or the phone is locked | — | Covered again; the picture leaves the page. A normal page photo stays | e2e:beforeTheTap | OK-tested |
 | CP69 | A ticket picture or a note's picture | — | A note's is covered; it opens inside the page, no tab, no link in the history | e2e:beforeTheTap "a picture kept as a note…" | OK-tested |
 | CP70 | A salon's video while a photo is reported | — | Not asked for before "Show it" | e2e:beforeTheTap "a salon video…" | OK-tested |
+| CP71 | A picture tapped on a page older than 10 minutes | the screen's reads again | Read first, then the new link opens. A page read just now opens at once | e2e:oldPage "a work photo on an old page…", "a page read just now…" | OK-tested |
+| CP72 | The same, and the read fails (no signal) | network | "Couldn't read the page again, so the picture wasn't opened…"; also for a covered ticket picture, which stays covered | e2e:oldPage (work photo, ticket) | OK-tested |
+| CP73 | A photo opened with "Show it", left over 10 minutes, then tapped | `…/show` | Back behind "Show it"; that asks for a new link | e2e:oldPage "a shown photo left open…" | OK-tested |

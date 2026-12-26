@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { PROCEDURE } from '../lib/links'
+import { isOldLink, NOT_READ, sawLink, useReadAgain } from '../lib/pictureAge'
 import { useWhenHidden } from '../lib/useWhenHidden'
 import { Button } from './ui'
 
@@ -96,6 +97,7 @@ export function Photo({
   covered = false,
   small = false,
   onClosed,
+  held = false,
 }: {
   url: string | null
   label: string
@@ -107,6 +109,8 @@ export function Photo({
   small?: boolean
   /** The owner of a picture that was behind a cover takes it away: after closing it, or with the page out of sight */
   onClosed?: () => void
+  /** Its link came from "Show it" and no read of the page renews it: when old, it goes back behind "Show it" */
+  held?: boolean
 }) {
   const all = useContext(CoverPhotos)
   // The file that was tapped (its link without the signature, which is new with every read): another file is covered again
@@ -129,6 +133,22 @@ export function Photo({
   }
   useWhenHidden(drop)
 
+  useEffect(() => {
+    if (url) sawLink(url)
+  }, [url])
+  const { readAgain, reading, failed } = useReadAgain()
+  /** Before a picture opens: a page older than 10 minutes is read again. */
+  async function opening(then: () => void) {
+    if (!url || !isOldLink(url)) return then()
+    if (held) return drop()
+    if (await readAgain()) then()
+  }
+  const notRead = failed && (
+    <p role="alert" className="text-sm font-semibold text-bad">
+      {NOT_READ}
+    </p>
+  )
+
   // "Show it" goes once it is tapped: the picture gets the focus
   useEffect(() => {
     if (tapped) thumb.current?.focus()
@@ -146,11 +166,16 @@ export function Photo({
   }
   if (unseen) {
     const why = covered || all === true ? 'Covered: something here was reported, or may show a child.' : all === 'wait' ? 'Covered until you tap.' : "Covered: we couldn't check whether a photo here is reported."
-    const show = () => {
-      setAgain(false)
-      setTapped(file)
-    }
-    return <Cover why={why} name={label} small={small} focus={again} className={className} onShow={show} />
+    const show = () =>
+      void opening(() => {
+        setAgain(false)
+        setTapped(file)
+      })
+    return (
+      <Cover why={why} name={label} small={small} focus={again} busy={reading} className={className} onShow={show}>
+        {notRead}
+      </Cover>
+    )
   }
   if (broken === url) {
     return (
@@ -169,12 +194,14 @@ export function Photo({
       <button
         ref={thumb}
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => void opening(() => setOpen(true))}
+        aria-busy={reading || undefined}
         aria-label={`${label}, tap to enlarge`}
         className={`block w-full overflow-hidden rounded-xl border border-line ${className}`}
       >
         <img src={url} alt={label} onError={() => setBroken(url)} className={`aspect-[4/3] w-full bg-raised ${whole ? 'object-contain' : 'object-cover'}`} />
       </button>
+      {notRead}
       {open && <Viewer url={url} label={label} onClose={drop} />}
     </>
   )

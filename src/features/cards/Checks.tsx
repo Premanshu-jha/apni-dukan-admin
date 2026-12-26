@@ -6,6 +6,7 @@ import { explain, isApiError, isNetwork } from '../../api/errors'
 import type { CardPart, LockedCardPicture, StoppedCardSalon, TeamCheck, TeamChecks } from '../../api/types'
 import { Photo, ProcedureLink } from '../../components/Photo'
 import { Banner, Button, Card, Chip, EmptyState, ErrorState, Loading, Sheet, TextArea } from '../../components/ui'
+import { isOldLink, NOT_READ, sawLink, useReadAgain } from '../../lib/pictureAge'
 import { dateTimeIst, howLong, longDateIst } from '../../lib/time'
 import { Answer } from './TeamCardItem'
 import { KIND_WORDS, LOCK_ASK, LOCKED_WHY, PART_WORDS, PROBLEMS, refusalsFor, refusalText, WHY_WORDS } from './words'
@@ -217,7 +218,12 @@ function CheckItem({ check: c, onDecide, onLock, onOver }: { check: TeamCheck; o
   const [seen, setSeen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
-  const photo = c.hidden || c.why === 'CHILD_SEEN' || c.why === 'HIDDEN' ? shown : c.photoUrl
+  // A hidden one's link came from "Show it"; the others' come with the list, and each read renews them
+  const photo = c.hidden ? shown : c.why === 'CHILD_SEEN' || c.why === 'HIDDEN' ? shown && c.photoUrl : c.photoUrl
+  useEffect(() => {
+    if (c.photoUrl) sawLink(c.photoUrl)
+  }, [c.photoUrl])
+  const { readAgain, reading, failed } = useReadAgain()
   // "Show it" is gone once the picture is here: the picture gets the focus
   const picture = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -230,6 +236,7 @@ function CheckItem({ check: c, onDecide, onLock, onOver }: { check: TeamCheck; o
   async function show() {
     if (busy) return
     if (!c.hidden) {
+      if (c.photoUrl && isOldLink(c.photoUrl) && !(await readAgain())) return
       setSeen(true)
       return setShown(c.photoUrl)
     }
@@ -264,15 +271,16 @@ function CheckItem({ check: c, onDecide, onLock, onOver }: { check: TeamCheck; o
           <p>{young ? 'Covered: it was reported, or may show a child.' : 'Nobody has checked this picture. It may be upsetting.'}</p>
           <p className="font-semibold text-warn">If it may show a child in a sexual way, don't open it: lock it, and follow the written procedure.</p>
           <ProcedureLink />
-          <Button variant="secondary" className="text-sm" busy={busy} aria-label={`Show the picture: ${c.salonName}`} onClick={() => void show()}>
+          <Button variant="secondary" className="text-sm" busy={busy || reading} aria-label={`Show the picture: ${c.salonName}`} onClick={() => void show()}>
             Show it
           </Button>
           {error !== null && <Banner tone="bad">{explain(error)}</Banner>}
+          {failed && <Banner tone="bad">{NOT_READ}</Banner>}
         </div>
       ) : (
         photo && (
           <div ref={picture} tabIndex={-1} role="group" aria-label="The picture">
-            <Photo url={photo} label="Card photo" whole onClosed={waits ? () => setShown(null) : undefined} />
+            <Photo url={photo} label="Card photo" whole held={c.hidden} onClosed={waits ? () => setShown(null) : undefined} />
           </div>
         )
       )}

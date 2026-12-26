@@ -3,6 +3,7 @@ import { ApiError, messageOf } from '../../api/errors'
 import { FILE_MAX_BYTES, isJpegOrPng, kindOf, MAX_FILES, ticketFiles, VIDEO_MAX_BYTES, type TicketFile } from '../../api/ticketFiles'
 import { shrinkPhoto } from '../../lib/image'
 import { Cover, Viewer } from '../../components/Photo'
+import { isOldLink, NOT_READ, sawLink, useReadAgain } from '../../lib/pictureAge'
 import { useWhenHidden } from '../../lib/useWhenHidden'
 import { VoicePlayer } from './VoicePlayer'
 
@@ -356,12 +357,21 @@ function Picture({ url: newest, name, onClosed }: { url: string; name: string | 
   // A picture's link works for 10 minutes at the least, and the browser keeps no copy
   const url = useSteadyLink(newest, 4 * 60_000)
   const [open, setOpen] = useState(false)
+  const { readAgain, reading, failed } = useReadAgain()
+  async function opening() {
+    if (!isOldLink(url) || (await readAgain())) setOpen(true)
+  }
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="flex flex-col items-start gap-1" aria-label={`Open the photo ${name ?? ''} in full`}>
+      <button type="button" onClick={() => void opening()} aria-busy={reading || undefined} className="flex flex-col items-start gap-1" aria-label={`Open the photo ${name ?? ''} in full`}>
         <img src={url} alt={name ?? 'Photo'} loading="lazy" className="max-h-56 max-w-full rounded-lg border border-line object-contain" />
         <span className="text-xs text-muted">Tap to see it full size</span>
       </button>
+      {failed && (
+        <p role="alert" className="text-sm font-semibold text-bad">
+          {NOT_READ}
+        </p>
+      )}
       {open && (
         <Viewer
           url={url}
@@ -456,6 +466,15 @@ const fileWord = (f: ShownFile) => (isVoice(f) ? 'the voice message' : f.content
 export function MessageFiles({ files, removedNote = REMOVED, covered = false, onLock }: { files: ShownFile[]; removedNote?: string; covered?: boolean; onLock?: (f: ShownFile) => void }) {
   const [shown, setShown] = useState<string[]>([])
   useWhenHidden(() => setShown([]))
+  useEffect(() => {
+    for (const f of files) if (f.url && f.contentType.startsWith('image/')) sawLink(f.url)
+  }, [files])
+  const { readAgain, reading, failed } = useReadAgain()
+  // A covered picture loads at the tap: a page older than 10 minutes is read again first
+  async function show(f: ShownFile) {
+    if (f.contentType.startsWith('image/') && f.url && isOldLink(f.url) && !(await readAgain())) return
+    setShown((now) => [...now, f.id])
+  }
   if (files.length === 0) return null
   const waits = (f: ShownFile) => covered && !shown.includes(f.id) && (f.contentType.startsWith('image/') || f.contentType.startsWith('video/'))
   return (
@@ -470,8 +489,11 @@ export function MessageFiles({ files, removedNote = REMOVED, covered = false, on
             <Cover
               why={`Covered: somebody sent this ${f.contentType.startsWith('video/') ? 'video' : 'picture'}, nobody has checked it.`}
               name={f.name ?? (f.contentType.startsWith('video/') ? 'the video' : 'the picture')}
-              onShow={() => setShown((now) => [...now, f.id])}
-            />
+              busy={reading}
+              onShow={() => void show(f)}
+            >
+              {failed && <p className="font-semibold text-bad">{NOT_READ}</p>}
+            </Cover>
           ) : isVoice(f) ? (
             <VoicePlayer url={f.url} downloadUrl={f.downloadUrl} seconds={f.durationSeconds ?? 0} />
           ) : f.contentType.startsWith('image/') ? (

@@ -324,6 +324,10 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 
 ### Unreleased — city list, salon's page and price groups (backend `feat/city-and-profile-2026-12`, #188, goes live first)
 
+- **The last small batch:** the written procedure's new text (offline store `offline-v5`). A picture's link works 10 to 15
+  minutes, so a page older than 10 minutes is read again before a picture opens (`src/lib/pictureAge.ts`: work photos, the
+  salon's own, cards, ticket pictures); when that read fails, nothing opens and it is said. A photo opened with "Show it" and
+  left that long goes back behind "Show it".
 - **Salon checks** (under More, for support people and super admins, with a count): work photos customers told us about
   or the check left to us (the soonest due first; put back, take off with a reason, can't tell, false report, lock) and
   those taken off in the last 30 days; owners' own words; "Women staff" hidden or taken off; landlines to call once;

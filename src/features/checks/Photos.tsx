@@ -133,7 +133,7 @@ export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { phot
         <div ref={picture} tabIndex={-1}>
           {/* Tapped already, or nothing to cover */}
           <CoverPhotos.Provider value={false}>
-            <Photo url={covered ? shown : p.url} label="Work photo" whole onClosed={covered ? () => setShown(null) : undefined} />
+            <Photo url={covered ? shown : p.url} label="Work photo" whole held={covered} onClosed={covered ? () => setShown(null) : undefined} />
           </CoverPhotos.Provider>
         </div>
       )}
