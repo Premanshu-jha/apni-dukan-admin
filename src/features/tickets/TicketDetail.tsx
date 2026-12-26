@@ -521,7 +521,14 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
               ? 'Our automatic answer didn\'t reach them.'
               : 'Their address isn\'t proven, so our automatic reply gave the ticket number only, not what they wrote.'}{' '}
             Copy the text, send it from the support mailbox to <strong>{d.requesterEmail ?? 'their address'}</strong>, then tap “I sent it”. A reply typed
-            below doesn't count. <strong>Not proven: this may be somebody else's address. Their words aren't in it.</strong> When they answer yes, send the copy as an ordinary reply.
+            below doesn't count.
+            {!d.senderVerified && (
+              <>
+                {' '}
+                <strong>Not proven: this may be somebody else's address. Their words aren't in it.</strong> When they answer yes, send the copy as an ordinary reply,
+                but only if their answer has the ticket number in it.
+              </>
+            )}
           </p>
           {(d.manualAck ?? []).map((a) => {
             const lang = (d.manualAck ?? []).length > 1 ? ` (${ACK_LANGUAGE_NAMES[a.language] ?? a.language})` : ''
