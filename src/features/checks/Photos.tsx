@@ -75,8 +75,7 @@ export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { phot
   // doesn't say which is locked: in "Taken off", one without a link is
   const newer = p.locked !== undefined
   const locked = p.locked ?? (off && !p.covered && p.url === null)
-  // While the owner's question about one we took off is open, it can be shown
-  const kept = !locked && Boolean(p.keptUntil) && p.state !== 'CHECKING'
+  const kept = !locked && Boolean(p.keptUntil)
   const gone = locked || kept
   const all = useContext(CoverPhotos)
   // Covered until tapped: what the server covers; anything somebody told us of (also by email, phone or chat) and we

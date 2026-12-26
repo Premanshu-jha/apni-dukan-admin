@@ -1892,7 +1892,8 @@ export interface StoppedCardSalon {
 /** A picture nobody can open any more; listed for super admins, without a link. */
 export interface LockedCardPicture {
   pictureId: string
-  shopId: string
+  /** Null for a chat's file */
+  shopId: string | null
   salonName: string | null
   shopCode: number
   why: 'CHILD' | 'NO_LOOK' | 'TEAM'

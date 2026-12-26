@@ -1,7 +1,7 @@
 /*
  * The fake of AdminSalonPageController ("Salon checks", support people and super admins) and AdminPriceGroupController
  * (super admins; a salon's prices also the field agent it is assigned to): the backend's paths, field names, error codes
- * and paging (backend feat/city-and-profile-2026-12, 417aab36), with the second round as arjun-fixes-contract.md describes it (not yet built there).
+ * and paging (backend feat/city-and-profile-2026-12, 417aab36), with the second round (backend 4d9991c3).
  */
 type Json = Record<string, unknown>
 
@@ -249,9 +249,9 @@ export class MockChecks {
     if (photo) {
       const x = this.photos.find((k) => k.id === photo[1]) ?? this.takenOff.find((k) => k.id === photo[1])
       if (!x) return fail(404, 'PHOTO_NOT_FOUND', 'No such photo.')
-      if (this.ownShop === x.shopId) return fail(403, 'OWN_SHOP', 'You belong to this salon. Ask another person.')
+      if (this.ownShop === x.shopId) return fail(403, 'OWN_SHOP', 'You belong to this salon. Ask another person of our team.')
       if (photo[2] === 'show') {
-        if (x.locked || (x.keptUntil && x.state !== 'CHECKING')) return fail(409, 'PHOTO_KEPT', 'This photo is kept out of use.')
+        if (x.locked || x.keptUntil) return fail(409, 'PHOTO_KEPT', 'Nobody can see this photo any more.')
         return ok({ ...x, url: 'https://photos.test/work.png', covered: false })
       }
       if (photo[2] === 'lock') {

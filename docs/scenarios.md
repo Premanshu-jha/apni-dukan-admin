@@ -743,7 +743,7 @@ Checked on this branch, stacked on `af42837` (#48). Look only: no API change.
 | B5 | Text, borders and buttons on navy | AA text; 3:1 input borders, focus ring and switch track; navy on orange and on red counts | unit:theme | OK-tested |
 | B5a | Two oranges, where each goes | Peach (`accent` #ffbe7b) clearly lighter than the main button (`action` #f58a07); action only as the one main-button fill; no orange tints; peach only for small highlights: the admin uses it for "New message" in the ticket list (TicketList: `text-accent` words and a 10 px `bg-accent` dot on the card's own background) | unit:theme (with the raw-hex guard; accent text AA on every surface); e2e:helpers `orangePlacement` (every test's last screen) and e2e:orange-placement (Businesses, Tickets, Strikes, Team, More); e2e:addToOpen "a message added to an open ticket: the list shows it…" ("New message" shown, then gone once opened; no test reads its colour, which is the `accent` token) | OK-tested |
 | B6 | The main button while disabled | Grey at full strength (raised, muted text: 6.6:1), not a faded orange | e2e:brand "sign-in: …" (Send code before a number: raised, muted, opacity 1); unit:theme "the main button disabled is grey at full strength" | OK-tested |
-| B7 | An installed app offline after updating | The new offline store (`offline-v3`) keeps the page, CSS, icon and logo; older stores dropped | unit:sw | OK-tested |
+| B7 | An installed app offline after updating | The new offline store (`offline-v4`) keeps the page, CSS, icon and logo; older stores dropped | unit:sw | OK-tested |
 | B8 | A pinned footer before scrolling, at 360x640, 390x640, 390x844 and 1440x900: New ticket by hand (Cancel, Create ticket), a ticket (Send reply, Send & resolve), a business (Approve, Add note) | Each button wholly above the bottom tab bar and the topmost element at its centre (fixed on #48, row 415: Shell's `--tabbar-h`, here 56 px plus the safe area as this bar has no top border; the tab screens' Page footer lifted too) | e2e:footer | OK-tested |
 
 
@@ -1036,7 +1036,7 @@ Backend tests are in the backend repo (#188).
 | CP39 | A photo told of by email, phone or chat | `POST …/photos/{id}/told {reason, how, note}` | Two taps from the salon's page; hidden at once for nude or fake, under 18, "this is me"; else noted; then decided as usual | e2e:takeDown "a photo told of by email…", "told by phone…" | OK-tested |
 | CP40 | It isn't on the page any more; the server fails; offline; two taps | 409 `PHOTO_OVER`; 500; no answer | Said and read again; the sheet stays; one call | e2e:salonStates "photo: somebody told us…" | OK-tested |
 | CP41 | We saw a wrong photo ourselves | `POST …/decide {OFF, reason}` on any photo on the page | "Take it off" with a reason | e2e:takeDown "told by phone…" | OK-tested |
-| CP42 | A colleague found it fine while my "Take it off" was open | 200: the server takes any photo on the page off | It goes off all the same; "Taken off" undoes it for 30 days | — | INCONVENIENCE |
+| CP42 | A colleague decided while my "Take it off" was open | `decide` sends `version`; 409 `PHOTO_OVER` | Said, and read again; nothing is taken off | e2e:keptAndLocked "a colleague decided…" | OK-tested |
 | CP43 | The salon's outside or inside photo isn't allowed | `GET …/salons/{shopId}/shop-photos`, `POST …/{photoId}/take-off {reason, note}` | Reason and note needed; the salon stays live | e2e:takeDown "photos of the salon itself…"; e2e:salonStates "photo of the salon…" | OK-tested |
 | CP44 | "How to find us" is wrong; the owner changed it meanwhile | `POST …/landmark/take-off {landmark, note}`, 409 `LANDMARK_CHANGED` | Explained; the words as they are now; the note is kept | e2e:takeDown "photos of the salon itself…" | OK-tested |
 | CP45 | Two people told us, one of them wrongly | `falseReportsOf` | Whose was false is ticked; one we wrote down has no name to tick | e2e:takeDown "two reports…" | OK-tested |
@@ -1048,3 +1048,20 @@ Backend tests are in the backend repo (#188).
 | CP51 | "This is me", and it is true; a landline nobody answers | the server has no such answers | The card says to use "Can't tell" for the first; Your day says to leave the landline and try at 4 PM | — | GAP (server) |
 | CP52 | A missed booking after "I can't find the salon" | `visit.cantFind` | Sent, seen, answered by whom, and whether it counts now | unit:thread; e2e:supportChat | OK-tested |
 | CP53 | "Your day" | — | Each step opens its screen; a field agent has no such page | e2e:day "\"Your day\" is one tap…" | OK-tested |
+
+### After the support and legal checks (backend 4d9991c3)
+
+| # | Scenario | API | What the screen does | Tests | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| CP54 | A photo reported or told of, or taken off as under 18, in a list | `reports`, `refusal` | Covered; no picture is asked for before the tap | e2e:coveredPhotos "the lists…" | OK-tested |
+| CP55 | One photo of a salon is reported: its page under Salon checks and its business page | `…/salons/{shopId}/photos` | Every photo of the salon waits for its own tap | e2e:coveredPhotos "…every photo of the salon waits…" | OK-tested |
+| CP56 | The reports can't be read, or are still being read | no answer | Business page: nothing loads; then a tap each, and why is said | e2e:coveredPhotos "the business page…" | OK-tested |
+| CP57 | A picture or video sent in a chat or email | ticket files | Covered until tapped | e2e:tickets "support sees the customer's photo and video…" | OK-tested |
+| CP58 | A field agent opens a business page | no access to reports | Only a photo sent back as not allowed is covered | — | GAP (server) |
+| CP59 | A salon's child photo is told by email and nothing is recorded yet | no report exists | The salon's page shows its photos: the procedure says to ask which service first | — | INCONVENIENCE |
+| CP60 | "What to do", also without internet | `/procedure.html` | Word for word, with its unconfirmed marks; kept by the service worker | e2e:pwa "the written procedure…"; unit:day/procedure; unit:sw | OK-tested |
+| CP61 | Lock a work, outside, inside or chat picture; offline; two taps | `…/lock` | Says what it is for and links the procedure; the note is kept; one call | e2e:keptAndLocked "an outside photo…", "a picture sent in a chat…"; e2e:salonStates "photo: lock" | OK-tested |
+| CP62 | Nude or under 18 taken off, the salon to be told later | `tellOwner` false, then `tell-owner` | "Not yet"; "The salon doesn't know yet", "Tell them" | e2e:keptAndLocked "under 18, taken off…" | OK-tested |
+| CP63 | Kept out of use, or locked | `keptUntil`, `locked` | No picture and no "Show it"; a kept one can be put back and locked | e2e:keptAndLocked "under 18…", "a locked photo says so…" | OK-tested |
+| CP64 | The Locked list | `locked[]` with `kind`, `keptUntil` | Each kind named; unlocking a kept one says it does not come back | e2e:keptAndLocked "the Locked list…" | OK-tested |
+| CP65 | The team member belongs to that salon | 403 `OWN_SHOP` | Said on the sheet, which stays | unit:api/errors | OK-untested |

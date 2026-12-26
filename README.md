@@ -87,6 +87,7 @@ reviews walk the list against the code.
 | Refunds failing (salon plans): Paid back by hand | `/payments/refunds` | Super admin |
 | Tickets: mine (Waiting on us / on them / Resolved); super admins: everyone's, Unassigned, by person | `/tickets?view=OPEN&who=` | Support people, super admin |
 | A ticket: topic, the visit and its salon, voice messages, older messages, the chat's lines; who asked (account, business, latest bookings, "Reads: <language>"), the conversation, reply / Send & resolve, Close without reply, Give to someone else | `/tickets/:id` | Support people (their own), super admin |
+| Serious photos: what to do (Pooja's written procedure, a plain page that opens without a connection too). Linked from Your day, every covered photo, each lock sheet and the offline page | `/procedure.html` | Anybody with the address |
 | Salon checks: Find a salon by its code (super admins: or name); Photos (to decide, taken off), Words, Women staff, Numbers (landlines to call, whose online bookings stop soonest first, with the day), Paid more, and Price group (super admins). Lists come 50 at a time ("Show more") | `/salon-checks/:tab` | Support people, super admin |
 | One salon: its number for customers ("The owner asked: take the number off", with a required note), what its page says, "How to find us" (can be taken off), women-staff ticks, work photos ("Somebody told us: take it down", "Take it off"), the salon's outside and inside photos (each can be taken off) and what we decided (from a ticket's visit or business line, or by code) | `/salon-checks/salon/:shopId` | Support people, super admin |
 | A salon's business page: its price group with ask-the-owner, the same number and page checks, and Refuse / Take off a brand | `/shops/:id` | Super admin |
@@ -299,10 +300,14 @@ header:** the browser itself talks to its push service.
 `public/manifest.webmanifest` ("Clozest Admin", short "Clozest Team") lists the SVG icon and PNGs (192, 512,
 maskable 512) plus `apple-touch-icon.png` for iPhone, all made from `public/icon.svg` by `npm run icons` (sharp);
 commit the PNGs after changing the SVG. `public/sw.js` only keeps a small offline page (`offline.html`, its CSS and
-the icon): opening the app without a connection shows "You're offline" with "Try again". Nothing else is cached (the
-team always works on live data). A new version of `sw.js` waits after installing; the app shows "New version
-available — Reload" and only that button switches over. Change `OFFLINE_CACHE` in `sw.js` when the offline page
-changes.
+the icon): opening the app without a connection shows "You're offline" with "Try again". It also keeps the written
+procedure (`procedure.html`, `procedure.css`), which the offline page links to. Nothing else is cached (the
+team always works on live data).
+
+The procedure's text is `src/features/day/serious-photos.md`, kept word for word. `public/procedure.html` is made from it:
+after changing the text run `npx vitest run -u procedure` (CI fails when the two differ), and change `OFFLINE_CACHE`. A new version of `sw.js` waits after installing; the app shows "New version
+available — Reload" and only that button switches over. Change `OFFLINE_CACHE` in `sw.js` when the offline page or the
+procedure changes.
 
 ## Deploying
 
@@ -367,6 +372,26 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 - **Paid more** shows the question to ask, with Copy, before "We asked the owner".
 - A ticket's visit says what became of **"I can't find the salon"**, and whether the booking counts as missed now.
 - A landline that could be a mobile is marked; a "from" price that keeps a service out of the price group is named.
+
+#### After the support and legal checks (backend 4d9991c3)
+
+- **Covered until tapped, and nothing loads before the tap:** every photo somebody reported (also by email, phone or
+  chat), one that may show a child (also after it was taken off), a reported card, and every picture or video sent to us in
+  a chat or email. While one work photo of a salon is reported, every photo on that salon's admin page is covered. On the
+  business page nothing loads until the reports are read; if they can't be read, the photos wait for a tap. A field agent
+  can't read reports, so there only a photo sent back as not allowed is covered.
+- **The written procedure** is a page of the site (`/procedure.html`), linked from each lock sheet, each covered photo and
+  "Your day", and it opens without a connection.
+- **Lock it** for work photos in every state, the salon's outside and inside photos (with a note) and any file of a ticket.
+  The sheets say what it is for: a picture that may show a child in a sexual way, or a nude or sexual picture of an adult
+  put up without their yes. The Locked list names all four kinds.
+- **Kept out of use:** a photo taken off after it was up has no picture for anybody for 180 days; "Put it back" works
+  without seeing it. **Locked** ones say so and have nothing to decide.
+- **Telling the salon** (nude, faked, under 18): "Tell the salon now" or "Not yet", then "Tell them" on the photo.
+- Every decision on a work photo sends the version the screen showed, so a colleague's earlier one isn't overwritten.
+- How they told us and the ticket number stand above the reasons. "Your day" starts with "What is due" and says what rings
+  at night. A ticket says when a booking was moved after "I can't find the salon". The text for an unproven address no
+  longer carries their words, and the page says so.
 
 ### Unreleased — came late
 
@@ -566,7 +591,7 @@ merge those first. Nothing to do in Railway or Cloudflare.
 - **Logo:** the approved artwork as a file (`public/brand/logo-on-dark.svg`, the same file as the apps), with ADMIN in
   muted (was orange) and the tagline "Near You. For You." as live text on the sign-in screens. New favicon and
   install icons (`public/icon.svg`, `npm run icons` from it and `scripts/brand/icon-square.svg`); theme colour
-  `#0a1f44`. The offline page shows the logo and an orange "Try again"; its store is `offline-v3`.
+  `#0a1f44`. The offline page shows the logo and an orange "Try again"; its store is `offline-v4`.
 - **Top bar on the tab screens** (Businesses, Tickets, Strikes, Team, Leads, More): the logo with ADMIN under it
   (tapping it opens the first tab) and the person's initial (to More, as the More tab; hidden from screen readers).
   The screen's title is the page's first heading under it. Inner screens keep their own bar with Back, now solid
