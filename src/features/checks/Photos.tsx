@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { adminApi, useWorkPhotos } from '../../api/admin'
 import type { PhotoDecision, TeamPhoto } from '../../api/types'
-import { Photo } from '../../components/Photo'
+import { Cover, CoverPhotos, Photo, ProcedureLink } from '../../components/Photo'
 import { Banner, Button, Card, Chip, EmptyState, Pill } from '../../components/ui'
 import { dateTimeIst } from '../../lib/time'
 import { ActSheet, failureText, isOver, Reasons } from './ActSheet'
 import { DueBy, Loaded, More, SalonLink, useGoTo, useOutcome } from './common'
 import { ToldSheet } from './ToldSheet'
+import { LOCK_ASK } from '../cards/words'
 import { PHOTO_DONE, PHOTO_REFUSALS, REPORT_WORDS, reasonText, TOLD_HOW, WHY_PERSON } from './words'
 
 export type Asking = { photo: TeamPhoto; what: PhotoDecision | 'LOCK' | 'TOLD' }
@@ -70,13 +71,16 @@ export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { phot
   useEffect(() => {
     if (shown) picture.current?.focus()
   }, [shown])
-  // Also one said to be of a child, which the server doesn't cover: nobody should meet it by surprise
-  const young = p.reports.some((r) => r.reason === 'UNDER_18') || p.check === 'CHILD_SEEN'
-  const covered = p.covered || (young && !off)
-  const unseen = covered && !shown
-  // A hidden one waits too when whoever told us has deleted their account
   // Locked away: the server sends no picture of it, and it can't come back from here
   const locked = off && !p.covered && p.url === null
+  const all = useContext(CoverPhotos)
+  // Covered until tapped: what the server covers; anything somebody told us of (also by email, phone or chat) and we
+  // haven't decided; what may show a child, also after it was taken off; and every photo of a salon's page with a report
+  const young = p.reports.some((r) => r.reason === 'UNDER_18') || p.check === 'CHILD_SEEN' || p.refusal === 'UNDER_18'
+  const suspect = young || p.reports.length > 0 || p.state === 'HIDDEN' || p.removedByOwner === true || p.refusal === 'SEXUAL'
+  const covered = !locked && (p.covered || suspect || all !== false)
+  const unseen = covered && !shown
+  // A hidden one waits too when whoever told us has deleted their account
   const waiting = !off && (p.reports.length > 0 || p.check !== null || p.state === 'HIDDEN')
   const name = `${p.salonName}, ${p.serviceName ?? 'a service no longer offered'}`
   async function show() {
@@ -105,17 +109,20 @@ export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { phot
       </p>
       {p.removedByOwner && <p className="font-semibold">The owner removed it. It is here until we decide.</p>}
       {unseen ? (
-        <div className="flex flex-col items-center gap-2 rounded-xl bg-raised p-4 text-center">
-          <p>Covered: {young ? 'somebody in it may be under 18' : 'it may be upsetting'}.</p>
-          <p className="font-semibold text-warn">If it may show a child in a sexual way, don't open it: lock it, and follow the written procedure.</p>
-          <Button variant="secondary" className="text-sm" busy={busy} aria-label={`Show the photo: ${name}`} onClick={() => void show()}>
-            Show it
-          </Button>
+        <Cover
+          why={`Covered: ${young ? 'somebody in it may be under 18' : p.reports.length > 0 || p.state === 'HIDDEN' ? 'somebody told us about it' : all === true && !p.covered && !suspect ? 'a photo of this salon is reported' : all !== false && !p.covered && !suspect ? "we couldn't check for reports" : 'it may be upsetting'}.`}
+          name={`the photo: ${name}`}
+          busy={busy}
+          onShow={() => void show()}
+        >
           {error !== null && <Banner tone="bad">{failureText(error)}</Banner>}
-        </div>
+        </Cover>
       ) : (
         <div ref={picture} tabIndex={-1}>
-          <Photo url={covered ? shown : p.url} label="Work photo" whole />
+          {/* Tapped already, or nothing to cover */}
+          <CoverPhotos.Provider value={false}>
+            <Photo url={covered ? shown : p.url} label="Work photo" whole />
+          </CoverPhotos.Provider>
         </div>
       )}
       {p.check && !off && <p className="font-semibold">{WHY_PERSON[p.check] ?? p.check}</p>}
@@ -198,7 +205,7 @@ const ASK: Record<PhotoDecision | 'LOCK', { title: string; body: string; yes: st
   FALSE_REPORT: { title: 'The report was false?', body: "The photo goes on the page and can't be hidden that way again. That person's next reports come to us first.", yes: 'Yes, it was false' },
   OFF: { title: 'Take this photo off?', body: 'The owner is told, never who told us. The reason counts against the salon.', yes: 'Take it off' },
   CANT_TELL: { title: "Keep it off, because we can't tell?", body: 'It stays off the page, with no mark against the salon.', yes: 'Keep it off' },
-  LOCK: { title: 'Lock this photo away?', body: 'Only for a picture nobody may see again, by the written procedure. It comes off, is locked, and the super admins are told.', yes: 'Yes, lock it' },
+  LOCK: { title: 'Lock this photo away?', body: `It comes off the page. ${LOCK_ASK}`, yes: 'Yes, lock it' },
 }
 
 /** One the owner took away meanwhile doesn't come back: he removed it. */
@@ -239,6 +246,7 @@ function DecideSheet({ photo, what, onClose, onDone, onOver }: { photo: TeamPhot
       <p className="text-sm text-muted">
         {photo.salonName} · {photo.serviceName ?? 'a service no longer offered'}. {words.body}
       </p>
+      {what === 'LOCK' && <ProcedureLink className="self-start" />}
       {what === 'OFF' && <Reasons legend="Why?" options={PHOTO_REFUSALS} value={reason} onChange={setReason} />}
       {whose && (
         <fieldset className="flex flex-col gap-1">

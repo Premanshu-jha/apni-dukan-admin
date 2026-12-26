@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ApiError, messageOf } from '../../api/errors'
 import { FILE_MAX_BYTES, isJpegOrPng, kindOf, MAX_FILES, ticketFiles, VIDEO_MAX_BYTES, type TicketFile } from '../../api/ticketFiles'
 import { shrinkPhoto } from '../../lib/image'
+import { Cover } from '../../components/Photo'
 import { VoicePlayer } from './VoicePlayer'
 
 /** One file picked for a support message: sent to storage at once, then sent with the message by its id. */
@@ -426,14 +427,23 @@ function isVoice(f: ShownFile): boolean {
   return f.durationSeconds != null || f.contentType.startsWith('audio/')
 }
 
-export function MessageFiles({ files, removedNote = REMOVED }: { files: ShownFile[]; removedNote?: string }) {
+/** `covered`: a picture or video somebody sent us: it waits for a tap, as it may show what nobody should meet by surprise. */
+export function MessageFiles({ files, removedNote = REMOVED, covered = false }: { files: ShownFile[]; removedNote?: string; covered?: boolean }) {
+  const [shown, setShown] = useState<string[]>([])
   if (files.length === 0) return null
+  const waits = (f: ShownFile) => covered && !shown.includes(f.id) && (f.contentType.startsWith('image/') || f.contentType.startsWith('video/'))
   return (
     <ul className="flex flex-col gap-2" aria-label="Files">
       {files.map((f) => (
         <li key={f.id}>
           {f.removed || !f.url ? (
             <p className="text-xs text-muted">📎 {f.name ?? (isVoice(f) ? 'A voice message' : 'A file')}: {removedNote}</p>
+          ) : waits(f) ? (
+            <Cover
+              why={`Covered: they sent this ${f.contentType.startsWith('video/') ? 'video' : 'picture'}, nobody has checked it.`}
+              name={f.name ?? (f.contentType.startsWith('video/') ? 'the video' : 'the picture')}
+              onShow={() => setShown((now) => [...now, f.id])}
+            />
           ) : isVoice(f) ? (
             <VoicePlayer url={f.url} downloadUrl={f.downloadUrl} seconds={f.durationSeconds ?? 0} />
           ) : f.contentType.startsWith('image/') ? (

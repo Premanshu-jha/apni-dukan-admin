@@ -19,7 +19,7 @@ import type {
   TimelineEntry,
   TimelineNext,
 } from '../../api/types'
-import { Photo } from '../../components/Photo'
+import { CoverPhotos, Photo } from '../../components/Photo'
 import { Banner, Button, Card, EmptyState, ErrorState, Loading, Page, Pill } from '../../components/ui'
 import { CHECKLIST_LABELS, eventLabel, GROUP_LABELS, languageName, STATUS_LABELS, STATUS_TONES, TYPE_LABELS } from '../../lib/labels'
 import { directionsUrl, distanceLabel, telUrl } from '../../lib/links'
@@ -31,6 +31,7 @@ import { type Conflict, DecisionSheet, type Draft, EMPTY_DRAFT, NoteSheet } from
 import { BrandSection } from './BrandSection'
 import { PriceGroupSection } from '../checks/PriceGroupSection'
 import { SalonPageSection } from '../checks/SalonPage'
+import { useSalonCover } from '../checks/useSalonCover'
 import { CameraClaim, PhotoChecks } from './PhotoChecks'
 import { approveBlocked, marked, type Marks, otherReasons, sentBackAlready } from './photoChecks'
 import { ToldReasons } from './ReasonPicker'
@@ -78,6 +79,9 @@ export function ShopDetail() {
   const [reloading, setReloading] = useState(false)
   // A salon's photos marked to go back, with what is wrong with each; kept through a reload
   const [marks, setMarks] = useState<Marks>({})
+
+  // Only super admins can read who reported what; a field agent's photos are covered only when sent back as not allowed
+  const cover = useSalonCover(id, superAdmin && detail.data?.shop.type === 'SALON')
 
   if (detail.isPending) return <Page title="Business" back><Loading /></Page>
   if (detail.isError && !detail.data) {
@@ -215,6 +219,7 @@ export function ShopDetail() {
   const current = open !== null && open !== 'note' && open !== 'assign' ? open : null
 
   return (
+    <CoverPhotos.Provider value={cover}>
     <Page
       title={`#${shop.shopCode} ${shop.name}`}
       back={backTo}
@@ -453,6 +458,7 @@ export function ShopDetail() {
         />
       )}
     </Page>
+    </CoverPhotos.Provider>
   )
 }
 

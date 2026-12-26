@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 import { adminApi } from '../../api/admin'
 import { explain, fieldError, isApiError, isNetwork } from '../../api/errors'
 import type { AdminShop, ChecklistItem, PhotoBack, ReviewReason, SalonServiceFact, ShopPhoto, TimelineEntry } from '../../api/types'
+import { CoverPhotos, Photo } from '../../components/Photo'
 import { Banner, Button, Sheet, TextArea } from '../../components/ui'
 import { CHECKLIST_LABELS, checklistFor, fixReasonsFor, reviewReasonsFor } from '../../lib/labels'
 import {
@@ -107,6 +108,7 @@ export function DecisionSheet({
   const asksPrices = decision === 'approve' && prices !== undefined && prices.length > 0
   const [pricesSeen, setPricesSeen] = useState(false)
   const owner = check?.photos.find((p) => p.kind === 'OWNER')
+  const cover = useContext(CoverPhotos)
   const photoProblem = back.some((b) => b.reasons.length === 0)
   const errors = checkDecision(decision, draft.reason, draft.note, draft.reasonCodes, back.length)
   const label = DECISION_LABELS[decision]
@@ -151,7 +153,12 @@ export function DecisionSheet({
         {asksOwner && (
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-3">
-              {owner?.url && <img src={owner.url} alt="The owner's photo" className="h-28 w-28 shrink-0 rounded-xl border border-line object-cover" />}
+              {owner?.url &&
+                (cover === false ? (
+                  <img src={owner.url} alt="The owner's photo" className="h-28 w-28 shrink-0 rounded-xl border border-line object-cover" />
+                ) : (
+                  <Photo url={owner.url} label="The owner's photo" className="!w-28 shrink-0" small />
+                ))}
               <p className="text-sm text-muted">Compare it with the person on your call, or in the salon&apos;s video, before you approve.</p>
             </div>
             <label className="flex min-h-12 items-center gap-3 rounded-xl border border-line px-3">

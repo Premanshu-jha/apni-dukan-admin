@@ -39,6 +39,15 @@ export function offReasons(c: TeamCard): CardOffReason[] {
   return (['PICTURE', 'WORDS', 'RULES'] as const).filter((r) => (r !== 'PICTURE' || c.photoUrl !== null) && (r !== 'WORDS' || c.words !== null))
 }
 
+/** Somebody told us about it and we haven't answered. */
+export function openReport(c: TeamCard): boolean {
+  if (c.takenOff) return false
+  return Boolean(c.hiddenAt) || (c.lastReportAt !== null && (!c.fineAt || Date.parse(c.lastReportAt) > Date.parse(c.fineAt)))
+}
+
+/** Its picture waits for a tap: reported, or taken off for the picture or after a report. */
+export const coveredCard = (c: TeamCard) => openReport(c) || (c.takenOff !== null && (c.takenOff.reason === 'PICTURE' || c.reports > 0))
+
 export const PART_WORDS: Record<CardPart, string> = { PICTURE: 'Picture', WORDS: 'Words' }
 
 export const WHY_WORDS: Record<TeamCheck['why'], string> = {
@@ -52,13 +61,14 @@ export const WHY_WORDS: Record<TeamCheck['why'], string> = {
 }
 
 export const LOCKED_WHY: Record<LockedCardPicture['why'], string> = {
-  CHILD: 'May be a sexual picture of a child.',
+  CHILD: 'May show a child in a sexual way.',
   NO_LOOK: 'The AI refused to look at it; that proves nothing about the owner.',
   TEAM: 'Our team locked it.',
 }
 
 /** What is asked once before a picture is locked away. */
-export const LOCK_ASK = 'Only for what may be a sexual picture of a child. Nobody can open it any more, and the super admins are told.'
+export const LOCK_ASK =
+  'Only for a picture that may show a child in a sexual way, or a nude or sexual picture of an adult put up without their yes. Nobody can open it any more, and the super admins are told. It is then listed under Salon cards, "To decide", "Locked pictures".'
 
 const BOTH: CardPart[] = ['PICTURE', 'WORDS']
 const PICTURE: CardPart[] = ['PICTURE']

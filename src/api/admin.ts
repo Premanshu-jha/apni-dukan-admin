@@ -851,8 +851,8 @@ export function useSalonPage(shopId: string) {
 export function useSalonPrices(shopId: string, enabled = true) {
   return useQuery({ queryKey: keys.salonPrices(shopId), queryFn: () => adminApi.salonPrices(shopId), enabled, ...CHECK })
 }
-export function useSalonWorkPhotos(shopId: string) {
-  return useQuery({ queryKey: keys.salonPage(shopId, 'photos'), queryFn: () => adminApi.salonWorkPhotos(shopId), ...CHECK })
+export function useSalonWorkPhotos(shopId: string, enabled = true) {
+  return useQuery({ queryKey: keys.salonPage(shopId, 'photos'), queryFn: () => adminApi.salonWorkPhotos(shopId), enabled, ...CHECK })
 }
 export function useSalonShopPhotos(shopId: string) {
   // Its links last a few minutes, and each read signs new ones: not on the lists' quick timer

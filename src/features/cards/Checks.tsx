@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { adminApi, keys, useCardChecks } from '../../api/admin'
 import { explain, isApiError, isNetwork } from '../../api/errors'
 import type { CardPart, LockedCardPicture, StoppedCardSalon, TeamCheck, TeamChecks } from '../../api/types'
-import { Photo } from '../../components/Photo'
+import { Photo, ProcedureLink } from '../../components/Photo'
 import { Banner, Button, Card, Chip, EmptyState, ErrorState, Loading, Sheet, TextArea } from '../../components/ui'
 import { dateTimeIst, howLong } from '../../lib/time'
 import { Answer } from './TeamCardItem'
@@ -215,15 +215,18 @@ function CheckItem({ check: c, onDecide, onLock, onOver }: { check: TeamCheck; o
   const [shown, setShown] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
-  const photo = c.hidden ? shown : c.photoUrl
+  const photo = c.hidden || c.why === 'CHILD_SEEN' || c.why === 'HIDDEN' ? shown : c.photoUrl
   // "Show it" is gone once the picture is here: the picture gets the focus
   const picture = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (shown) picture.current?.focus()
   }, [shown])
-  const unseen = c.hidden && !shown
+  // One the check saw a child in, or behind a reported card, waits for a tap too, also when the server sends its link
+  const young = c.why === 'CHILD_SEEN' || c.why === 'HIDDEN'
+  const unseen = (c.hidden || (young && c.photoUrl !== null)) && !shown
   async function show() {
     if (busy) return
+    if (!c.hidden) return setShown(c.photoUrl)
     setBusy(true)
     setError(null)
     try {
@@ -251,7 +254,9 @@ function CheckItem({ check: c, onDecide, onLock, onOver }: { check: TeamCheck; o
       <p>Look at: {c.checked.map((p) => PART_WORDS[p].toLowerCase()).join(' and ')}.</p>
       {unseen ? (
         <div className="flex flex-col items-center gap-2 rounded-xl bg-raised p-4 text-center">
-          <p>Nobody has checked this picture. It may be upsetting.</p>
+          <p>{young ? 'Covered: it was reported, or may show a child.' : 'Nobody has checked this picture. It may be upsetting.'}</p>
+          <p className="font-semibold text-warn">If it may show a child in a sexual way, don't open it: lock it, and follow the written procedure.</p>
+          <ProcedureLink />
           <Button variant="secondary" className="text-sm" busy={busy} aria-label={`Show the picture: ${c.salonName}`} onClick={() => void show()}>
             Show it
           </Button>
@@ -308,6 +313,7 @@ function LockSheet({ check, onClose, onDone, onOver }: { check: TeamCheck; onClo
     <Sheet open title="Lock this picture?" onClose={busy ? () => {} : onClose}>
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted">{LOCK_ASK}</p>
+        <ProcedureLink className="self-start" />
         {error !== null && <Banner tone="bad">{failure(error)}</Banner>}
         <Button busy={busy} variant="danger" onClick={() => void lock()}>
           Yes, lock it
@@ -328,6 +334,7 @@ function Locked({ pictures, onUnlock }: { pictures: LockedCardPicture[]; onUnloc
         Locked pictures
       </h2>
       <Banner tone="warn">Follow the written procedure first. Don't open, send or delete these pictures.</Banner>
+      <ProcedureLink className="self-start" />
       {pictures.map((p) => (
         <Card key={p.pictureId} className="flex flex-col gap-1 text-sm">
           <p className="font-semibold [overflow-wrap:anywhere]">{p.salonName || `Salon with code ${p.shopCode}`}</p>

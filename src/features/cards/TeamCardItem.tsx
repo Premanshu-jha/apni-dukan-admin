@@ -4,10 +4,10 @@ import { Link } from 'react-router'
 import { adminApi } from '../../api/admin'
 import { explain, isApiError, isNetwork } from '../../api/errors'
 import type { CardOffReason, TeamCard } from '../../api/types'
-import { Photo } from '../../components/Photo'
+import { Photo, ProcedureLink } from '../../components/Photo'
 import { Banner, Button, Card, Pill, Sheet } from '../../components/ui'
 import { dateIst, dateTimeIst } from '../../lib/time'
-import { cardWords, designName, KIND_WORDS, LOCK_ASK, OFF_REASONS, offReasons } from './words'
+import { cardWords, coveredCard, designName, KIND_WORDS, LOCK_ASK, OFF_REASONS, offReasons } from './words'
 
 /** What happened to a card just now, said at the top of the list; `undo`: the card to put back. */
 export interface CardNotice {
@@ -116,7 +116,7 @@ export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamC
           Taken off {dateTimeIst(card.takenOff.at)}: {OFF_REASONS[card.takenOff.reason] ?? card.takenOff.reason}
         </p>
       )}
-      {card.photoUrl ? <Photo url={card.photoUrl} label="Card photo" whole /> : <p className="text-muted">{card.design === 0 ? 'No picture to show: it is gone or locked away.' : 'No photo: the design is a drawing.'}</p>}
+      {card.photoUrl ? <Photo url={card.photoUrl} label="Card photo" whole covered={coveredCard(card)} /> : <p className="text-muted">{card.design === 0 ? 'No picture to show: it is gone or locked away.' : 'No photo: the design is a drawing.'}</p>}
       {words ? (
         <p className="[overflow-wrap:anywhere]">
           <span className="text-muted">{words.label}: </span>
@@ -158,6 +158,7 @@ export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamC
           title="Lock this picture?"
           body={`${LOCK_ASK} Every card with it is taken off.`}
           yes="Yes, lock it"
+          procedure
           run={async () => {
             await adminApi.lockCard(card.id)
             return { tone: 'good', text: `${card.salonName}: the picture is locked away. The super admins are told.` }
@@ -246,7 +247,7 @@ function TakeOffSheet({ card, onClose, onDone }: { card: TeamCard; onClose: () =
   )
 }
 
-export function ConfirmSheet({ title, body, yes, run, onClose, onDone }: { title: string; body: string; yes: string; run: () => Promise<CardNotice>; onClose: () => void; onDone: (n: CardNotice) => void }) {
+export function ConfirmSheet({ title, body, yes, procedure = false, run, onClose, onDone }: { title: string; body: string; yes: string; procedure?: boolean; run: () => Promise<CardNotice>; onClose: () => void; onDone: (n: CardNotice) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   async function go() {
@@ -264,6 +265,7 @@ export function ConfirmSheet({ title, body, yes, run, onClose, onDone }: { title
     <Sheet open title={title} onClose={busy ? () => {} : onClose}>
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted">{body}</p>
+        {procedure && <ProcedureLink className="self-start" />}
         {error !== null && <Banner tone="bad">{failure(error)}</Banner>}
         <Button busy={busy} onClick={() => void go()}>
           {yes}
