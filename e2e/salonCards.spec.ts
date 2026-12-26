@@ -375,3 +375,12 @@ test('a backend without the paged list: the reported cards as before', async ({ 
   await expect(page.getByText('1 to look at')).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Pages' })).toHaveCount(0)
 })
+
+test("a salon's cards page offers its photos once, and asks for none before the tap", async ({ page, context, api }) => {
+  await signedIn(context, api)
+  card(api, { reports: 0, lastReportAt: null })
+  await page.goto('/salon-cards/salon/shop-a')
+  await expect(page.getByRole('list', { name: "This salon's cards" })).toBeVisible()
+  await expect(page.getByRole('button', { name: "Show this salon's photos" })).toHaveCount(1)
+  await expect(page.locator(`img[src^="${PHOTOS}"]`)).toHaveCount(0)
+})

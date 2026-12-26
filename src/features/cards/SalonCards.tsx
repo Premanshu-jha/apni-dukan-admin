@@ -180,11 +180,6 @@ export function OneSalonCards() {
               Show this salon's photos
             </Button>
           )}
-          {!opened && !list.data.some(openReport) && list.data.some((c) => c.photoUrl) && (
-            <Button variant="secondary" className="text-sm" onClick={() => setOpened(true)}>
-              Show this salon's photos
-            </Button>
-          )}
           {list.data.length === 0 ? (
             <EmptyState title="No cards" body="This salon has no card now, and none sent in the last 90 days." />
           ) : (
