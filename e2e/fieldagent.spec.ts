@@ -33,6 +33,7 @@ test('a field agent sees only the businesses assigned to them: counts, lists and
   await expect(page.getByText(/Check by|Unassigned/)).toBeHidden()
   await page.getByRole('button', { name: 'Approve', exact: true }).click()
   await page.getByRole('dialog').getByLabel('The same person as on our call or video').check()
+  await page.getByRole('dialog').getByLabel('I looked at the prices').check()
   await page.getByRole('dialog').getByRole('button', { name: 'Approve' }).click()
   await expect(page.getByText('Approved. The business is live now.')).toBeVisible()
   // Live: nothing more for a field agent to decide

@@ -60,6 +60,8 @@ test('a ticket from the chat: its topic, the visit and when it really started, t
   await expect(card).toContainText('6:40 PM')
   // Salon pages are the field team's and super admins'
   await expect(card.getByRole('link', { name: 'Open salon' })).toHaveCount(0)
+  // What support may decide about the salon's page is one tap away
+  await expect(card.getByRole('link', { name: "Salon's page checks" })).toHaveAttribute('href', /\/salon-checks\/salon\//)
   await expect(page.getByTestId('chat-line')).toHaveText([
     'New request CLZ-1002 · Sat 12 Dec, 6:48 PM',
     'Solved by Meena Rao · Sun 13 Dec, 10:30 AM',

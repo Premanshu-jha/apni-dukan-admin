@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { BrowserContext, Route } from '@playwright/test'
+import { MockChecks } from './mockChecks'
 
 /**
  * A fake backend for the end-to-end tests, answering exactly as the admin API contract says (paths, fields, status
@@ -394,6 +395,9 @@ function matches(ifNoneMatch: string | undefined, etag: string): boolean {
 }
 
 export class MockApi {
+  /** Salon checks and price groups (mockChecks.ts). */
+  checks = new MockChecks()
+
   /** What LicenceCheckJob's AI read from a passed licence. */
   static readonly licenceRead = {
     readable: true, tradeLicence: true, looksEdited: false, provisional: false, salonTrade: true,
@@ -1069,6 +1073,12 @@ export class MockApi {
       return ok(200, { released: gone.waiting })
     }
 
+    const salonChecks = this.checks.handle(method, p, url, body, isSuper || (this.user.adminRole === 'ADMIN' && this.user.designation === 'SUPPORT'), isSuper, (id) => {
+      const shop = this.shops.find((s) => s.id === id && s.type === 'SALON')
+      return shop ? String(shop.name) : null
+    })
+    if (salonChecks) return ok(salonChecks.status, salonChecks.body as Json)
+
     // ---------- salons' own cards (AdminSalonCardController): support people and super admins ----------
     if (p.startsWith('/admin/salon-cards')) {
       const checks = this.cardChecks
@@ -1117,7 +1127,7 @@ export class MockApi {
         if (at < 0) return fail(409, 'CHECK_OVER', 'This was decided already, or the owner chose something else.')
         const sameOff = (checks.checks[at] as unknown as Json).sameOff && decide[2] === 'yes'
         checks.checks.splice(at, 1)
-        if (sameOff) return fail(409, 'CARD_TAKEN_OFF', 'We took a card with the same picture, words or link off. Put that back first.')
+        if (sameOff) return fail(409, 'CARD_TAKEN_OFF', 'We took a card with the same picture or words off. Put that back first.')
         return ok(200, checks)
       }
       const allow = p.match(/^\/admin\/salon-cards\/checks\/allow\/([^/]+)$/)
@@ -1129,7 +1139,8 @@ export class MockApi {
       const card = act && this.cards.find((c) => c.id === act[1])
       if (!act || !card) return fail(404, 'CARD_NOT_FOUND', 'No such card.')
       if (act[2] === 'take-off') {
-        const has: Record<string, unknown> = { PICTURE: card.photoUrl, WORDS: card.words, LINK: card.link, RULES: true }
+        // LINK is refused: no card has a link since the ads went (backend V308)
+        const has: Record<string, unknown> = { PICTURE: card.photoUrl, WORDS: card.words, RULES: true }
         if (!has[body.reason]) return invalid({ reason: 'this card has none' })
         card.takenOff ??= { at: new Date().toISOString(), reason: body.reason }
       } else if (act[2] === 'fine') {
