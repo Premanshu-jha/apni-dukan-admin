@@ -51,10 +51,7 @@ export function ToldSheet({ photo, onClose, onDone, onOver }: { photo: TeamPhoto
         <p className="text-sm text-muted">
           {photo.salonName} · {photo.serviceName ?? 'a service no longer offered'}. Tap one and the photo goes off the page at once. You can put it back.
         </p>
-        {error !== null && <Banner tone="bad">{failureText(error)}</Banner>}
-        {buttons(DOWN, true)}
-        <p className="text-sm text-muted">These only note it: the photo stays until you decide.</p>
-        {buttons(NOTED, false)}
+        {/* Above the reasons: one tap on a reason sends */}
         <div role="group" aria-label="How did they tell us?" className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted">They told us by</span>
           {HOW.map((h) => (
@@ -64,6 +61,10 @@ export function ToldSheet({ photo, onClose, onDone, onOver }: { photo: TeamPhoto
           ))}
         </div>
         <Field id="told-note" label="Ticket number (optional, never a name)" placeholder="CLZ-1042" autoComplete="off" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
+        {error !== null && <Banner tone="bad">{failureText(error)}</Banner>}
+        {buttons(DOWN, true)}
+        <p className="text-sm text-muted">These only note it: the photo stays until you decide.</p>
+        {buttons(NOTED, false)}
         <Button variant="secondary" disabled={busy !== null} onClick={onClose}>
           Not now
         </Button>

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useAdmin } from '../../app/guards'
+import { ProcedureLink } from '../../components/Photo'
 import { Card, Page } from '../../components/ui'
 import { isSuperAdmin } from '../../lib/roles'
 
@@ -12,6 +13,11 @@ export function YourDay() {
       <p className="text-sm text-muted">Twice a day is enough, when both are done every day. People are told that we answer from 10 AM to 7 PM.</p>
 
       <Part title="Morning, 10:00, about 20 minutes">
+        {superAdmin && (
+          <Step name="What is due" to="/">
+            On the start page. Work down from the top: nude or faked photos first, then the soonest. Red means late.
+          </Step>
+        )}
         <Step name="Photos" to="/salon-checks">
           The top one first. Red means late.
         </Step>
@@ -51,6 +57,11 @@ export function YourDay() {
       </Part>
 
       <Part title="Evening, 9:00, about 10 minutes">
+        {superAdmin && (
+          <Step name="What is due" to="/">
+            On the start page: no photo red, and none under 12 hours left.
+          </Step>
+        )}
         <Step name="Photos again" to="/salon-checks">
           Nothing red, nothing under 12 hours left.
         </Step>
@@ -74,13 +85,16 @@ export function YourDay() {
           What may wake you
         </h2>
         <p>
-          <strong>A nude or faked photo, told in the app.</strong> Usually it is hidden already. <Go to="/salon-checks">Decide</Go> within 2 hours.
+          <strong>A nude or faked photo, told in the app.</strong> Usually it is hidden already. <Go to="/salon-checks">Decide</Go> within 2 hours. It rings again and again, at night too, until you decide.
+        </p>
+        <p>
+          <strong>Someone under 18 in a photo.</strong> It rings once at night and again at 8:00. It is usually hidden already, and we have one working day.
         </p>
         <p>
           <strong>The same by email, phone or chat.</strong> Customers still see it. <Go to="/salon-checks">Find the salon</Go>, open its page, and under the photo tap "Somebody told us: take it down", then what they said. Then decide.
         </p>
         <p>
-          <strong>It may show a child in a sexual way.</strong> Don't open it and don't send it to anybody. Lock it, then follow the written procedure.
+          <strong>It may show a child in a sexual way.</strong> Don't open it and don't send it to anybody. Lock it, then follow the written procedure: <ProcedureLink />.
         </p>
         <p>
           <strong>A security alert.</strong>
