@@ -6,6 +6,7 @@ import { EmailStep } from '../features/auth/EmailStep'
 import { NameStep } from '../features/auth/NameStep'
 import { PhoneStep } from '../features/auth/PhoneStep'
 import { RecoverStep } from '../features/auth/RecoverStep'
+import { YourDay } from '../features/day/YourDay'
 import { More } from '../features/more/More'
 import { Leads } from '../features/leads/Leads'
 import { Dashboard } from '../features/shops/Dashboard'
@@ -68,6 +69,7 @@ export function App() {
             </Route>
             <Route element={<TicketsOnly />}>
               <Route path="/tickets" element={<TicketList />} />
+              <Route path="/your-day" element={<YourDay />} />
               <Route path="/tickets/new-from-email" element={<NewFromEmail />} />
               <Route path="/tickets/callbacks" element={<CallbacksWaiting />} />
               <Route path="/tickets/:id" element={<TicketDetail />} />
