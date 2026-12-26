@@ -14,7 +14,7 @@ import { UNDO_MS, useUndoable } from '../../lib/undoable'
 import { AttachIconButton, AttachmentPicker, MessageFiles, useAttachments } from './Attach'
 import { callbackDueBy, DELIVERY_LABELS, deliveryProblem, draftKey, EVENT_LABELS, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES } from './labels'
 import { Due, ReopenedLine } from './TicketList'
-import { lateText, nextKept, shownAs, shownMessages, startKept, topicText, visitStatusText, withLines, type ChatLine } from './thread'
+import { lateText, nextKept, shownAs, shownMessages, startKept, topicText, cantFindText, visitStatusText, withLines, type ChatLine } from './thread'
 import { clearTicketNotifications } from '../../api/push'
 import { screenName } from './screens'
 import { WalkInNumberSheet } from './WalkInNumbers'
@@ -53,7 +53,7 @@ function isGone(e: unknown): boolean {
 /** Where the arrow goes: the list (with its view or search) the ticket was opened from, else all tickets. */
 function useBackTo(): string {
   const state = useLocation().state as { back?: unknown } | null
-  return typeof state?.back === 'string' && state.back.startsWith('/tickets') ? state.back : '/tickets'
+  return typeof state?.back === 'string' && (state.back === '/' || state.back.startsWith('/tickets')) ? state.back : '/tickets'
 }
 
 export function TicketDetail() {
@@ -995,6 +995,12 @@ function VisitCard({ visit: v, canOpen }: { visit: SupportVisit; canOpen: boolea
     ['Booked on', dateTimeIst(v.bookedAt)],
     ...(v.startedAt
       ? ([['Started', <span key="s" className={late ? 'font-semibold text-warn' : undefined}>{timeIst(v.startedAt)}{late && `, ${late}`}</span>]] as Array<[string, React.ReactNode]>)
+      : []),
+    ...(v.cantFind
+      ? ([
+          ['“I can\'t find the salon”', cantFindText(v.cantFind)],
+          ['Counts as missed', v.cantFind.counted ? 'Yes, now' : 'No'],
+        ] as Array<[string, React.ReactNode]>)
       : []),
     ...(v.finishedAt ? ([['Finished', timeIst(v.finishedAt)]] as Array<[string, React.ReactNode]>) : []),
   ]

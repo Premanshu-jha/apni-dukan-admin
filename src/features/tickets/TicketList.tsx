@@ -12,6 +12,7 @@ import { NotificationsLine } from '../notifications/Notifications'
 import { MarkAway } from '../team/MarkAway'
 import { dateIst, dateTimeIst, howLong, timeIst } from '../../lib/time'
 import { useNow } from '../../lib/useNow'
+import { soonestFirst } from '../day/due'
 import { callbackCount, callbackCountFromCounts } from './CallbacksWaiting'
 import { topicText } from './thread'
 import { callbackWaiting, isTicketView, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES, VIEW_LABELS } from './labels'
@@ -44,8 +45,10 @@ export function TicketList() {
   const callbacks = useCallbacksWaiting(counts.isSuccess && fromCounts === undefined)
   const now = useNow(60_000)
   const waitingCallbacks = fromCounts !== undefined ? fromCounts : callbacks.data ? callbackCount(callbacks.data.pages.flat(), callbacks.hasNextPage, now) : null
-  // In the backend's order: Pro salons' tickets first on every page (priority support), then newest activity
-  const rows = list.data?.pages.flat() ?? []
+  // In the backend's order: Pro salons' tickets first on every page (priority support), then newest activity. Where it is
+  // about the promised day, by that day: of what is loaded, since the backend has no such order
+  const byDue = view === 'OVERDUE' || view === 'DUE_SOON'
+  const rows = byDue ? soonestFirst(list.data?.pages.flat() ?? []) : (list.data?.pages.flat() ?? [])
   const whoName = who ? stats.data?.people.find((p) => p.userId === who)?.name ?? 'One person' : null
   const requester = params.get('requester')
   const [text, setText] = useState(params.get('q') ?? '')
@@ -268,6 +271,7 @@ export function TicketList() {
       ) : (
         <>
           {list.isError && <Banner tone="warn">{isNetwork(list.error) ? "You're offline: this list may be out of date." : explain(list.error)}</Banner>}
+          {byDue && <p className="text-sm text-muted">Soonest first{list.hasNextPage ? ', of the ones loaded: more are below' : ''}.</p>}
           {/* The old view's rows while the new one loads: dimmed, so nobody taps them for the new one */}
           <ul className={`flex flex-col gap-2 ${list.isPlaceholderData ? 'opacity-50' : ''}`} aria-busy={list.isPlaceholderData}>
             {rows.map((t) => (
