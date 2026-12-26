@@ -1002,8 +1002,13 @@ Backend tests are in the backend repo (#188).
 | CP10 | More than 20 price group notes | `GET /admin/price-groups/notes?page=` | 20 a page; an emptied last page goes back | e2e:salonPages "price group notes come 20 a page…" | OK-tested |
 | CP11 | A price typed wrong | `POST /admin/price-groups/{shopId}/price-suggestions` | The owner's question is shown before sending; the price changes only on their yes | same | OK-tested |
 | CP12 | The group is wrong | `PUT /admin/price-groups/{shopId}` | A reason is needed; no price changes | same | OK-tested |
-| CP13 | More than 50 of a capped list | counts above 50 | "Showing the 50 most urgent of N" | e2e:salonPages "a list is sent 50 at most…" | OK-tested (words; photos, numbers and paid more share the line) |
+| CP13 | A list comes full (50; no pages yet) | at most 50 in the backend's own order | Under the list: which 50 (soonest due, oldest, most yes answers, latest, or hidden before taken off); under 50 nothing | e2e:salonStates "… 50 of 51…", "photos taken off, a salon page's decisions…" | OK-tested |
 | CP14 | Support person; field agent | 403 `SUPPORT_ONLY`, `SUPER_ADMIN_ONLY` | Support: no price group tab, salon pages from tickets. Field agent: no link, no page, nothing asked | e2e:salonPages "support reaches…", "a field agent…"; e2e:supportChat | OK-tested |
 | CP15 | Older backend | 404 | No link; the address says the backend needs its update | e2e:salonPages "an older backend…" | OK-tested |
 | CP16 | Approve a salon | `POST …/approve` (unchanged) | Services and prices listed; "I looked at the prices" needed, except on a live re-check | e2e:salonChecks "approving a new salon…" | OK-tested |
 | CP17 | A notification about the salon's page | `TEAM_PAGE_CHECK`, `TEAM_NUMBER_TO_CALL`, `TEAM_PHOTO_REPORTED` | Opens `/salon-checks`; the lists are read again | unit:sw (pages) | OK-tested |
+| CP18 | A list loading; the server failing; offline | 500; no answer | Loading; the words and Try again (reading never says "may or may not have happened") | e2e:salonStates, one test a list | OK-tested |
+| CP19 | A decision that fails, is offline, or is tapped twice | 500; no answer | The sheet stays; one call for two taps | e2e:salonStates, one test a decision | OK-tested |
+| CP20 | A colleague decided first | every `…_OVER`, `…_NOT_FOUND` and `NUMBER_CHANGED` | Said, and the list read again. Changing a group or asking about a price has no such answer: the later one stands | e2e:salonStates "… a colleague got there first…" | OK-tested |
+| CP21 | Something waits, on More | counts | "Salon checks" is above the notification help | e2e:salonStates "More: Salon checks is above…" | OK-tested |
+| CP22 | A field agent sees a price typed wrong while approving | — | Told to Send back with a note or call the owner | e2e:salonChecks "a field agent is told what to do about a price…" | OK-tested |

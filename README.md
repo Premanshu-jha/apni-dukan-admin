@@ -330,6 +330,8 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
   still keeps Approve off until it is linked or removed.
 - **Inside photos are 1 to 3**; a salon with more keeps them and customers see the first 3.
 - **Salon cards:** no ads to new people and no links on cards any more.
+- While something waits, **Salon checks** is above the notification help on More.
+- Each list comes 50 at most (no next page yet) and says which 50 when it is full.
 - With an older backend, More shows no Salon checks link and the pages say the backend needs its update.
 
 ### Unreleased — came late

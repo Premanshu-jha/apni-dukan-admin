@@ -265,3 +265,18 @@ test("the backend's refusal (SUPER_ADMIN_ONLY: the role changed while the page w
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(x.level.brandId).toBeNull()
 })
+
+test('a field agent is told what to do about a price that looks wrong, without naming a button they do not have', async ({ page, context, api }) => {
+  const shop = api.addShop({ name: 'Shine Salon', type: 'SALON', assignedTo: asha })
+  await signedIn(context, api, 'ADMIN')
+  api.user = { ...api.user, id: asha.id }
+  await page.goto(`/shops/${shop.id as string}`)
+  await page.getByRole('button', { name: 'Approve', exact: true }).click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet).toContainText("Don't approve yet: cancel, then Send back with a note naming the price, or call the owner.")
+  await expect(sheet).not.toContainText('Ask about this price')
+  await sheet.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('button', { name: 'Send back', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Call owner' })).toBeVisible()
+})
+

@@ -1,47 +1,12 @@
 import type { Page } from '@playwright/test'
 import { expect, signedIn, test } from './helpers'
-import { PHOTOS, type MockApi } from './mockApi'
+import type { MockApi } from './mockApi'
+import { at, note, photo, support, view, women } from './salonSeeds'
 
 /* "Salon checks" and the price groups: what our team decides about salons' pages, photos and prices. */
 
-const HOUR = 3_600_000
-const at = (hoursAgo: number) => new Date(Date.now() - hoursAgo * HOUR).toISOString()
-const TELUGU = 'శ్రీ వెంకటేశ్వర బ్యూటీ పార్లర్ అండ్ హెయిర్ స్టూడియో, యాప్రాల్'
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 const posts = (api: MockApi, end: string) => api.calls.filter((c) => c.method !== 'GET' && c.path.endsWith(end))
-
-function support(api: MockApi) {
-  api.user = { ...api.user, designation: 'SUPPORT' }
-}
-
-function photo(api: MockApi, over: Record<string, unknown> = {}) {
-  const p = {
-    id: 'p1', shopId: 'shop-a', salonName: TELUGU, shopCode: 1042, serviceName: 'Haircut', url: `${PHOTOS}/work.png`, covered: false, state: 'ON', check: null, refusal: null,
-    reports: [{ userId: 'u9', name: 'Ravi', reason: 'NOT_THEIRS', at: at(3), hid: false, falseBefore: false }], reply: null, repliedAt: null, since: at(3), dueBy: at(-40), ...over,
-  }
-  api.checks.photos.push(p)
-  return p
-}
-
-function women(api: MockApi, over: Record<string, unknown> = {}) {
-  const w = {
-    shopId: 'shop-a', salonName: 'Shine Salon', category: 'UNISEX_SALON', state: 'HIDDEN', women: [{ staffId: 's1', name: 'Lakshmi', saidYesAt: at(100) }],
-    complaint: 'A customer says no woman works there.', hiddenAt: at(5), reply: 'She works on weekends.', repliedAt: at(2), decisions: [], ...over,
-  }
-  api.checks.women.push(w)
-  return w
-}
-
-const view = (over: Record<string, unknown> = {}) => ({
-  now: 'HIGHER', live: true,
-  counted: [{ serviceId: 'sv1', serviceName: "Men's haircut", pricePaise: 200_000, priceIsFrom: false, group: 'HIGHER', ranges: { midFromPaise: 20_000, higherFromPaise: 50_000 } }],
-  next: null, missing: [], bridalOnly: false, correctsUntil: null, levelsGone: false, suggestions: [], note: null, ...over,
-})
-
-function note(api: MockApi, n: number) {
-  api.checks.notes.push({ id: `n${n}`, shopId: `shop-${n}`, salonName: `Salon ${n}`, words: 'We are not a costly salon.', at: at(50 - n), priceGroup: view() })
-  api.checks.groups.set(`shop-${n}`, { shopId: `shop-${n}`, salonName: `Salon ${n}`, priceGroup: view(), history: [], suggestions: [] })
-}
 
 test('More counts what waits; a reported photo is taken off with a reason, once, and put back', async ({ page, context, api }) => {
   await page.setViewportSize({ width: 360, height: 740 })
@@ -334,12 +299,4 @@ test('paid more can be looked at again in 30 days; hidden women staff is shown a
   await page.getByRole('button', { name: 'Yes, allow' }).click()
   await expect(page.getByText('Nothing to decide')).toBeVisible()
   expect(posts(api, '/back').map((c) => c.path)).toEqual(['/api/v1/admin/salon-checks/women-staff/shop-a/back', '/api/v1/admin/salon-checks/women-staff/shop-b/back'])
-})
-
-test('a list is sent 50 at most: how many more wait is said', async ({ page, context, api }) => {
-  for (let i = 0; i < 51; i++) api.checks.words.push({ id: `w${i}`, shopId: `shop-${i}`, salonName: `Salon ${i}`, shopCode: 2000 + i, words: 'Best in town', why: 'ASKED', since: at(5) })
-  await signedIn(context, api)
-  await page.goto('/salon-checks/words')
-  await expect(page.getByText('Showing the 50 most urgent of 51.', { exact: false })).toBeVisible()
-  await expect(page.getByRole('list', { name: "Owners' words" }).getByRole('listitem')).toHaveCount(50)
 })

@@ -19,6 +19,9 @@ const invalid = (details: Json) => fail(400, 'VALIDATION_FAILED', 'Some fields a
 const unknownField = (body: Json | null, known: string[]) => Object.keys(body ?? {}).some((k) => !known.includes(k))
 const text = (v: unknown, min: number, max: number) => typeof v === 'string' && v.trim().length >= min && v.trim().length <= max
 
+/** Oldest `key` first (nulls last), then the first 50: the order of each query in the backend. */
+const oldest = (list: Json[], key: string) => [...list].sort((a, b) => String(a[key] ?? '~').localeCompare(String(b[key] ?? '~'))).slice(0, LISTED)
+
 const WORDS_REASONS = ['SEXUAL', 'HATEFUL', 'VIOLENT', 'CONTACT', 'OTHER_AD', 'PRICE', 'OTHER_SALON', 'UNSURE', 'OTHER']
 const PHOTO_REASONS = [...WORDS_REASONS, 'FAMOUS_PERSON', 'COPIED', 'QR_CODE', 'TOO_DARK', 'NOT_CLEAR', 'UNDER_18', 'MADE_WITH_AI']
 
@@ -72,8 +75,13 @@ export class MockChecks {
     )
   }
 
+  /** The most yes answers first. */
+  private paidMore() {
+    return [...this.prices].sort((a, b) => Number(b.yes) - Number(a.yes)).slice(0, LISTED)
+  }
+
   private womenList() {
-    return this.women.filter((w) => w.state === 'HIDDEN' || w.state === 'STOPPED').slice(0, LISTED)
+    return oldest(this.women.filter((w) => w.state === 'HIDDEN' || w.state === 'STOPPED'), 'hiddenAt')
   }
 
   private womenNow(shopId: string): Json {
@@ -110,10 +118,10 @@ export class MockChecks {
       }
       if (p === '/photos') return ok({ photos: this.waiting() })
       if (p === '/photos/taken-off') return ok({ photos: this.takenOff.slice(0, LISTED) })
-      if (p === '/words') return ok(this.words.slice(0, LISTED))
+      if (p === '/words') return ok(oldest(this.words, 'since'))
       if (p === '/women-staff') return ok(this.womenList())
-      if (p === '/prices') return ok(this.prices.slice(0, LISTED))
-      if (p === '/numbers') return ok(this.numbers.slice(0, LISTED))
+      if (p === '/prices') return ok(this.paidMore())
+      if (p === '/numbers') return ok(oldest(this.numbers, 'since'))
       const salon = p.match(/^\/salons\/([^/]+)\/(photos|decisions)$/)
       if (salon) return ok(salon[2] === 'photos' ? { photos: this.photos.filter((x) => x.shopId === salon[1]) } : (this.decisions.get(salon[1]) ?? []))
       const women = p.match(/^\/women-staff\/([^/]+)$/)
@@ -156,7 +164,7 @@ export class MockChecks {
       if (words[2] === 'no' && !WORDS_REASONS.includes(String(body?.reason))) return invalid({ reason: "isn't one for words" })
       if (!w) return fail(409, 'CHECK_OVER', 'Someone else decided this, or the owner changed it.')
       this.words = this.words.filter((k) => k !== w)
-      return ok(this.words.slice(0, LISTED))
+      return ok(oldest(this.words, 'since'))
     }
 
     const women = p.match(/^\/women-staff\/([^/]+)\/(hide|back|take-off)$/)
@@ -185,7 +193,7 @@ export class MockChecks {
       this.decided(price[1], 'PRICES', step, body?.note ? String(body.note) : null)
       if (step === 'ASKED') s.askedAt = new Date().toISOString()
       else this.prices = this.prices.filter((k) => k !== s)
-      return ok(this.prices.slice(0, LISTED))
+      return ok(this.paidMore())
     }
 
     const number = p.match(/^\/numbers\/([^/]+)\/(confirm|not-theirs)$/)
@@ -195,7 +203,7 @@ export class MockChecks {
       if (!n) return fail(409, 'NUMBER_CHANGED', 'Someone else decided this, or the owner chose another number.')
       this.numbers = this.numbers.filter((k) => k !== n)
       this.decided(number[1], 'NUMBER', number[2] === 'confirm' ? 'CONFIRMED' : 'NOT_THEIRS')
-      return ok(this.numbers.slice(0, LISTED))
+      return ok(oldest(this.numbers, 'since'))
     }
     return fail(404, 'NOT_FOUND', 'Not found.')
   }
