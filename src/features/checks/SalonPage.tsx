@@ -12,7 +12,7 @@ import { WomenItem, WomenSheet, type WomenAsk } from './Women'
  * What our team sees of one salon's own page: its number for customers and its texts, its women-staff ticks, its work
  * photos and everything we decided.
  */
-export function SalonPageSection({ shopId }: { shopId: string }) {
+export function SalonPageSection({ shopId, showStatus = false }: { shopId: string; showStatus?: boolean }) {
   const photos = useSalonWorkPhotos(shopId)
   const women = useSalonWomenStaff(shopId)
   const decisions = useSalonDecisions(shopId)
@@ -28,7 +28,7 @@ export function SalonPageSection({ shopId }: { shopId: string }) {
         Salon's page
       </h2>
       {outcome.bar}
-      <PageFacts shopId={shopId} />
+      <PageFacts shopId={shopId} showStatus={showStatus} />
       <h3 className="text-sm font-semibold">Women staff</h3>
       <Loaded query={women}>{(item) => <WomenItem item={item} salon={false} onAsk={(what) => setWomenAsk({ item, what })} />}</Loaded>
       <h3 className="text-sm font-semibold">Work photos</h3>
@@ -70,7 +70,7 @@ export function SalonChecksSalon() {
   const name = women.data?.salonName
   return (
     <Page title={name ? `Page: ${name}` : "A salon's page"} back="/salon-checks">
-      {isApiError(women.error, 'SALON_NOT_FOUND') ? <EmptyState title="No such salon" body="It may have been removed, or the link is wrong." /> : <SalonPageSection shopId={shopId} />}
+      {isApiError(women.error, 'SALON_NOT_FOUND') ? <EmptyState title="No such salon" body="It may have been removed, or the link is wrong." /> : <SalonPageSection shopId={shopId} showStatus />}
     </Page>
   )
 }

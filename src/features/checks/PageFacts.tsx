@@ -13,7 +13,7 @@ const CHANGED_TEXT =
   "Nothing was done now: the number isn't the one you saw any more. The owner chose another, or it is already off (by a colleague, or by your try before). Check the number below before you decide again."
 
 /** A salon's number for customers and the texts of its page, read by support and super admins. */
-export function PageFacts({ shopId }: { shopId: string }) {
+export function PageFacts({ shopId, showStatus }: { shopId: string; showStatus: boolean }) {
   const page = useSalonPage(shopId)
   const qc = useQueryClient()
   const [asking, setAsking] = useState<string | null>(null)
@@ -30,6 +30,7 @@ export function PageFacts({ shopId }: { shopId: string }) {
           <>
             <NumberCard
               page={p}
+              showStatus={showStatus}
               onTakeOff={(number) => {
                 setChanged(false)
                 setAsking(number)
@@ -74,7 +75,7 @@ export function PageFacts({ shopId }: { shopId: string }) {
   )
 }
 
-function NumberCard({ page, onTakeOff }: { page: TeamPage; onTakeOff: (number: string) => void }) {
+function NumberCard({ page, showStatus, onTakeOff }: { page: TeamPage; showStatus: boolean; onTakeOff: (number: string) => void }) {
   const n = page.number
   // The one our team sees: shown, else the one that waits
   const current = n.shown ?? n.waiting?.number ?? null
@@ -83,7 +84,7 @@ function NumberCard({ page, onTakeOff }: { page: TeamPage; onTakeOff: (number: s
       <Card className="flex flex-col gap-2 text-sm">
         <p className="flex flex-wrap items-center gap-2">
           <span className="font-semibold">Number for customers</span>
-          <Pill tone={STATUS_TONES[page.status] ?? 'muted'}>{STATUS_LABELS[page.status] ?? page.status}</Pill>
+          {showStatus && <Pill tone={STATUS_TONES[page.status] ?? 'muted'}>{STATUS_LABELS[page.status] ?? page.status}</Pill>}
           <span className="text-muted">Code {page.shopCode}</span>
         </p>
         {n.shown ? (
