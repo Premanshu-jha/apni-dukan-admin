@@ -18,12 +18,13 @@ import {
   type Decision,
   usesReasonCodes,
 } from '../../lib/rules'
-import { rupees } from '../../lib/salon'
 import { PhotosGoingBack } from './PhotoChecks'
 import { ownerToCheck } from './photoChecks'
 import { ReadsHint, ReasonPicker } from './ReasonPicker'
 
 /** What the admin has typed for a decision; kept by the page so a reload after a 409 doesn't lose it. */
+import { PriceCheck } from './PriceCheck'
+
 export interface Draft {
   checklist: ChecklistItem[]
   /** Send back and Ask to fix: the reasons the owner is told (in their language). */
@@ -76,7 +77,6 @@ export function DecisionSheet({
   extra,
   check,
   prices,
-  superAdmin = false,
 }: {
   shop: AdminShop
   decision: Decision
@@ -91,9 +91,8 @@ export function DecisionSheet({
   /** More to say before confirming (Approve with the owner's address request: it is applied too). */
   extra?: string
   check?: PhotoCheck
-  /** A salon being approved: its prices, to look at before the yes. Who can send the owner a price question differs. */
+  /** A salon being approved: its prices, to look at (and ask the owner about) before the yes. */
   prices?: SalonServiceFact[]
-  superAdmin?: boolean
 }) {
   const sending = useRef(false)
   const [busy, setBusy] = useState(false)
@@ -176,17 +175,9 @@ export function DecisionSheet({
         {asksPrices && (
           <div role="group" aria-label="Check the prices" className="flex flex-col gap-2">
             <p className="font-semibold">Check the prices</p>
-            <ul aria-label="Prices" className="flex flex-col gap-0.5 rounded-xl bg-raised p-3 text-sm">
-              {prices.map((s) => (
-                <li key={s.name} className="flex justify-between gap-3">
-                  <span className="min-w-0 [overflow-wrap:anywhere]">{s.name}</span>
-                  <span className="shrink-0 font-semibold">{rupees(s.pricePaise, s.priceIsFrom)}</span>
-                </li>
-              ))}
-            </ul>
+            <PriceCheck shopId={shop.id} facts={prices} />
             <p className="text-sm text-muted">
-              One looks typed wrong (₹2,000 for ₹200)? Don&apos;t approve yet:{' '}
-              {superAdmin ? 'cancel, and use Ask about this price under Price group, or call the owner.' : 'cancel, then Send back with a note naming the price, or call the owner.'} Only the owner changes a price.
+              One looks typed wrong (₹2,000 for ₹200)? Ask about it here: the owner answers in the app, and only the owner changes a price. Approve now, or cancel and wait for the answer.
             </p>
             <label className="flex min-h-12 items-center gap-3 rounded-xl border border-line px-3">
               <input

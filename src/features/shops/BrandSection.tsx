@@ -35,7 +35,10 @@ export function BrandSection({
   onRefused: (text: string) => void
 }) {
   const [linking, setLinking] = useState(false)
-  const brandAsked = isBrandLevel(level.requested) || isBrandLevel(level.now) || level.brand !== null
+  const [refusing, setRefusing] = useState(false)
+  const brandAsked = isBrandLevel(level.requested) || isBrandLevel(level.now) || level.brand !== null || level.brandName !== null
+  // Taking off a linked brand, or one the salon is shown as; else refusing the one the owner asked for
+  const takesOff = level.brand !== null || (isBrandLevel(level.now) && !level.requested)
   return (
     <section aria-labelledby="brand" className="flex flex-col gap-2">
       <h2 id="brand" className="font-semibold">Kind and brand</h2>
@@ -64,17 +67,42 @@ export function BrandSection({
               )}
             </p>
             {canAct && superAdmin && (
-              <Button variant="secondary" className="text-sm" onClick={() => setLinking(true)}>
-                {level.brand ? 'Change the brand' : 'Link the brand'}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" className="text-sm" onClick={() => setLinking(true)}>
+                  {level.brand ? 'Change the brand' : 'Link the brand'}
+                </Button>
+                <Button variant="danger" className="text-sm" onClick={() => setRefusing(true)}>
+                  {takesOff ? 'Take the brand off' : 'Refuse the brand'}
+                </Button>
+              </div>
             )}
-            <p className="text-muted">Not part of a brand? Ask the owner to remove the brand name in the app. Customers see a brand only after you approve it.</p>
+            <p className="text-muted">Customers see a brand only after you approve it.</p>
           </div>
         ) : (
           <p className="text-muted">Not part of a brand.</p>
         )}
         {!superAdmin && <p className="text-muted">Only a super admin can link and unlink branches.</p>}
       </Card>
+      {refusing && (
+        <NoBrandSheet
+          shop={shop}
+          takesOff={takesOff}
+          name={level.brand?.name ?? level.brandName}
+          onClose={() => setRefusing(false)}
+          onDone={(text) => {
+            setRefusing(false)
+            onDone(text)
+          }}
+          onConflict={(e) => {
+            setRefusing(false)
+            onConflict(e)
+          }}
+          onRefused={(text) => {
+            setRefusing(false)
+            onRefused(text)
+          }}
+        />
+      )}
       {linking && (
         <LinkBrand
           shop={shop}
@@ -200,24 +228,49 @@ function LinkBrand({ shop, level, onClose, onDone, onConflict, onRefused }: Shee
             Add “{q}” as a new brand and link it
           </Button>
         )}
-        {level.brand && !isBrandLevel(level.now) && (
-          <Button
-            variant="danger"
-            busy={busy === 'off'}
-            disabled={busy !== null}
-            onClick={() =>
-              void run('off', async () => {
-                await adminApi.setBrand(shop.id, shop.version, null)
-                return `No longer linked to ${level.brand!.name}.`
-              })
-            }
-          >
-            Take it off {level.brand.name}
-          </Button>
-        )}
         {error !== null && <Banner tone="bad">{refusal(error)}</Banner>}
         <Button variant="secondary" disabled={busy !== null} onClick={onClose}>
           Close
+        </Button>
+      </div>
+    </Sheet>
+  )
+}
+
+/** Refuses the brand asked for, or takes the salon's off (POST …/no-brand). The owner isn't told anything about levels. */
+function NoBrandSheet({ shop, takesOff, name, onClose, onDone, onConflict, onRefused }: SheetProps & { takesOff: boolean; name: string | null }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const sending = useRef(false)
+  async function go() {
+    if (sending.current) return
+    sending.current = true
+    setBusy(true)
+    setError(null)
+    try {
+      await adminApi.noBrand(shop.id, shop.version)
+      onDone(takesOff ? 'The brand is taken off. The owner is told.' : 'The brand is refused. The owner is told.')
+    } catch (e) {
+      if (isConflict(e)) onConflict(e)
+      else if (isApiError(e, 'SUPER_ADMIN_ONLY')) onRefused(refusal(e))
+      else setError(e)
+    } finally {
+      sending.current = false
+      setBusy(false)
+    }
+  }
+  return (
+    <Sheet open title={takesOff ? 'Take the brand off?' : 'Refuse the brand?'} onClose={busy ? () => {} : onClose}>
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-muted [overflow-wrap:anywhere]">
+          Customers see {shop.name} without a brand name{name ? ` (not as ${name})` : ''}. The owner is told just that, and can write to us if it isn't right.
+        </p>
+        {error !== null && <Banner tone="bad">{refusal(error)}</Banner>}
+        <Button variant="danger" busy={busy} onClick={() => void go()}>
+          {takesOff ? 'Yes, take it off' : 'Yes, refuse it'}
+        </Button>
+        <Button variant="secondary" disabled={busy} onClick={onClose}>
+          Not now
         </Button>
       </div>
     </Sheet>

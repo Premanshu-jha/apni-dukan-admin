@@ -45,8 +45,8 @@ export function approveBlocked(photos: ShopPhoto[], marks: Marks, level: ShopLev
   const waiting = photos.filter((p) => p.state === 'SENT_BACK').length
   if (waiting > 0) return `The owner hasn't taken ${waiting === 1 ? '1 photo' : `${waiting} photos`} again yet, so Approve is off.`
   if (level?.requested && isBrandLevel(level.requested) && !level.brand) {
-    const fix = superAdmin ? 'link the brand below' : 'a super admin links the brand'
-    return `The owner says this salon is part of a brand: ${fix}, or send it back to have the brand name removed. Then approve.`
+    const fix = superAdmin ? 'link the brand below, or refuse it' : 'a super admin links the brand, or send it back to have the brand name removed'
+    return `The owner says this salon is part of a brand: ${fix}. Then approve.`
   }
   return null
 }

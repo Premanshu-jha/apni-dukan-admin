@@ -408,7 +408,6 @@ export function ShopDetail() {
           version={current.version}
           draft={drafts[current.decision] ?? EMPTY_DRAFT}
           prices={shop.type === 'SALON' && !liveRecheck(shop) ? data.salon?.serviceList : undefined}
-          superAdmin={superAdmin}
           check={photos ? { photos, back, others: otherReasons(photos) } : undefined}
           extra={
             current.decision === 'approve' && data.addressRequest

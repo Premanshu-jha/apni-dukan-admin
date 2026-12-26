@@ -154,7 +154,7 @@ test('a brand the owner asked for: Approve waits for the link; the brand is foun
   x.level = { now: null, requested: 'CITY_BRAND', brandName: 'looks  salon', branchName: 'Yapral', brandId: null }
   await signedIn(context, api)
   await page.goto(`/shops/${shop.id as string}`)
-  await expect(page.getByText('The owner says this salon is part of a brand: link the brand below, or send it back to have the brand name removed. Then approve.')).toBeVisible()
+  await expect(page.getByText('The owner says this salon is part of a brand: link the brand below, or refuse it. Then approve.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled()
   const brand = page.getByRole('region', { name: 'Kind and brand' })
   await expect(brand).toContainText('The owner wrote: looks salon, branch Yapral')
@@ -175,25 +175,53 @@ test('a brand the owner asked for: Approve waits for the link; the brand is foun
   await page.getByRole('dialog').getByRole('button', { name: 'Approve' }).click()
   await expect(page.getByText('Approved. The business is live now.')).toBeVisible()
 
-  // Approved as a brand's: it can't be left without one, so no "Take it off"; another, new brand is added and linked
+  // Another, new brand is added and linked
   await brand.getByRole('button', { name: 'Change the brand' }).click()
-  await expect(sheet.getByRole('button', { name: 'Take it off Looks Salon' })).toHaveCount(0)
   await sheet.getByLabel("The brand's name").fill('Green Trends')
   await sheet.getByRole('button', { name: /Add “Green Trends” as a new brand and link it/ }).click()
   await expect(page.getByText('Linked to Green Trends.')).toBeVisible()
   expect(api.brands.map((b) => [b.name, b.branches])).toEqual([['Looks Salon', 4], ['Green Trends', 1]])
 })
 
-test('a link that is not a level yet can be taken off', async ({ page, context, api }) => {
+test('a linked brand is taken off, with no level: asked once, sent once, the owner told; a colleague first is said', async ({ page, context, api }) => {
+  await page.setViewportSize({ width: 360, height: 640 })
   api.brands = [{ id: 'brand-1', name: 'Looks Salon', branches: 4 }]
   const shop = api.addShop({ name: 'Looks Yapral', type: 'SALON' })
-  api.extra.get(shop.id as string)!.level = { now: null, requested: null, brandName: 'Looks Salon', branchName: null, brandId: 'brand-1' }
+  const x = api.extra.get(shop.id as string)!
+  x.level = { now: 'BIG_BRAND', requested: null, brandName: 'Looks Salon', branchName: null, brandId: 'brand-1' }
+  api.slow.set('/no-brand', 500)
   await signedIn(context, api)
   await page.goto(`/shops/${shop.id as string}`)
-  await page.getByRole('region', { name: 'Kind and brand' }).getByRole('button', { name: 'Change the brand' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Take it off Looks Salon' }).click()
-  await expect(page.getByText('No longer linked to Looks Salon.')).toBeVisible()
-  expect(body(api, '/brand')).toEqual({ version: 3, brandId: null })
+  const brand = page.getByRole('region', { name: 'Kind and brand' })
+  await brand.getByRole('button', { name: 'Take the brand off' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Take the brand off?' })
+  await expect(sheet).toContainText('Customers see Looks Yapral without a brand name (not as Looks Salon).')
+  await expect(sheet).not.toContainText('level')
+  await sheet.getByRole('button', { name: 'Yes, take it off' }).dblclick()
+  await expect(page.getByText('The brand is taken off. The owner is told.')).toBeVisible()
+  await expect(brand).toContainText('Not part of a brand.')
+  expect(api.calls.filter((c) => c.path.endsWith('/no-brand')).map((c) => c.body)).toEqual([{ version: 3 }])
+  expect(await fits(page)).toBe(true)
+
+  // Asked for a brand again, and a colleague changes the shop while the sheet is open
+  x.level = { now: null, requested: 'CITY_BRAND', brandName: 'Looks', branchName: null, brandId: null }
+  await page.reload()
+  await brand.getByRole('button', { name: 'Refuse the brand' }).click()
+  shop.version = 9
+  await page.getByRole('button', { name: 'Yes, refuse it' }).click()
+  await expect(page.getByText('This business changed since you opened it', { exact: false })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(x.level.requested).toBe('CITY_BRAND')
+  await page.getByRole('button', { name: 'Reload' }).click()
+
+  // Offline: the sheet stays and says so; trying again works
+  await page.route(/\/no-brand$/, (route) => (route.request().method() === 'OPTIONS' ? route.fallback() : route.abort('internetdisconnected')))
+  await brand.getByRole('button', { name: 'Refuse the brand' }).click()
+  await page.getByRole('button', { name: 'Yes, refuse it' }).click()
+  await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible()
+  await page.unroute(/\/no-brand$/)
+  await page.getByRole('button', { name: 'Yes, refuse it' }).click()
+  await expect(page.getByText('The brand is refused. The owner is told.')).toBeVisible()
 })
 
 test('an older backend sends none of this: the page is as before', async ({ page, context, api }) => {
@@ -266,17 +294,65 @@ test("the backend's refusal (SUPER_ADMIN_ONLY: the role changed while the page w
   expect(x.level.brandId).toBeNull()
 })
 
-test('a field agent is told what to do about a price that looks wrong, without naming a button they do not have', async ({ page, context, api }) => {
+test('a field agent asks the owner about any listed price from the Approve sheet; Enter sends the question, never the approval', async ({ page, context, api }) => {
+  await page.setViewportSize({ width: 360, height: 640 })
   const shop = api.addShop({ name: 'Shine Salon', type: 'SALON', assignedTo: asha })
+  api.slow.set('/ask', 500)
   await signedIn(context, api, 'ADMIN')
   api.user = { ...api.user, id: asha.id }
   await page.goto(`/shops/${shop.id as string}`)
   await page.getByRole('button', { name: 'Approve', exact: true }).click()
   const sheet = page.getByRole('dialog')
-  await expect(sheet).toContainText("Don't approve yet: cancel, then Send back with a note naming the price, or call the owner.")
-  await expect(sheet).not.toContainText('Ask about this price')
-  await sheet.getByRole('button', { name: 'Cancel' }).click()
-  await expect(page.getByRole('button', { name: 'Send back', exact: true })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Call owner' })).toBeVisible()
+  const prices = sheet.getByRole('list', { name: 'Prices' })
+  await prices.getByRole('button', { name: 'Ask about this price: Hair colour' }).click()
+  const field = sheet.getByLabel('What should Hair colour cost? (₹)')
+  await expect(field).toBeFocused()
+  await field.fill('800')
+  await expect(sheet.getByText('That is the price now.')).toBeVisible()
+  await expect(sheet.getByRole('button', { name: 'Send the question' })).toBeDisabled()
+  await field.fill('80')
+  await expect(sheet).toContainText('The owner reads: "We think Hair colour ₹800 is typed wrong. Change it to ₹80?"')
+  await field.press('Enter')
+  await field.press('Enter')
+  await expect(prices).toContainText('Asked: change it to ₹80? Waiting for the owner')
+  const asks = api.calls.filter((c) => c.path.endsWith('/ask'))
+  expect(asks.map((c) => [c.path, c.body])).toEqual([[`/api/v1/admin/price-groups/${shop.id as string}/prices/${shop.id as string}-s2/ask`, { pricePaise: 8000 }]])
+  expect(api.calls.filter((c) => c.path.endsWith('/approve'))).toHaveLength(0)
+  await expect(prices.getByRole('button', { name: 'Ask a different price: Hair colour' })).toBeVisible()
+  expect(await fits(page)).toBe(true)
+
+  // Offline: what was typed stays; the price changed meanwhile: said on the box
+  await page.route(/\/ask$/, (route) => (route.request().method() === 'OPTIONS' ? route.fallback() : route.abort('internetdisconnected')))
+  await prices.getByRole('button', { name: 'Ask about this price: Haircut' }).click()
+  await sheet.getByLabel('What should Haircut cost? (₹)').fill('200')
+  await sheet.getByRole('button', { name: 'Send the question' }).click()
+  await expect(prices.getByRole('alert')).toContainText('may or may not have happened')
+  await expect(sheet.getByLabel('What should Haircut cost? (₹)')).toHaveValue('200')
+  await page.unroute(/\/ask$/)
+  const list = (api.extra.get(shop.id as string)!.salon as { serviceList: Array<{ pricePaise: number }> }).serviceList
+  list[0].pricePaise = 20000
+  await sheet.getByRole('button', { name: 'Send the question' }).click()
+  await expect(prices).toContainText('₹200')
+  await expect(prices).toContainText('is its price already')
+
+  // Approving is as before
+  await sheet.getByLabel('The same person as on our call or video').check()
+  await sheet.getByLabel('I looked at the prices').check()
+  await sheet.getByRole('button', { name: 'Approve' }).click()
+  await expect(page.getByText('Approved. The business is live now.')).toBeVisible()
 })
 
+test('the prices that cannot be read still show on the Approve sheet, with why and Try again', async ({ page, context, api }) => {
+  const shop = api.addShop({ name: 'Shine Salon', type: 'SALON' })
+  api.checks.on = false
+  await signedIn(context, api)
+  await page.goto(`/shops/${shop.id as string}`)
+  await page.getByRole('button', { name: 'Approve', exact: true }).click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByRole('list', { name: 'Prices' })).toContainText('Hair colour')
+  await expect(sheet).toContainText("Can't ask about a price just now")
+  await expect(sheet.getByRole('button', { name: /Ask about this price/ })).toHaveCount(0)
+  api.checks.on = true
+  await sheet.getByRole('button', { name: 'Try again' }).click()
+  await expect(sheet.getByRole('button', { name: 'Ask about this price: Hair colour' })).toBeVisible()
+})
