@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { adminApi, useCheckCounts, useWorkPhotos } from '../../api/admin'
+import { adminApi, useWorkPhotos } from '../../api/admin'
 import type { PhotoDecision, TeamPhoto } from '../../api/types'
 import { Photo } from '../../components/Photo'
 import { Banner, Button, Card, Chip, EmptyState, Pill } from '../../components/ui'
 import { dateTimeIst, howLong } from '../../lib/time'
 import { ActSheet, failureText, isOver, Reasons } from './ActSheet'
-import { Loaded, More, SalonLink, useOutcome } from './common'
+import { Capped, Loaded, SalonLink, useOutcome } from './common'
 import { PHOTO_DONE, PHOTO_REFUSALS, REPORT_WORDS, reasonText, WHY_PERSON } from './words'
 
 export type Asking = { photo: TeamPhoto; what: PhotoDecision | 'LOCK' }
@@ -30,7 +30,6 @@ export function Photos() {
 
 function PhotoList({ which }: { which: 'photos' | 'taken-off' }) {
   const list = useWorkPhotos(which)
-  const counts = useCheckCounts()
   const [asking, setAsking] = useState<Asking | null>(null)
   const outcome = useOutcome(() => setAsking(null))
   return (
@@ -42,7 +41,11 @@ function PhotoList({ which }: { which: 'photos' | 'taken-off' }) {
             <EmptyState title={which === 'photos' ? 'Nothing to decide' : 'Nothing taken off'} body={which === 'photos' ? 'No photo is waiting for us.' : 'No photo was taken off in the last 30 days.'} />
           ) : (
             <>
-              {which === 'photos' && <More shown={photos.length} total={counts.data?.photos} />}
+              {which === 'photos' ? (
+                <Capped shown={photos.length} which="50 due soonest" />
+              ) : (
+                <Capped shown={photos.length} which="latest 50 taken off" after="Older ones aren't listed." />
+              )}
               <ul aria-label="Work photos" className="flex flex-col gap-2">
                 {photos.map((p) => (
                   <li key={p.id}>

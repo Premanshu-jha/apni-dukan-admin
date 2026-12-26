@@ -5,7 +5,7 @@ import { Button, Card, EmptyState, Pill, TextArea } from '../../components/ui'
 import { CATEGORY_LABELS } from '../../lib/labels'
 import { dateIst, dateTimeIst } from '../../lib/time'
 import { ActSheet } from './ActSheet'
-import { Decisions, Loaded, SalonLink, useOutcome } from './common'
+import { Capped, Decisions, Loaded, SalonLink, useOutcome } from './common'
 import { WOMEN_STATE } from './words'
 
 export type WomenAsk = { item: TeamWomen; what: 'hide' | 'back' | 'off' }
@@ -32,7 +32,7 @@ export function Women() {
                   </li>
                 ))}
               </ul>
-              {items.length >= 50 && <p className="text-sm text-muted">The first 50 are shown. The others come up as these are decided.</p>}
+              <Capped shown={items.length} which="first 50: hidden ones, waiting longest, come before those taken off" />
             </>
           )
         }

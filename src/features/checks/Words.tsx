@@ -1,16 +1,15 @@
 import { useState } from 'react'
-import { adminApi, useCheckCounts, usePageWords } from '../../api/admin'
+import { adminApi, usePageWords } from '../../api/admin'
 import type { TeamWords } from '../../api/types'
 import { Button, Card, EmptyState } from '../../components/ui'
 import { dateTimeIst, howLong } from '../../lib/time'
 import { ActSheet, Reasons } from './ActSheet'
-import { Loaded, More, SalonLink, useOutcome } from './common'
+import { Capped, Loaded, SalonLink, useOutcome } from './common'
 import { WHY_PERSON, WORDS_REFUSALS } from './words'
 
 /** Owners' own words for their page that a person must decide on. */
 export function Words() {
   const list = usePageWords()
-  const counts = useCheckCounts()
   const [asking, setAsking] = useState<{ item: TeamWords; yes: boolean } | null>(null)
   const outcome = useOutcome(() => setAsking(null))
   return (
@@ -22,7 +21,7 @@ export function Words() {
             <EmptyState title="Nothing to decide" body="No owner's words are waiting for us." />
           ) : (
             <>
-              <More shown={items.length} total={counts.data?.words} />
+              <Capped shown={items.length} which="oldest 50" />
               <ul aria-label="Owners' words" className="flex flex-col gap-2">
                 {items.map((w) => (
                   <li key={w.id}>

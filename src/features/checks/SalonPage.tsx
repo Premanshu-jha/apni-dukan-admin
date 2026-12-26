@@ -3,7 +3,7 @@ import { useParams } from 'react-router'
 import { useSalonDecisions, useSalonWomenStaff, useSalonWorkPhotos } from '../../api/admin'
 import { isApiError } from '../../api/errors'
 import { EmptyState, Page } from '../../components/ui'
-import { Decisions, Loaded, useOutcome } from './common'
+import { Capped, Decisions, Loaded, useOutcome } from './common'
 import { PhotoItem, PhotoSheet, type Asking } from './Photos'
 import { WomenItem, WomenSheet, type WomenAsk } from './Women'
 
@@ -47,7 +47,14 @@ export function SalonPageSection({ shopId }: { shopId: string }) {
         }
       </Loaded>
       <h3 className="text-sm font-semibold">What we decided</h3>
-      <Loaded query={decisions}>{(items) => (items.length === 0 ? <p className="text-sm text-muted">Nothing yet.</p> : <Decisions items={items} />)}</Loaded>
+      <Loaded query={decisions}>{(items) => (items.length === 0 ? (
+        <p className="text-sm text-muted">Nothing yet.</p>
+      ) : (
+        <>
+          <Decisions items={items} />
+          <Capped shown={items.length} which="latest 50" after="Older ones aren't listed." />
+        </>
+      ))}</Loaded>
       {asking && <PhotoSheet asking={asking} onClose={() => setAsking(null)} onDone={outcome.done} onOver={outcome.over} />}
       {womenAsk && <WomenSheet asking={womenAsk} onClose={() => setWomenAsk(null)} onDone={outcome.done} onOver={outcome.over} />}
     </section>

@@ -1,16 +1,15 @@
 import { useState } from 'react'
-import { adminApi, useCheckCounts, useLandlines } from '../../api/admin'
+import { adminApi, useLandlines } from '../../api/admin'
 import type { NumberToCall } from '../../api/types'
 import { Button, Card, EmptyState } from '../../components/ui'
 import { telUrl } from '../../lib/links'
 import { dateTimeIst, howLong } from '../../lib/time'
 import { ActSheet } from './ActSheet'
-import { Loaded, More, SalonLink, useOutcome } from './common'
+import { Capped, Loaded, SalonLink, useOutcome } from './common'
 
 /** Landlines an owner wants customers to call: they can't get a code, so we call once. */
 export function Numbers() {
   const list = useLandlines()
-  const counts = useCheckCounts()
   const [asking, setAsking] = useState<{ item: NumberToCall; theirs: boolean } | null>(null)
   const outcome = useOutcome(() => setAsking(null))
   return (
@@ -23,7 +22,7 @@ export function Numbers() {
           ) : (
             <>
               <p className="text-sm text-muted">Call once. Ask if it is the salon's number, then say so here.</p>
-              <More shown={items.length} total={counts.data?.numbers} />
+              <Capped shown={items.length} which="oldest 50" />
               <ul aria-label="Numbers to call" className="flex flex-col gap-2">
                 {items.map((n) => {
                   // A landline with its STD code starts with 0; a tel link takes it as it is

@@ -186,7 +186,7 @@ export function DecisionSheet({
             </ul>
             <p className="text-sm text-muted">
               One looks typed wrong (₹2,000 for ₹200)? Don&apos;t approve yet:{' '}
-              {superAdmin ? 'cancel, and use Ask about this price under Price group, or call the owner.' : 'cancel, and call the owner to correct it.'} Only the owner changes a price.
+              {superAdmin ? 'cancel, and use Ask about this price under Price group, or call the owner.' : 'cancel, then Send back with a note naming the price, or call the owner.'} Only the owner changes a price.
             </p>
             <label className="flex min-h-12 items-center gap-3 rounded-xl border border-line px-3">
               <input

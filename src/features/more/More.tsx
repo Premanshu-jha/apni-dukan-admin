@@ -42,6 +42,20 @@ export function More() {
   // "Salon checks" (the same people; an older backend answers 404: no link)
   const salonChecks = useChecksWaiting(cardsMine, me.adminRole === 'SUPER_ADMIN')
   const cardsWaiting = (reported.data?.total ?? 0) + (checks.data?.checks.length ?? 0)
+  // "Salon checks" goes above the notification help while something waits, else with the other rows
+  const checksRow = cardsMine && !(isApiError(salonChecks.counts.error) && salonChecks.counts.error.status === 404) && (
+    <Link
+      to="/salon-checks"
+      className="flex min-h-12 items-center justify-between rounded-xl border border-line bg-surface px-4 font-semibold hover:bg-raised"
+    >
+      <span>Salon checks</span>
+      <span className="flex items-center gap-2">
+        {salonChecks.total !== undefined && salonChecks.total > 0 && <Pill tone="bad">{badgeText(salonChecks.total)} to decide</Pill>}
+        <span aria-hidden>›</span>
+      </span>
+    </Link>
+  )
+  const checksWait = (salonChecks.total ?? 0) > 0
   return (
     <Page title="More">
       <Card className="flex flex-col gap-1">
@@ -53,6 +67,7 @@ export function More() {
           </Pill>
         </div>
       </Card>
+      {checksWait && checksRow}
       <NotificationsCard />
       <WalkInWhatsAppStatus />
       {kirana.length > 0 && (
@@ -67,18 +82,7 @@ export function More() {
           </span>
         </Link>
       )}
-      {cardsMine && !(isApiError(salonChecks.counts.error) && salonChecks.counts.error.status === 404) && (
-        <Link
-          to="/salon-checks"
-          className="flex min-h-12 items-center justify-between rounded-xl border border-line bg-surface px-4 font-semibold hover:bg-raised"
-        >
-          <span>Salon checks</span>
-          <span className="flex items-center gap-2">
-            {salonChecks.total !== undefined && salonChecks.total > 0 && <Pill tone="bad">{badgeText(salonChecks.total)} to decide</Pill>}
-            <span aria-hidden>›</span>
-          </span>
-        </Link>
-      )}
+      {!checksWait && checksRow}
       {cardsMine && !(isApiError(reported.error) && reported.error.status === 404) && (
         <Link
           to="/salon-cards"

@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { adminApi, useCheckCounts, usePaidMore } from '../../api/admin'
+import { adminApi, usePaidMore } from '../../api/admin'
 import type { PriceCheckStep, PriceSalon } from '../../api/types'
 import { Button, Card, EmptyState, Pill, TextArea } from '../../components/ui'
 import { rupees } from '../../lib/salon'
 import { dateIst, dateTimeIst } from '../../lib/time'
 import { ActSheet } from './ActSheet'
-import { Decisions, Loaded, More, SalonLink, useOutcome } from './common'
+import { Decisions, Capped, Loaded, SalonLink, useOutcome } from './common'
 import { PAID_MORE_QUESTION } from './words'
 
 const STEP: Record<PriceCheckStep, { button: string; title: string; body: string; done: string }> = {
@@ -22,7 +22,6 @@ const STEP: Record<PriceCheckStep, { button: string; title: string; body: string
 /** Salons where several customers say they paid more than their booking said. A question, never proof. */
 export function Prices() {
   const list = usePaidMore()
-  const counts = useCheckCounts()
   const [asking, setAsking] = useState<{ item: PriceSalon; step: PriceCheckStep } | null>(null)
   const outcome = useOutcome(() => setAsking(null))
   return (
@@ -35,7 +34,7 @@ export function Prices() {
           ) : (
             <>
               <p className="text-sm text-muted">Customers' answers, not proof: ask the owner. Nothing happens to a salon by itself, and nobody is named.</p>
-              <More shown={items.length} total={counts.data?.prices} />
+              <Capped shown={items.length} which="50 with the most yes answers" />
               <ul aria-label="Prices to ask about" className="flex flex-col gap-2">
                 {items.map((s) => (
                   <li key={s.shopId}>

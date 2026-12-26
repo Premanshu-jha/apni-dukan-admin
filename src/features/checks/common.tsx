@@ -2,7 +2,7 @@ import { useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { keys } from '../../api/admin'
-import { isApiError } from '../../api/errors'
+import { explain, isApiError } from '../../api/errors'
 import type { Decided } from '../../api/types'
 import { useAdmin } from '../../app/guards'
 import { Banner, ErrorState, Loading } from '../../components/ui'
@@ -14,7 +14,7 @@ import { DECIDED_ABOUT, DECISION_WORDS, reasonText } from './words'
 
 /** An older backend has no such call. */
 export const missing = (e: unknown) => isApiError(e) && e.status === 404
-export const readError = (e: unknown) => (missing(e) ? 'The backend needs its update before this page works.' : failureText(e))
+export const readError = (e: unknown) => (missing(e) ? 'The backend needs its update before this page works.' : isApiError(e, 'SUPPORT_ONLY') ? failureText(e) : explain(e))
 
 /** Loading, error (with Try again), and "this may be out of date" over what was read before. */
 export function Loaded<T>({ query, children }: { query: UseQueryResult<T>; children: (data: T) => ReactNode }) {
@@ -22,7 +22,7 @@ export function Loaded<T>({ query, children }: { query: UseQueryResult<T>; child
   if (query.data === undefined) return <ErrorState message={readError(query.error)} onRetry={() => void query.refetch()} />
   return (
     <>
-      {query.isError && <Banner tone="warn">Couldn't refresh: {failureText(query.error)} This may be out of date.</Banner>}
+      {query.isError && <Banner tone="warn">Couldn't refresh: {readError(query.error)} This may be out of date.</Banner>}
       {children(query.data)}
     </>
   )
@@ -70,12 +70,15 @@ export function SalonLink({ shopId, name, code }: { shopId: string; name: string
   )
 }
 
-/** "Showing the first 50 of 63": the backend sends at most 50 of a list, without pages. */
-export function More({ shown, total }: { shown: number; total: number | undefined }) {
-  if (total === undefined || total <= shown || shown < 50) return null
+/** The backend sends at most 50 of a list, without pages yet. */
+export const AT_MOST = 50
+
+/** Says so under a list that came full. `which` follows the order the backend sends that list in. */
+export function Capped({ shown, which, after = 'More appear as you decide these.' }: { shown: number; which: string; after?: string }) {
+  if (shown < AT_MOST) return null
   return (
     <p className="text-sm text-muted">
-      Showing the {shown} most urgent of {total}. The others come up as these are decided.
+      Showing the {which}. {after}
     </p>
   )
 }

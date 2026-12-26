@@ -4,7 +4,7 @@ import type { CountedService, TeamPriceGroup } from '../../api/types'
 import { Card } from '../../components/ui'
 import { rupees } from '../../lib/salon'
 import { dateTimeIst } from '../../lib/time'
-import { Loaded, useOutcome } from './common'
+import { Capped, Loaded, useOutcome } from './common'
 import { AskPriceSheet, GroupFacts } from './GroupFacts'
 import { groupWords } from './words'
 
@@ -73,6 +73,7 @@ function Past({ data }: { data: TeamPriceGroup }) {
               </li>
             ))}
           </ul>
+          <Capped shown={data.history.length} which="latest 50" after="Older ones aren't listed." />
         </div>
       )}
     </>
