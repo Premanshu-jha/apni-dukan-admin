@@ -86,9 +86,11 @@ reviews walk the list against the code.
 | Refunds failing (salon plans): Paid back by hand | `/payments/refunds` | Super admin |
 | Tickets: mine (Waiting on us / on them / Resolved); super admins: everyone's, Unassigned, by person | `/tickets?view=OPEN&who=` | Support people, super admin |
 | A ticket: topic, the visit and its salon, voice messages, older messages, the chat's lines; who asked (account, business, latest bookings, "Reads: <language>"), the conversation, reply / Send & resolve, Close without reply, Give to someone else | `/tickets/:id` | Support people (their own), super admin |
-| Salon checks: Photos (to decide, taken off), Words, Women staff, Numbers (landlines to call), Paid more, and Price group (super admins) | `/salon-checks/:tab` | Support people, super admin |
-| One salon's page checks: its women-staff ticks, work photos and what we decided (from a ticket's visit) | `/salon-checks/salon/:shopId` | Support people, super admin |
-| A salon's business page: its price group with ask-the-owner, and the same page checks | `/shops/:id` | Super admin |
+| Salon checks: Find a salon by its code; Photos (to decide, taken off), Words, Women staff, Numbers (landlines to call, whose online bookings stop soonest first, with the day), Paid more, and Price group (super admins). Lists come 50 at a time ("Show more") | `/salon-checks/:tab` | Support people, super admin |
+| One salon: its number for customers ("The owner asked: take the number off", with a required note), what its page says, women-staff ticks, work photos and what we decided (from a ticket's visit or business line, or by code) | `/salon-checks/salon/:shopId` | Support people, super admin |
+| A salon's business page: its price group with ask-the-owner, the same number and page checks, and Refuse / Take off a brand | `/shops/:id` | Super admin |
+| The Approve sheet: "Ask about this price" on every listed service (the owner answers in the app) | `/shops/:id` | Super admin, the assigned field agent |
+| A ticket from an email whose sender isn't proven: "Send this answer by hand" (copy the text, send it within 24 hours, "I sent it") | `/tickets/:id` | Support people (their own), super admin |
 | Strikes: a customer's strikes | `/support` | Super admin |
 | Team: members (Edit, Move waiting checks, Remove) and Coverage (pincode → agents) | `/team`, `/team?view=coverage` | Super admin |
 | Add or edit a member: phone, email, name, role, designation, pincodes (chips) | `/team/new`, `/team/:id` | Super admin |
@@ -320,7 +322,7 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
   or the check left to us (the soonest due first; put back, take off with a reason, can't tell, false report, lock) and
   those taken off in the last 30 days; owners' own words; "Women staff" hidden or taken off; landlines to call once;
   salons where customers say they paid more (asked, explained, look again in 30 days). One salon's page is reached from
-  a ticket's visit, or its business page.
+  a ticket's visit or business line, its business page, or **Find a salon by its code**.
 - **Price groups** (super admins): owners' notes 20 a page (the group is right, or change the group), and on a salon's
   business page the group, the services that count, where it moves next and its history. A price is never changed by us:
   "Ask about this price" sends the owner a question, and only their yes changes it.
@@ -331,7 +333,17 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 - **Inside photos are 1 to 3**; a salon with more keeps them and customers see the first 3.
 - **Salon cards:** no ads to new people and no links on cards any more.
 - While something waits, **Salon checks** is above the notification help on More.
-- Each list comes 50 at most (no next page yet) and says which 50 when it is full.
+- Each list comes 50 at a time, with "Show more"; after a decision they are read again from the first page. The price
+  group's history says it is the latest 50.
+- **A salon's number and page texts** for support: what customers see, what waits, the ready line or own words, known
+  for, good to know, women staff and landmark. **"The owner asked: take the number off"** (a required note; new online
+  bookings stop at once; `NUMBER_CHANGED` is explained).
+- **Numbers to call** say which salons lose online bookings, and the day; the soonest are first.
+- **Ask about any listed price** on the Approve sheet, for super admins and the assigned field agent.
+- **Refuse the brand / Take the brand off** (super admins), with nothing about levels sent to the owner. It replaces
+  "Take it off" in the link sheet.
+- **A ticket from an email whose sender isn't proven** shows "Send this answer by hand" on top: the text to copy, by
+  when, then "I sent it".
 - With an older backend, More shows no Salon checks link and the pages say the backend needs its update.
 
 ### Unreleased — came late
