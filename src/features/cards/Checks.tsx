@@ -34,7 +34,7 @@ export function Checks() {
 
   const takenOff = () => {
     setAsking(null)
-    setNotice({ tone: 'warn', text: 'We took a card with the same picture, words or link off. Put that back first, from the Taken off tab.' })
+    setNotice({ tone: 'warn', text: 'We took a card with the same picture or words off. Put that back first, from the Taken off tab.' })
     void qc.invalidateQueries({ queryKey: keys.cardChecks })
   }
 

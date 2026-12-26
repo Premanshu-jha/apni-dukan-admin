@@ -1797,8 +1797,7 @@ export interface WhatsAppHold {
  * Salons' own cards (backend AdminSalonCardController; support people and super admins). A card is what goes out with a
  * salon's next-visit reminder or birthday wish: a ready design or the owner's own picture (design 0), words, a link.
  */
-/** NEW_PEOPLE: the salon's ad to people nearby who haven't booked it. */
-export type CardKind = 'NEXT_VISIT' | 'BIRTHDAY' | 'NEW_PEOPLE'
+export type CardKind = 'NEXT_VISIT' | 'BIRTHDAY'
 export type CardOffReason = 'PICTURE' | 'WORDS' | 'LINK' | 'RULES'
 export type CardPart = 'PICTURE' | 'WORDS'
 
@@ -1814,7 +1813,8 @@ export interface TeamCard {
   words: string | null
   photoUrl: string | null
   madeWithAi: boolean
-  link: { site: string; page: string; url: string } | null
+  /** Cards have had no link since the ads went (backend V308): always null. */
+  link: null
   /** The salon's card of this kind now; false: an earlier one, still in messages sent. */
   current: boolean
   /** The owner has it on. */
@@ -1891,4 +1891,175 @@ export interface TeamChecks {
   limitReached: boolean
   /** CREDIT, KEY or MODEL while the AI refuses our account. */
   problem: string | null
+}
+
+/*
+ * "Salon checks" (backend AdminSalonPageController, support people and super admins) and price groups
+ * (AdminPriceGroupController, super admins only). Field names are the backend's records'.
+ */
+
+/** How much waits; `womenStaff` counts the hidden ones only. Price group notes are counted by their own list. */
+export interface CheckCounts {
+  photos: number
+  words: number
+  womenStaff: number
+  numbers: number
+  prices: number
+}
+
+export type WorkPhotoState = 'CHECKING' | 'ON' | 'REFUSED' | 'HIDDEN'
+export type PhotoReportReason = 'NUDITY_OR_FAKE' | 'UNDER_18' | 'ME' | 'NOT_THEIRS' | 'OTHER'
+export type PhotoDecision = 'BACK' | 'FALSE_REPORT' | 'OFF' | 'CANT_TELL'
+
+/** Who told us what about a photo: for our team only, never for the owner. */
+export interface PhotoReport {
+  userId: string
+  name: string | null
+  reason: PhotoReportReason
+  at: string
+  /** This report hid it. */
+  hid: boolean
+  /** An earlier report of this person was false, so this one hid nothing. */
+  falseBefore: boolean
+}
+
+export interface TeamPhoto {
+  id: string
+  shopId: string
+  salonName: string
+  shopCode: number
+  /** Null when the salon doesn't offer it any more. */
+  serviceName: string | null
+  /** Null when `covered` (POST show gives it) or locked away. */
+  url: string | null
+  covered: boolean
+  state: WorkPhotoState
+  check: TeamCheck['why'] | null
+  refusal: string | null
+  reports: PhotoReport[]
+  reply: string | null
+  repliedAt: string | null
+  since: string | null
+  dueBy: string | null
+}
+
+export interface TeamWords {
+  id: string
+  shopId: string
+  salonName: string
+  shopCode: number
+  words: string
+  why: TeamCheck['why']
+  since: string
+}
+
+export type WomenStaffState = 'ON' | 'OFF' | 'HIDDEN' | 'STOPPED'
+
+/** One decision of our team about a salon's page. */
+export interface Decided {
+  about: string
+  item: string | null
+  decision: string
+  /** Null for somebody who left the team. */
+  byName: string | null
+  note: string | null
+  at: string
+}
+
+export interface TeamWomen {
+  shopId: string
+  salonName: string
+  category: SalonCategory
+  state: WomenStaffState
+  women: Array<{ staffId: string; name: string; saidYesAt: string }>
+  /** What we were told; never who said it. */
+  complaint: string | null
+  hiddenAt: string | null
+  reply: string | null
+  repliedAt: string | null
+  decisions: Decided[]
+}
+
+/** A landline to call once. */
+export interface NumberToCall {
+  shopId: string
+  salonName: string
+  shopCode: number
+  number: string
+  since: string
+}
+
+export type PriceCheckStep = 'ASKED' | 'EXPLAINED' | 'LATER'
+
+/** A salon where several customers say they paid more. Who said it is never sent. */
+export interface PriceSalon {
+  shopId: string
+  salonName: string
+  shopCode: number
+  people: number
+  yes: number
+  answers: number
+  askedAt: string | null
+  visits: Array<{ bookingId: string; bookingNo: string; startsAt: string; pricePaise: number; services: string }>
+  earlier: Decided[]
+}
+
+export type PriceGroup = 'POCKET' | 'MID' | 'HIGHER'
+
+export interface CountedService {
+  serviceId: string
+  serviceName: string
+  pricePaise: number
+  priceIsFrom: boolean
+  /** The group this price alone would give. */
+  group: PriceGroup
+  ranges: { midFromPaise: number; higherFromPaise: number }
+}
+
+export interface PriceGroupView {
+  now: PriceGroup | null
+  live: boolean
+  counted: CountedService[]
+  next: { group: PriceGroup | null; on: string } | null
+  missing: string[]
+  bridalOnly: boolean
+  correctsUntil: string | null
+  levelsGone: boolean
+  /** Questions of ours that wait for the owner's yes or no. */
+  suggestions: Array<{ id: string; serviceId: string; serviceName: string; pricePaise: number; suggestedPaise: number }>
+  note: { words: string; at: string; answer: 'RIGHT' | 'CORRECTED' | null; reason: string | null } | null
+}
+
+export interface TeamPriceGroup {
+  shopId: string
+  salonName: string
+  priceGroup: PriceGroupView
+  history: Array<{ kind: 'FIRST' | 'FOLLOWED' | 'MOVED' | 'CORRECTED'; from: PriceGroup | null; to: PriceGroup | null; byName: string | null; reason: string | null; at: string }>
+  suggestions: Array<{
+    id: string
+    serviceId: string
+    serviceName: string
+    oldPaise: number
+    suggestedPaise: number
+    byName: string | null
+    at: string
+    /** Null: waiting. */
+    answer: 'YES' | 'NO' | 'REPLACED' | 'OVER' | null
+    answeredAt: string | null
+  }>
+}
+
+export interface PriceNote {
+  id: string
+  shopId: string
+  salonName: string
+  words: string
+  at: string
+  priceGroup: PriceGroupView
+}
+
+/** 20 a page, the longest waiting first; `total` is all of them. */
+export interface PriceNotes {
+  notes: PriceNote[]
+  total: number
 }

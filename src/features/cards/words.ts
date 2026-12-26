@@ -2,11 +2,10 @@ import type { CardKind, CardOffReason, CardPart, LockedCardPicture, TeamCard, Te
 
 /* What the codes of a salon's card mean, in the team's words (backend part-c: designs, lines, reasons). */
 
-export const KIND_WORDS: Record<CardKind, string> = { NEXT_VISIT: 'Next-visit card', BIRTHDAY: 'Birthday card', NEW_PEOPLE: 'Ad to new people' }
+export const KIND_WORDS: Record<CardKind, string> = { NEXT_VISIT: 'Next-visit card', BIRTHDAY: 'Birthday card' }
 
 const DESIGNS = ["Owner's own picture", 'Poster', 'Chair', 'Arch', 'Quiet', 'Mirror', 'Marigold', 'Vanity', 'Poles', 'Gold']
-const AD_DESIGNS: Record<number, string> = { 20: 'My salon', 21: 'Our prices' }
-export const designName = (n: number) => DESIGNS[n] ?? AD_DESIGNS[n] ?? `Design ${n}`
+export const designName = (n: number) => DESIGNS[n] ?? `Design ${n}`
 
 /** The ready lines as the apps write them in English. */
 const LINES: Record<string, string> = {
@@ -19,8 +18,6 @@ const LINES: Record<string, string> = {
   RELAX: 'Time to relax?',
   WARM: 'Warm wishes',
   YEAR: 'Wishing you a lovely year',
-  NEW_HERE: 'New here? Come and see us.',
-  BOOK_FIRST: 'Book your time before you come.',
 }
 
 /** The words on the card: his own, else the ready line (its code when we don't know it), else none. */
@@ -37,11 +34,9 @@ export const OFF_REASONS: Record<CardOffReason, string> = {
   RULES: 'It is against our rules for cards',
 }
 
-/** The reasons that fit this card (the backend refuses PICTURE, WORDS or LINK for a card without one). */
+/** The reasons that fit this card (the backend refuses PICTURE or WORDS for a card without one, and LINK always). */
 export function offReasons(c: TeamCard): CardOffReason[] {
-  return (['PICTURE', 'WORDS', 'LINK', 'RULES'] as const).filter(
-    (r) => (r !== 'PICTURE' || c.photoUrl !== null) && (r !== 'WORDS' || c.words !== null) && (r !== 'LINK' || c.link !== null),
-  )
+  return (['PICTURE', 'WORDS', 'RULES'] as const).filter((r) => (r !== 'PICTURE' || c.photoUrl !== null) && (r !== 'WORDS' || c.words !== null))
 }
 
 export const PART_WORDS: Record<CardPart, string> = { PICTURE: 'Picture', WORDS: 'Words' }

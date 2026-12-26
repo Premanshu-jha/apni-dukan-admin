@@ -125,18 +125,6 @@ export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamC
       ) : (
         <p className="text-muted">No words.</p>
       )}
-      {card.link && (
-        <p className="[overflow-wrap:anywhere]">
-          <span className="text-muted">Link: </span>
-          {card.link.url.startsWith('https://') ? (
-            <a href={card.link.url} target="_blank" rel="noopener noreferrer" className="text-link underline">
-              {card.link.url}
-            </a>
-          ) : (
-            card.link.url
-          )}
-        </p>
-      )}
       {fineError !== null && <Banner tone="bad">{failure(fineError)}</Banner>}
       {canSayFine && <p className="text-muted">It's fine counts for this card. His other cards stay hidden if they carry something you haven't seen here.</p>}
       <div className="flex flex-wrap gap-2">
@@ -234,7 +222,7 @@ function TakeOffSheet({ card, onClose, onDone }: { card: TeamCard; onClose: () =
     <Sheet open title={`Take off ${card.salonName}'s card?`} onClose={busy ? () => {} : onClose}>
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted">
-          It stops at once everywhere, also in messages already sent. Every card of this salon with the same picture, words or link goes too (for "against our
+          It stops at once everywhere, also in messages already sent. Every card of this salon with the same picture or words goes too (for "against our
           rules": only this one).
         </p>
         <fieldset className="flex flex-col gap-1">
