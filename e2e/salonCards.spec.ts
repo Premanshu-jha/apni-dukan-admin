@@ -32,8 +32,11 @@ test('support: the reported list, a take-off with its reason, and Undo', async (
   const list = page.getByRole('list', { name: 'Reported cards' })
   await expect(list).toContainText('2 reports')
   await expect(list).toContainText('Half price for friends this week')
-  await expect(list.getByRole('img', { name: 'Card photo' })).toBeAttached()
+  // Reported: covered, and nothing of it loads before the tap
+  await expect(list.getByRole('img', { name: 'Card photo' })).toHaveCount(0)
   expect(await page.evaluate(fits)).toBe(true)
+  await list.getByRole('button', { name: 'Show Card photo' }).click()
+  await expect(list.getByRole('img', { name: 'Card photo' })).toBeAttached()
 
   await page.getByRole('button', { name: /^Take off:/ }).click()
   const sheet = page.getByRole('dialog')

@@ -153,6 +153,7 @@ export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { phot
           {p.reply}
         </p>
       )}
+      {unseen && (waiting || off) && <p className="text-muted">Look at the photo before putting it back or calling the report false.</p>}
       <div className="flex flex-wrap gap-2">
         {locked ? (
           <p className="text-muted">Locked away: it can't be put back here.</p>

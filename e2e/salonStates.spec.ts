@@ -129,12 +129,17 @@ interface Act {
 }
 
 const press = (name: string | RegExp) => (page: Page) => page.getByRole('button', { name, exact: typeof name === 'string' }).click()
+/** A reported photo is covered: it is looked at before it can be called fine. */
+const look = (name: RegExp) => async (page: Page) => {
+  await press(/^Show the photo:/)(page)
+  await press(name)(page)
+}
 const salonPage = `/salon-checks/salon/${SHOP}`
 const decided = (api: MockApi) => Object.assign(api.checks.photos[0], { reports: [], check: null })
 const woman = (api: MockApi) => api.checks.women[0]
 
 const ACTS: Act[] = [
-  { name: 'photo: fine', address: '/salon-checks', seed: (a) => void photo(a), open: press(/^Put it back:/), yes: 'Yes, show it', sends: '/decide', done: /the photo is on the page\./, over: decided },
+  { name: 'photo: fine', address: '/salon-checks', seed: (a) => void photo(a), open: look(/^Put it back:/), yes: 'Yes, show it', sends: '/decide', done: /the photo is on the page\./, over: decided },
   {
     name: 'photo: take off', address: '/salon-checks', seed: (a) => void photo(a),
     open: async (p) => {
@@ -146,7 +151,7 @@ const ACTS: Act[] = [
     over: (a) => void Object.assign(a.checks.photos[0], { state: 'REFUSED', reports: [] }),
   },
   { name: "photo: can't tell", address: '/salon-checks', seed: (a) => void photo(a), open: press(/^Can't tell:/), yes: 'Keep it off', sends: '/decide', done: /the photo stays off, with no mark against the salon/, over: decided },
-  { name: 'photo: false report', address: '/salon-checks', seed: (a) => void photo(a), open: press(/^The report was false:/), yes: 'Yes, it was false', sends: '/decide', done: /next reports come to us first/, over: decided },
+  { name: 'photo: false report', address: '/salon-checks', seed: (a) => void photo(a), open: look(/^The report was false:/), yes: 'Yes, it was false', sends: '/decide', done: /next reports come to us first/, over: decided },
   { name: 'photo: lock', address: '/salon-checks', seed: (a) => void photo(a), open: press(/^Lock it:/), yes: 'Yes, lock it', sends: '/lock', done: /locked away/, over: (a) => void (a.checks.photos = []) },
   {
     name: 'photo: put back from taken off', address: '/salon-checks', seed: (a) => void a.checks.takenOff.push(photo(a, { state: 'REFUSED', reports: [] })),

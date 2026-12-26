@@ -76,6 +76,8 @@ test('two reports: whose was false must be ticked; one written down for somebody
   })
   await signedIn(context, api)
   await page.goto('/salon-checks')
+  await expect(page.getByRole('button', { name: /^The report was false:/ })).toBeDisabled()
+  await page.getByRole('button', { name: /^Show the photo:/ }).click()
   await page.getByRole('button', { name: /^The report was false:/ }).click()
   const sheet = page.getByRole('dialog')
   await expect(sheet.getByRole('checkbox')).toHaveCount(2)

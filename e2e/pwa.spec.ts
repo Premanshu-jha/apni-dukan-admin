@@ -57,3 +57,19 @@ test('opened without a connection: the offline page, and "Try again" opens the a
   await page.getByRole('link', { name: 'Try again' }).click()
   await expect(page.getByRole('heading', { name: 'Businesses' })).toBeVisible()
 })
+
+test('the written procedure opens without a connection, and the offline page leads to it', async ({ page, context, api }) => {
+  await atDashboard(page, context, api)
+  await controlled(page)
+  await page.goto('/procedure.html')
+  await expect(page.getByRole('heading', { name: 'Serious photos: what to do (26 December 2026)' })).toBeVisible()
+
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Serious photos: what to do (26 December 2026)' })).toBeVisible()
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Serious photos: what to do' }).click()
+  await expect(page.getByRole('heading', { name: 'B. A nude or sexual picture of an adult, real or faked, without their yes' })).toBeVisible()
+  // Its own style came too
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(10, 31, 68)')
+})
