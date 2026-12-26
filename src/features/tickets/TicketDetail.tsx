@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { adminApi, keys, useOlderMessages, useTicket, useTicketShopPlan, useTicketStats, useAway, useWhatsAppHealth } from '../../api/admin'
 import { ApiError, explain, isApiError, isNetwork } from '../../api/errors'
-import type { SupportVisit, TicketDetail as Detail, WhatsAppDelivery } from '../../api/types'
+import type { RequesterShop, SupportVisit, TicketDetail as Detail, WhatsAppDelivery } from '../../api/types'
 import { useAdmin } from '../../app/guards'
 import { Banner, Button, Card, EmptyState, ErrorState, Loading, Page, Pill, Sheet, TextArea } from '../../components/ui'
 import { readsText } from '../../lib/labels'
@@ -30,8 +30,22 @@ const ACK_LANGUAGE_NAMES: Record<string, string> = { en: 'English', hi: 'Hindi',
 
 /** Longest reply the backend takes (TicketService.REPLY_MAX). */
 const REPLY_MAX = 5000
-/** The salon code in a line of their "Business" profile ("Owner of X (code 1234, salon, …): approved"); else null. */
-const salonCode = (line: string) => /\(code (\d+), salon,/.exec(line)?.[1] ?? null
+/** Who wrote, in words, when the server says they signed in with a salon's account; and the way to that salon's page. */
+function WroteFrom({ shop, number }: { shop: RequesterShop; number: string }) {
+  const who = shop.role === 'OWNER' ? 'the owner of' : shop.role === 'HELPER' ? 'a helper at' : 'on the staff of'
+  return (
+    <div className="flex flex-col gap-1 border-t border-line pt-2 text-sm" data-testid="wrote-from">
+      <p className="[overflow-wrap:anywhere]">
+        Signed in when they wrote: <strong>{who} {shop.salonName}</strong> (salon {shop.shopCode}).
+        {shop.role === 'OWNER' ? '' : " Not the owner: their word isn't enough to take the number off."}
+      </p>
+      <Link to={`/salon-checks/salon/${encodeURIComponent(shop.shopId)}`} state={{ asker: { number, role: shop.role } }} className="min-h-11 py-2 text-link underline">
+        Number and page of salon {shop.shopCode}
+      </Link>
+    </div>
+  )
+}
+
 /** Answers that mean the ticket on screen is out of date: read it again. */
 const STALE_CODES = ['NEW_MESSAGE', 'NOT_YOURS', 'REQUESTER_GONE', 'TICKET_CHANGED', 'WHATSAPP_OFF', 'NOT_FAILED', 'RECIPIENT_CHANGED', 'WHATSAPP_OPTED_OUT']
 
@@ -715,6 +729,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             <p className="text-xs text-muted">Read only. Payment questions you can't answer from this: give the ticket to a super admin.</p>
           </div>
         )}
+        {d.requesterShop?.shopType === 'SALON' && <WroteFrom shop={d.requesterShop} number={t.number} />}
         {d.profile.map((s) => (
           <div key={s.title} className="flex flex-col gap-1 border-t border-line pt-2">
             <h3 className="text-sm font-semibold text-muted">{s.title}</h3>
@@ -730,11 +745,6 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
                     </>
                   ) : (
                     l
-                  )}
-                  {salonCode(l) && (
-                    <Link to={`/salon-checks?code=${salonCode(l)}`} className="block min-h-11 py-2 text-link underline">
-                      Number and page of salon {salonCode(l)}
-                    </Link>
                   )}
                 </li>
               ))}
@@ -801,7 +811,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             )}
             {m.about && <p className="text-sm text-muted [overflow-wrap:anywhere]">Opened from: {screenName(m.aboutApp ?? t.source, m.about)}</p>}
             {m.body && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</p>}
-            <MessageFiles files={(m.files ?? []).map((f) => (lockedIds.includes(f.id) ? { ...f, removed: true, locked: true, url: null } : f))} covered={m.direction === 'IN'} onLock={setLocking} removedNote="removed (6 months after the ticket was resolved or last written on, or their account was deleted)" />
+            <MessageFiles files={(m.files ?? []).map((f) => (lockedIds.includes(f.id) ? { ...f, removed: true, locked: true, url: null } : f))} covered={m.direction !== 'OUT'} onLock={setLocking} removedNote="removed (6 months after the ticket was resolved or last written on, or their account was deleted)" />
             {m.attachments > 0 && (
               <p className="text-xs text-muted">
                 📎 {m.attachments} {(m.files ?? []).length > 0 ? 'more ' : ''}{m.attachments === 1 ? 'file' : 'files'} only in the email: open it in the support Gmail inbox.

@@ -1254,3 +1254,9 @@ pages" first):
     sign-out, no-reload navigation), and new rows for weak networks, search by "#1042" and "+91", long names,
     shops with no photos, India time, `REAL_ACCOUNT`, test accounts signed out, removal mid-decision and the
     100-row cap.
+
+After Nikhil's review (backend `dd14c882`): a salon's page and its cards load no photo before a tap ("Show this salon's photos",
+or one at a time), and wait again after a lock; a covered picture goes back under its cover when closed or when the page goes
+out of sight; ticket pictures open inside the page, never in a tab of their own; internal notes' pictures are covered; the
+salon video waits for a tap while photos are covered. The link from a ticket to a salon is made only from `requesterShop`,
+and the number can't be taken off from a helper's or a staff member's ticket.

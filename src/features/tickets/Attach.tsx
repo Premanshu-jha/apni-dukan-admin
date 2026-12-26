@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ApiError, messageOf } from '../../api/errors'
 import { FILE_MAX_BYTES, isJpegOrPng, kindOf, MAX_FILES, ticketFiles, VIDEO_MAX_BYTES, type TicketFile } from '../../api/ticketFiles'
 import { shrinkPhoto } from '../../lib/image'
-import { Cover } from '../../components/Photo'
+import { Cover, Viewer } from '../../components/Photo'
+import { useWhenHidden } from '../../lib/useWhenHidden'
 import { VoicePlayer } from './VoicePlayer'
 
 /** One file picked for a support message: sent to storage at once, then sent with the message by its id. */
@@ -340,19 +341,39 @@ export interface ShownFile {
 }
 
 /**
- * The same link for 10 minutes: the ticket is read every few seconds and signs new ones each time (they work for at least
- * 15 minutes), and a photo would be downloaded again with each.
+ * The same link for a while: the ticket is read every few seconds and signs new ones each time, and a file would be
+ * downloaded again with each.
  */
-function useSteadyLink(url: string): string {
+function useSteadyLink(url: string, keep = 10 * 60_000): string {
   const [kept, setKept] = useState(() => ({ url, at: Date.now() }))
   useEffect(() => {
-    if (url !== kept.url && Date.now() - kept.at > 10 * 60_000) setKept({ url, at: Date.now() })
-  }, [url, kept])
+    if (url !== kept.url && Date.now() - kept.at > keep) setKept({ url, at: Date.now() })
+  }, [url, kept, keep])
   return kept.url
 }
 
-function PhotoPreview({ url, name }: { url: string; name: string | null }) {
-  return <img src={useSteadyLink(url)} alt={name ?? 'Photo'} loading="lazy" className="max-h-56 max-w-full rounded-lg border border-line object-contain" />
+function Picture({ url: newest, name, onClosed }: { url: string; name: string | null; onClosed: () => void }) {
+  // A picture's link works for 10 minutes at the least, and the browser keeps no copy
+  const url = useSteadyLink(newest, 4 * 60_000)
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="flex flex-col items-start gap-1" aria-label={`Open the photo ${name ?? ''} in full`}>
+        <img src={url} alt={name ?? 'Photo'} loading="lazy" className="max-h-56 max-w-full rounded-lg border border-line object-contain" />
+        <span className="text-xs text-muted">Tap to see it full size</span>
+      </button>
+      {open && (
+        <Viewer
+          url={url}
+          label={name ?? 'Photo'}
+          onClose={() => {
+            setOpen(false)
+            onClosed()
+          }}
+        />
+      )}
+    </>
+  )
 }
 
 /** What a downloaded file is, from its name: "iPhone photo (HEIC)", "DOCX file". */
@@ -381,7 +402,7 @@ function Video({ url: newest }: { url: string }) {
     <video
       ref={ref}
       controls
-      preload="metadata"
+      preload="none"
       src={src}
       className="max-h-72 w-full rounded-lg bg-black"
       onError={() => {
@@ -434,6 +455,7 @@ const fileWord = (f: ShownFile) => (isVoice(f) ? 'the voice message' : f.content
 
 export function MessageFiles({ files, removedNote = REMOVED, covered = false, onLock }: { files: ShownFile[]; removedNote?: string; covered?: boolean; onLock?: (f: ShownFile) => void }) {
   const [shown, setShown] = useState<string[]>([])
+  useWhenHidden(() => setShown([]))
   if (files.length === 0) return null
   const waits = (f: ShownFile) => covered && !shown.includes(f.id) && (f.contentType.startsWith('image/') || f.contentType.startsWith('video/'))
   return (
@@ -446,17 +468,14 @@ export function MessageFiles({ files, removedNote = REMOVED, covered = false, on
             <p className="text-xs text-muted">📎 {f.name ?? (isVoice(f) ? 'A voice message' : 'A file')}: {removedNote}</p>
           ) : waits(f) ? (
             <Cover
-              why={`Covered: they sent this ${f.contentType.startsWith('video/') ? 'video' : 'picture'}, nobody has checked it.`}
+              why={`Covered: somebody sent this ${f.contentType.startsWith('video/') ? 'video' : 'picture'}, nobody has checked it.`}
               name={f.name ?? (f.contentType.startsWith('video/') ? 'the video' : 'the picture')}
               onShow={() => setShown((now) => [...now, f.id])}
             />
           ) : isVoice(f) ? (
             <VoicePlayer url={f.url} downloadUrl={f.downloadUrl} seconds={f.durationSeconds ?? 0} />
           ) : f.contentType.startsWith('image/') ? (
-            <a href={f.url} target="_blank" rel="noreferrer" className="flex flex-col gap-1" aria-label={`Open the photo ${f.name ?? ''} in full`}>
-              <PhotoPreview url={f.url} name={f.name} />
-              <span className="text-xs text-muted">Tap to see it full size (opens in a new tab)</span>
-            </a>
+            <Picture url={f.url} name={f.name} onClosed={() => setShown((now) => now.filter((id) => id !== f.id))} />
           ) : f.contentType.startsWith('video/') ? (
             <Video url={f.url} />
           ) : f.contentType === DOWNLOAD_ONLY ? (

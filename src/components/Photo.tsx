@@ -1,12 +1,14 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { PROCEDURE } from '../lib/links'
+import { useWhenHidden } from '../lib/useWhenHidden'
 import { Button } from './ui'
 
 /**
  * Set around a salon's page (or its cards) while anything of it is reported: every photo inside waits for a tap. `checking`:
- * we don't know yet, so nothing loads and there is nothing to tap; `unknown`: we couldn't find out, so it waits for a tap.
+ * we don't know yet, so nothing loads and there is nothing to tap; `unknown`: we couldn't find out, so it waits for a tap. `wait`: nothing is reported, and every photo still waits (a salon's page: a
+ * report by email may not be written down yet).
  */
-export const CoverPhotos = createContext<boolean | 'checking' | 'unknown'>(false)
+export const CoverPhotos = createContext<boolean | 'checking' | 'unknown' | 'wait'>(false)
 
 /** The written procedure, in a tab of its own: what was typed or open here stays. */
 export function ProcedureLink({ className = '' }: { className?: string }) {
@@ -18,9 +20,14 @@ export function ProcedureLink({ className = '' }: { className?: string }) {
 }
 
 /** In a photo's place until it is tapped: no picture is asked for before that. */
-export function Cover({ why, name, busy = false, small = false, onShow, className = '', children }: { why: string; name: string; busy?: boolean; small?: boolean; onShow: () => void; className?: string; children?: React.ReactNode }) {
+export function Cover({ why, name, busy = false, small = false, onShow, focus = false, className = '', children }: { why: string; name: string; busy?: boolean; small?: boolean; onShow: () => void; focus?: boolean; className?: string; children?: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  // Back over a picture that was closed: the focus stays in its place
+  useEffect(() => {
+    if (focus) box.current?.focus()
+  }, [focus])
   return (
-    <div className={`flex flex-col items-center justify-center gap-2 rounded-xl bg-raised text-center text-sm ${small ? 'p-2' : 'p-4'} ${className}`}>
+    <div ref={box} tabIndex={-1} className={`flex flex-col items-center justify-center gap-2 rounded-xl bg-raised text-center text-sm ${small ? 'p-2' : 'p-4'} ${className}`}>
       <p>{why}</p>
       {!small && (
         <>
@@ -37,6 +44,47 @@ export function Cover({ why, name, busy = false, small = false, onShow, classNam
 }
 
 /**
+ * A picture full screen, inside the page (never a tab of its own, which would keep its link in the history). Focus stays
+ * on Close (the only control), Escape closes from anywhere, and focus goes back to what opened it.
+ */
+export function Viewer({ url, label, onClose }: { url: string; label: string; onClose: () => void }) {
+  const close = useRef<HTMLButtonElement>(null)
+  const done = useRef(onClose)
+  useEffect(() => {
+    done.current = onClose
+  })
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null
+    close.current?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        done.current()
+      } else if (e.key === 'Tab') {
+        e.preventDefault()
+        close.current?.focus()
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      if (opener?.isConnected) opener.focus()
+    }
+  }, [])
+  return (
+    <div role="dialog" aria-modal="true" aria-label={label} className="fixed inset-0 z-50 flex flex-col bg-scrim/95" onClick={onClose}>
+      <div className="flex items-center justify-between p-2">
+        <p className="min-w-0 px-2 font-semibold [overflow-wrap:anywhere]">{label}</p>
+        <button ref={close} type="button" onClick={onClose} className="min-h-12 rounded-xl px-4 text-ink hover:bg-raised">
+          Close
+        </button>
+      </div>
+      <img src={url} alt={`${label}, large`} className="min-h-0 flex-1 object-contain" />
+    </div>
+  )
+}
+
+/**
  * A photo from the backend (its link lasts a few minutes). Tap to see it full screen. A link that has run out
  * says so instead of showing a broken image.
  */
@@ -47,6 +95,7 @@ export function Photo({
   whole = false,
   covered = false,
   small = false,
+  onClosed,
 }: {
   url: string | null
   label: string
@@ -56,6 +105,8 @@ export function Photo({
   covered?: boolean
   /** A thumbnail's cover: the words and the button only. */
   small?: boolean
+  /** The owner of a picture that was behind a cover takes it away: after closing it, or with the page out of sight */
+  onClosed?: () => void
 }) {
   const all = useContext(CoverPhotos)
   // The file that was tapped (its link without the signature, which is new with every read): another file is covered again
@@ -65,34 +116,23 @@ export function Photo({
   const [open, setOpen] = useState(false)
   const [broken, setBroken] = useState<string | null>(null)
   const thumb = useRef<HTMLButtonElement>(null)
-  const close = useRef<HTMLButtonElement>(null)
+  const [again, setAgain] = useState(false)
+
+  // What was behind a cover goes back behind it, and the picture is taken out of the page
+  const drop = () => {
+    setOpen(false)
+    if (tapped !== null) {
+      setTapped(null)
+      setAgain(true)
+    }
+    onClosed?.()
+  }
+  useWhenHidden(drop)
 
   // "Show it" goes once it is tapped: the picture gets the focus
   useEffect(() => {
     if (tapped) thumb.current?.focus()
   }, [tapped])
-
-  // While enlarged: focus stays on Close (the only control), Escape closes from anywhere, and focus goes back to
-  // the thumbnail afterwards.
-  useEffect(() => {
-    if (!open) return
-    const opener = thumb.current
-    close.current?.focus()
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        setOpen(false)
-      } else if (e.key === 'Tab') {
-        e.preventDefault()
-        close.current?.focus()
-      }
-    }
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      opener?.focus()
-    }
-  }, [open])
 
   if (!url) {
     return (
@@ -105,8 +145,12 @@ export function Photo({
     return <div className={`flex aspect-[4/3] items-center justify-center rounded-xl bg-raised p-2 text-center text-sm text-muted ${className}`}>Checking for reports…</div>
   }
   if (unseen) {
-    const why = all === 'unknown' && !covered ? "Covered: we couldn't check whether a photo here is reported." : 'Covered: something here was reported, or may show a child.'
-    return <Cover why={why} name={label} small={small} className={className} onShow={() => setTapped(file)} />
+    const why = covered || all === true ? 'Covered: something here was reported, or may show a child.' : all === 'wait' ? 'Covered until you tap.' : "Covered: we couldn't check whether a photo here is reported."
+    const show = () => {
+      setAgain(false)
+      setTapped(file)
+    }
+    return <Cover why={why} name={label} small={small} focus={again} className={className} onShow={show} />
   }
   if (broken === url) {
     return (
@@ -131,17 +175,7 @@ export function Photo({
       >
         <img src={url} alt={label} onError={() => setBroken(url)} className={`aspect-[4/3] w-full bg-raised ${whole ? 'object-contain' : 'object-cover'}`} />
       </button>
-      {open && (
-        <div role="dialog" aria-modal="true" aria-label={label} className="fixed inset-0 z-50 flex flex-col bg-scrim/95" onClick={() => setOpen(false)}>
-          <div className="flex items-center justify-between p-2">
-            <p className="min-w-0 px-2 font-semibold [overflow-wrap:anywhere]">{label}</p>
-            <button ref={close} type="button" onClick={() => setOpen(false)} className="min-h-12 rounded-xl px-4 text-ink hover:bg-raised">
-              Close
-            </button>
-          </div>
-          <img src={url} alt={`${label}, large`} className="min-h-0 flex-1 object-contain" />
-        </div>
-      )}
+      {open && <Viewer url={url} label={label} onClose={drop} />}
     </>
   )
 }

@@ -166,9 +166,8 @@ test('an email from an unproven address: "Send this answer by hand" is on top, t
   await expect(byHand).toHaveCount(0)
   expect(api.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/acknowledged'))).toHaveLength(1)
 
-  // Their business line leads to that salon's number and page
-  await page.getByRole('link', { name: 'Number and page of salon 1042' }).click()
-  await expect(page.getByRole('region', { name: 'Salon found' })).toContainText('Code 1042')
+  // Nobody signed in to send an email: the business line is words only
+  await expect(page.getByRole('link', { name: /Number and page of salon/ })).toHaveCount(0)
 })
 
 test('no "by hand" box when there is nothing to send: a proven address already got the copy', async ({ page, context, api }) => {

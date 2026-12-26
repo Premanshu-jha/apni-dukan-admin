@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, useContext } from 'react'
 import { Link, useParams } from 'react-router'
 import { adminApi, keys, useEarlierTimeline, useShopDetail } from '../../api/admin'
 import { useAdmin } from '../../app/guards'
@@ -19,7 +19,8 @@ import type {
   TimelineEntry,
   TimelineNext,
 } from '../../api/types'
-import { CoverPhotos, Photo } from '../../components/Photo'
+import { Cover, CoverPhotos, Photo } from '../../components/Photo'
+import { useWhenHidden } from '../../lib/useWhenHidden'
 import { Banner, Button, Card, EmptyState, ErrorState, Loading, Page, Pill } from '../../components/ui'
 import { CHECKLIST_LABELS, eventLabel, GROUP_LABELS, languageName, STATUS_LABELS, STATUS_TONES, TYPE_LABELS } from '../../lib/labels'
 import { directionsUrl, distanceLabel, telUrl } from '../../lib/links'
@@ -600,6 +601,13 @@ function SalonVideo({ url, fromCamera }: { url: string | null; fromCamera?: bool
   const [src, setSrc] = useState(url)
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
+  // Covered like the photos: the video isn't asked for before a tap, and goes again with the page out of sight
+  const cover = useContext(CoverPhotos)
+  const [tapped, setTapped] = useState(false)
+  useWhenHidden(() => {
+    setTapped(false)
+    setLoaded(false)
+  })
 
   useEffect(() => {
     if (!url || url === src) return
@@ -618,6 +626,10 @@ function SalonVideo({ url, fromCamera }: { url: string | null; fromCamera?: bool
         <div className="flex aspect-video items-center justify-center rounded-xl border border-dashed border-line p-2 text-center text-sm text-muted">
           No video yet
         </div>
+      ) : cover === 'checking' ? (
+        <div className="flex aspect-video items-center justify-center rounded-xl bg-raised p-2 text-center text-sm text-muted">Checking for reports…</div>
+      ) : cover !== false && !tapped ? (
+        <Cover why="Covered: a photo here was reported, or may show a child." name="the salon video" onShow={() => setTapped(true)} />
       ) : failed ? (
         <div className="flex flex-col gap-2 rounded-xl border border-line p-3 text-sm">
           <p>This video can't play here.</p>

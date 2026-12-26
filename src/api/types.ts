@@ -893,6 +893,14 @@ export interface ProfileSection {
 }
 
 /** GET /admin/tickets/{id} */
+export interface RequesterShop {
+  role: 'OWNER' | 'HELPER' | 'BARBER'
+  shopId: string
+  shopCode: number
+  salonName: string
+  shopType: 'SALON' | 'KIRANA'
+}
+
 export interface TicketDetail {
   ticket: TicketSummary
   requesterId: string | null
@@ -900,6 +908,11 @@ export interface TicketDetail {
   requesterLanguage?: Language | null
   /** Where replies go; null once they deleted their account. */
   requesterEmail: string | null
+  /**
+   * The business of the account that was signed in when the ticket was written (backend dd14c882); null without one, for
+   * email, WhatsApp and tickets made by hand, and for a deleted account. The only thing a link to a salon is made from.
+   */
+  requesterShop?: RequesterShop | null
   messages: TicketMessage[]
   events: TicketEvent[]
   /** Empty for an email from an unknown address. */

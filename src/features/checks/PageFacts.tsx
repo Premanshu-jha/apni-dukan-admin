@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useLocation } from 'react-router'
 import { adminApi, keys, useSalonPage } from '../../api/admin'
 import type { TeamPage } from '../../api/types'
 import { Banner, Button, Card, Pill, TextArea } from '../../components/ui'
@@ -14,9 +15,13 @@ const CHANGED_TEXT =
 
 const LANDMARK_CHANGED_TEXT = "Nothing was done now: the landmark isn't the one you saw any more. The owner changed it, or it is already off. Look at it below before you decide again."
 
+type Asker = { number: string; role: 'OWNER' | 'HELPER' | 'BARBER' }
+
 /** A salon's number for customers and the texts of its page, read by support and super admins. */
 export function PageFacts({ shopId, showStatus }: { shopId: string; showStatus: boolean }) {
   const page = useSalonPage(shopId)
+  // Come here from a ticket: who wrote it, as the server said
+  const asker = (useLocation().state as { asker?: Asker } | null)?.asker
   const qc = useQueryClient()
   const [asking, setAsking] = useState<string | null>(null)
   // Kept here, so it survives the sheet closing on "the number changed"
@@ -44,6 +49,7 @@ export function PageFacts({ shopId, showStatus }: { shopId: string; showStatus: 
             <NumberCard
               page={p}
               showStatus={showStatus}
+              asker={asker}
               onTakeOff={(number) => {
                 setChanged(null)
                 setAsking(number)
@@ -80,9 +86,10 @@ export function PageFacts({ shopId, showStatus }: { shopId: string; showStatus: 
             <strong>New online bookings for {page.data.salonName} stop at once.</strong> Bookings already made stay. Customers see no number until the owner chooses one again.
           </Banner>
           <p className="text-sm text-muted [overflow-wrap:anywhere]">
-            Only when the owner wrote to us that they want no number. Number: {asking}
+            Only from the owner's own chat. A helper, staff or an email is not enough. Number: {asking}
             {page.data.number.waiting && page.data.number.waiting.number !== asking ? `. The one waiting (${page.data.number.waiting.number}) goes too` : ''}.
           </p>
+          {asker && <p className="text-sm font-semibold">{asker.number} was written from the owner's own account.</p>}
           <TextArea id="take-off-note" label="Where did the owner write? (required, our team only)" hint="For example: Wrote to us, CLZ-1042" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
         </ActSheet>
       )}
@@ -109,7 +116,7 @@ export function PageFacts({ shopId, showStatus }: { shopId: string; showStatus: 
   )
 }
 
-function NumberCard({ page, showStatus, onTakeOff }: { page: TeamPage; showStatus: boolean; onTakeOff: (number: string) => void }) {
+function NumberCard({ page, showStatus, asker, onTakeOff }: { page: TeamPage; showStatus: boolean; asker?: Asker; onTakeOff: (number: string) => void }) {
   const n = page.number
   // The one our team sees: shown, else the one that waits
   const current = n.shown ?? n.waiting?.number ?? null
@@ -148,7 +155,10 @@ function NumberCard({ page, showStatus, onTakeOff }: { page: TeamPage; showStatu
               ? 'Fine for new online bookings, as far as the number goes.'
               : 'No number is needed for online bookings yet.'}
         </p>
-        {current && (
+        {current && asker && asker.role !== 'OWNER' && (
+          <p className="font-semibold text-warn">{asker.number} is from {asker.role === 'HELPER' ? 'a helper' : 'somebody on the staff'}, not the owner: the number stays.</p>
+        )}
+        {current && (!asker || asker.role === 'OWNER') && (
           <Button variant="danger" className="self-start text-sm" onClick={() => onTakeOff(current)}>
             The owner asked: take the number off
           </Button>

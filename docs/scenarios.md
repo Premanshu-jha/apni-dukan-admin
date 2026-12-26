@@ -1058,10 +1058,15 @@ Backend tests are in the backend repo (#188).
 | CP56 | The reports can't be read, or are still being read | no answer | Business page: nothing loads; then a tap each, and why is said | e2e:coveredPhotos "the business page…" | OK-tested |
 | CP57 | A picture or video sent in a chat or email | ticket files | Covered until tapped | e2e:tickets "support sees the customer's photo and video…" | OK-tested |
 | CP58 | A field agent opens a business page | no access to reports | Only a photo sent back as not allowed is covered | — | GAP (server) |
-| CP59 | A salon's child photo is told by email and nothing is recorded yet | no report exists | The salon's page shows its photos: the procedure says to ask which service first | — | INCONVENIENCE |
+| CP59 | A salon's child photo is told by email and nothing is recorded yet | no report exists | The salon's page and cards ask for no photo before a tap; after a lock they wait again | e2e:beforeTheTap "a salon's page…", "after one is locked…" | OK-tested |
 | CP60 | "What to do", also without internet | `/procedure.html` | Word for word, with its unconfirmed marks; kept by the service worker | e2e:pwa "the written procedure…"; unit:day/procedure; unit:sw | OK-tested |
 | CP61 | Lock a work, outside, inside or chat picture; offline; two taps | `…/lock` | Says what it is for and links the procedure; the note is kept; one call | e2e:keptAndLocked "an outside photo…", "a picture sent in a chat…"; e2e:salonStates "photo: lock" | OK-tested |
 | CP62 | Nude or under 18 taken off, the salon to be told later | `tellOwner` false, then `tell-owner` | "Not yet"; "The salon doesn't know yet", "Tell them" | e2e:keptAndLocked "under 18, taken off…" | OK-tested |
 | CP63 | Kept out of use, or locked | `keptUntil`, `locked` | No picture and no "Show it"; a kept one can be put back and locked | e2e:keptAndLocked "under 18…", "a locked photo says so…" | OK-tested |
 | CP64 | The Locked list | `locked[]` with `kind`, `keptUntil` | Each kind named; unlocking a kept one says it does not come back | e2e:keptAndLocked "the Locked list…" | OK-tested |
 | CP65 | The team member belongs to that salon | 403 `OWN_SHOP` | Said on the sheet, which stays | unit:api/errors | OK-untested |
+| CP66 | A name says "(code 1042, salon, …)" | `requesterShop` null | No link; one is made only from `requesterShop` | e2e:beforeTheTap "a link to a salon…" | OK-tested |
+| CP67 | A helper or staff member asks to take the number off | `requesterShop.role` | "Not the owner"; no take-off button when come from that ticket | e2e:beforeTheTap "a link to a salon…" | OK-tested |
+| CP68 | A shown picture is closed, or the phone is locked | — | Covered again; the picture leaves the page. A normal page photo stays | e2e:beforeTheTap | OK-tested |
+| CP69 | A ticket picture or a note's picture | — | A note's is covered; it opens inside the page, no tab, no link in the history | e2e:beforeTheTap "a picture kept as a note…" | OK-tested |
+| CP70 | A salon's video while a photo is reported | — | Not asked for before "Show it" | e2e:beforeTheTap "a salon video…" | OK-tested |

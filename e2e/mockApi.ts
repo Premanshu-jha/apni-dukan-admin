@@ -51,6 +51,8 @@ export interface MockTicket {
   messages: Json[]
   events: Json[]
   profile: Json[]
+  /** TicketService: the business of the account signed in when it wrote; else null. */
+  requesterShop?: Json | null
   emailsWaiting: number
   emailsFailed: number
   version: number
@@ -1382,7 +1384,7 @@ export class MockApi {
         }))
       const detail = (t: MockTicket) => ({
         ticket: summary(t), requesterId: t.requesterId, requesterLanguage: t.requesterLanguage ?? null, requesterEmail: t.requesterEmail, messages: withDeliveries(t).slice(-TICKET_MESSAGES_PAGE),
-        events: t.events, profile: t.profile, olderMessages: t.messages.length > TICKET_MESSAGES_PAGE, earlierTickets: t.requesterId ? this.tickets.filter((x) => x.requesterId === t.requesterId).length - 1 : 0, emailsWaiting: t.emailsWaiting, emailsFailed: t.emailsFailed,
+        events: t.events, profile: t.profile, requesterShop: t.requesterShop ?? null, olderMessages: t.messages.length > TICKET_MESSAGES_PAGE, earlierTickets: t.requesterId ? this.tickets.filter((x) => x.requesterId === t.requesterId).length - 1 : 0, emailsWaiting: t.emailsWaiting, emailsFailed: t.emailsFailed,
         lastIncomingSeq: Math.max(0, ...t.messages.filter((m) => m.direction === 'IN').map((m) => m.seq as number)),
         version: t.version,
         senderVerified: t.senderVerified ?? true,

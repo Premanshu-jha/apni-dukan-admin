@@ -3,7 +3,7 @@ import { useParams } from 'react-router'
 import { useSalonDecisions, useSalonWomenStaff, useSalonWorkPhotos } from '../../api/admin'
 import { CoverPhotos } from '../../components/Photo'
 import { isApiError } from '../../api/errors'
-import { EmptyState, Page } from '../../components/ui'
+import { Button, EmptyState, Page } from '../../components/ui'
 import { Decisions, Loaded, More, useOutcome } from './common'
 import { PageFacts } from './PageFacts'
 import { ShopPhotos } from './ShopPhotos'
@@ -17,7 +17,10 @@ import { WomenItem, WomenSheet, type WomenAsk } from './Women'
  */
 export function SalonPageSection({ shopId, showStatus = false }: { shopId: string; showStatus?: boolean }) {
   const photos = useSalonWorkPhotos(shopId)
-  const cover = useSalonCover(shopId)
+  const reported = useSalonCover(shopId)
+  // A report by email may not be written down yet: here no photo loads before a tap
+  const [opened, setOpened] = useState(false)
+  const cover = reported !== false ? reported : opened ? false : 'wait'
   const women = useSalonWomenStaff(shopId)
   const decisions = useSalonDecisions(shopId)
   const [asking, setAsking] = useState<Asking | null>(null)
@@ -36,6 +39,11 @@ export function SalonPageSection({ shopId, showStatus = false }: { shopId: strin
       <h3 className="text-sm font-semibold">Women staff</h3>
       <Loaded query={women}>{(item) => <WomenItem item={item} salon={false} onAsk={(what) => setWomenAsk({ item, what })} />}</Loaded>
       <CoverPhotos.Provider value={cover}>
+        {cover === 'wait' && (
+          <Button variant="secondary" className="text-sm" onClick={() => setOpened(true)}>
+            Show this salon's photos
+          </Button>
+        )}
         <h3 className="text-sm font-semibold">Work photos</h3>
         <Loaded query={photos}>
           {(data) =>
@@ -64,7 +72,10 @@ export function SalonPageSection({ shopId, showStatus = false }: { shopId: strin
         </>
       ))}</Loaded>
       <More query={decisions} />
-      {asking && <PhotoSheet asking={asking} onClose={() => setAsking(null)} onDone={outcome.done} onOver={outcome.over} />}
+      {asking && <PhotoSheet asking={asking} onClose={() => setAsking(null)} onDone={(text, item) => {
+        if (asking.what === 'LOCK') setOpened(false)
+        outcome.done(text, item)
+      }} onOver={outcome.over} />}
       {womenAsk && <WomenSheet asking={womenAsk} onClose={() => setWomenAsk(null)} onDone={outcome.done} onOver={outcome.over} />}
     </section>
   )

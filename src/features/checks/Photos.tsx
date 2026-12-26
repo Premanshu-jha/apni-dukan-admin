@@ -64,6 +64,8 @@ function PhotoList({ which }: { which: 'photos' | 'taken-off' }) {
 /** One photo. `off`: in "Taken off" (or refused), where it can only be put back. */
 export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { photo: TeamPhoto; off: boolean; salon?: boolean; onAsk: (what: Asking['what']) => void; onOver: () => void }) {
   const [shown, setShown] = useState<string | null>(null)
+  // Looked at once: the decisions stay open after the picture was closed again
+  const [seen, setSeen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const sending = useRef(false)
@@ -83,7 +85,7 @@ export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { phot
   const young = p.reports.some((r) => r.reason === 'UNDER_18') || p.check === 'CHILD_SEEN' || p.refusal === 'UNDER_18'
   const suspect = young || p.reports.length > 0 || p.state === 'HIDDEN' || p.removedByOwner === true || p.refusal === 'SEXUAL'
   const covered = !gone && (p.covered || suspect || all !== false)
-  const unseen = covered && !shown
+  const unseen = covered && !seen
   // A hidden one waits too when whoever told us has deleted their account
   const waiting = !off && !locked && (p.reports.length > 0 || p.check !== null || p.state === 'HIDDEN')
   // Said once it is decided: before that the salon hears nothing anyway
@@ -96,6 +98,7 @@ export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { phot
     setError(null)
     try {
       setShown((await adminApi.showWorkPhoto(p.id)).url)
+      setSeen(true)
     } catch (e) {
       if (isOver(e)) return onOver()
       setError(e)
@@ -116,9 +119,10 @@ export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { phot
       {p.removedByOwner && <p className="font-semibold">The owner removed it. It is here until we decide.</p>}
       {gone ? (
         <p className="rounded-xl border border-dashed border-line p-4 text-center">{locked ? 'Locked: nobody can open it.' : keptWords(p.keptUntil!)}</p>
-      ) : unseen ? (
+      ) : covered && !shown ? (
         <Cover
-          why={`Covered: ${young ? 'somebody in it may be under 18' : p.reports.length > 0 || p.state === 'HIDDEN' ? 'somebody told us about it' : all === true && !p.covered && !suspect ? 'a photo of this salon is reported' : all !== false && !p.covered && !suspect ? "we couldn't check for reports" : 'it may be upsetting'}.`}
+          focus={seen}
+          why={`Covered: ${young ? 'somebody in it may be under 18' : p.reports.length > 0 || p.state === 'HIDDEN' ? 'somebody told us about it' : all === true && !p.covered && !suspect ? 'a photo of this salon is reported' : all === 'wait' && !p.covered && !suspect ? 'not opened yet' : all !== false && !p.covered && !suspect ? "we couldn't check for reports" : 'it may be upsetting'}.`}
           name={`the photo: ${name}`}
           busy={busy}
           onShow={() => void show()}
@@ -129,7 +133,7 @@ export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { phot
         <div ref={picture} tabIndex={-1}>
           {/* Tapped already, or nothing to cover */}
           <CoverPhotos.Provider value={false}>
-            <Photo url={covered ? shown : p.url} label="Work photo" whole />
+            <Photo url={covered ? shown : p.url} label="Work photo" whole onClosed={covered ? () => setShown(null) : undefined} />
           </CoverPhotos.Provider>
         </div>
       )}

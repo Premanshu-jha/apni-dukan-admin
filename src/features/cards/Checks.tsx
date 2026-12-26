@@ -213,6 +213,8 @@ function AllowSheet({ salon, onClose, onDone }: { salon: StoppedCardSalon; onClo
 /** One card's own picture or words to decide. A hidden picture is fetched only when asked for. */
 function CheckItem({ check: c, onDecide, onLock, onOver }: { check: TeamCheck; onDecide: (yes: boolean) => void; onLock: () => void; onOver: () => void }) {
   const [shown, setShown] = useState<string | null>(null)
+  // Looked at once: "Let it go on" stays open after the picture was closed again
+  const [seen, setSeen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const photo = c.hidden || c.why === 'CHILD_SEEN' || c.why === 'HIDDEN' ? shown : c.photoUrl
@@ -223,14 +225,19 @@ function CheckItem({ check: c, onDecide, onLock, onOver }: { check: TeamCheck; o
   }, [shown])
   // One the check saw a child in, or behind a reported card, waits for a tap too, also when the server sends its link
   const young = c.why === 'CHILD_SEEN' || c.why === 'HIDDEN'
-  const unseen = (c.hidden || (young && c.photoUrl !== null)) && !shown
+  const waits = c.hidden || (young && c.photoUrl !== null)
+  const unseen = waits && !seen
   async function show() {
     if (busy) return
-    if (!c.hidden) return setShown(c.photoUrl)
+    if (!c.hidden) {
+      setSeen(true)
+      return setShown(c.photoUrl)
+    }
     setBusy(true)
     setError(null)
     try {
       setShown((await adminApi.cardCheckShow(c.id)).photoUrl)
+      setSeen(true)
     } catch (e) {
       if (isApiError(e, 'CHECK_OVER') || isApiError(e, 'CHECK_NOT_FOUND')) return onOver()
       setError(e)
@@ -252,7 +259,7 @@ function CheckItem({ check: c, onDecide, onLock, onOver }: { check: TeamCheck; o
         </p>
       )}
       <p>Look at: {c.checked.map((p) => PART_WORDS[p].toLowerCase()).join(' and ')}.</p>
-      {unseen ? (
+      {waits && !shown ? (
         <div className="flex flex-col items-center gap-2 rounded-xl bg-raised p-4 text-center">
           <p>{young ? 'Covered: it was reported, or may show a child.' : 'Nobody has checked this picture. It may be upsetting.'}</p>
           <p className="font-semibold text-warn">If it may show a child in a sexual way, don't open it: lock it, and follow the written procedure.</p>
@@ -265,7 +272,7 @@ function CheckItem({ check: c, onDecide, onLock, onOver }: { check: TeamCheck; o
       ) : (
         photo && (
           <div ref={picture} tabIndex={-1} role="group" aria-label="The picture">
-            <Photo url={photo} label="Card photo" whole />
+            <Photo url={photo} label="Card photo" whole onClosed={waits ? () => setShown(null) : undefined} />
           </div>
         )
       )}

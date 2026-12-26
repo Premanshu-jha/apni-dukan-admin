@@ -860,9 +860,9 @@ export function useSalonPrices(shopId: string, enabled = true) {
 export function useSalonWorkPhotos(shopId: string, enabled = true) {
   return useQuery({ queryKey: keys.salonPage(shopId, 'photos'), queryFn: () => adminApi.salonWorkPhotos(shopId), enabled, ...CHECK })
 }
-export function useSalonShopPhotos(shopId: string) {
+export function useSalonShopPhotos(shopId: string, enabled = true) {
   // Its links last a few minutes, and each read signs new ones: not on the lists' quick timer
-  return useQuery({ queryKey: keys.salonPage(shopId, 'shop-photos'), queryFn: () => adminApi.salonShopPhotos(shopId), staleTime: 10_000, refetchInterval: 4 * 60_000 })
+  return useQuery({ queryKey: keys.salonPage(shopId, 'shop-photos'), queryFn: () => adminApi.salonShopPhotos(shopId), staleTime: 10_000, refetchInterval: 4 * 60_000, enabled })
 }
 export function useSalonWomenStaff(shopId: string) {
   return useQuery({ queryKey: keys.salonPage(shopId, 'women'), queryFn: () => adminApi.salonWomenStaff(shopId), ...CHECK })
