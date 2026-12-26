@@ -261,7 +261,7 @@ export function TicketList() {
               : view === 'DUE_SOON' || view === 'OVERDUE'
                 ? 'Every ticket shows the day we promised to solve it by (Due by). It counts from the day it came in, or was opened again by them. A Pro owner’s call-back counts by its own Call by time.'
                 : view === 'TO_TELL'
-                  ? "Tickets whose acknowledgement, or a \"we moved your message\", couldn't reach them from here. Tell them by email or a call, then tap \"I've sent the acknowledgement\" on the ticket."
+                  ? "Tickets whose acknowledgement, or a \"we moved your message\", couldn't reach them from here. Tell them by email or a call, then mark it sent on the ticket."
                   : undefined
           }
         />

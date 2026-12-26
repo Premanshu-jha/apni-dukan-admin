@@ -27,6 +27,8 @@ const ACK_LANGUAGE_NAMES: Record<string, string> = { en: 'English', hi: 'Hindi',
 
 /** Longest reply the backend takes (TicketService.REPLY_MAX). */
 const REPLY_MAX = 5000
+/** The salon code in a line of their "Business" profile ("Owner of X (code 1234, salon, …): approved"); else null. */
+const salonCode = (line: string) => /\(code (\d+), salon,/.exec(line)?.[1] ?? null
 /** Answers that mean the ticket on screen is out of date: read it again. */
 const STALE_CODES = ['NEW_MESSAGE', 'NOT_YOURS', 'REQUESTER_GONE', 'TICKET_CHANGED', 'WHATSAPP_OFF', 'NOT_FAILED', 'RECIPIENT_CHANGED', 'WHATSAPP_OPTED_OUT']
 
@@ -371,7 +373,10 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             ? `No WhatsApp from them in 24 hours: it sends "We replied to ${t.number}" first.`
             : 'No WhatsApp from them in 24 hours: your reply waits until they write again.'
           : null
-  const ackBy = dateTimeIst(new Date(new Date(t.createdAt).getTime() + 24 * 60 * 60 * 1000).toISOString())
+  // 24 hours from when it came in (or was opened again); the backend says when (tellBy)
+  const ackBy = dateTimeIst(t.tellBy ?? new Date(new Date(t.createdAt).getTime() + 24 * 60 * 60 * 1000).toISOString())
+  // An email whose sender isn't proven got our ticket number only: the answer with their words is sent by hand
+  const sendByHand = t.source === 'EMAIL' && t.notAcknowledged && (d.manualAck ?? []).length > 0
   // BY_HAND: how support reaches them themselves (the address, and the phone the email gave)
   const byHandWays = [d.requesterEmail ? `email ${d.requesterEmail}` : null, wa?.phone ? `call ${wa.phone}` : null].filter(Boolean).join(' or ') || 'email or call them'
 
@@ -485,6 +490,39 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
       }
     >
       {stale && <Banner tone="warn">Couldn't refresh this ticket just now. What you see may be out of date.</Banner>}
+      {sendByHand && (
+        <section aria-labelledby="send-by-hand" className="flex flex-col gap-3 rounded-2xl border-2 border-bad bg-bad/10 p-4 text-sm">
+          <h2 id="send-by-hand" className="text-lg font-semibold text-bad">
+            Send this answer by hand
+          </h2>
+          <p className="font-semibold">Send it by {ackBy}: a complaint must be answered within 24 hours.</p>
+          <p className="[overflow-wrap:anywhere]">
+            {d.senderVerified
+              ? 'Our automatic answer didn\'t reach them.'
+              : 'Their address isn\'t proven, so our automatic reply gave the ticket number only, not what they wrote.'}{' '}
+            Copy the text, send it from the support mailbox to <strong>{d.requesterEmail ?? 'their address'}</strong>, then tap “I sent it”. A reply typed
+            below doesn't count. Read the text before you send it: it repeats what was written to us.
+          </p>
+          {(d.manualAck ?? []).map((a) => {
+            const lang = (d.manualAck ?? []).length > 1 ? ` (${ACK_LANGUAGE_NAMES[a.language] ?? a.language})` : ''
+            const key = `${a.language}-email`
+            return (
+              <div key={a.language} className="flex flex-col gap-2 rounded-xl border border-line bg-raised p-3">
+                <p className="whitespace-pre-wrap [overflow-wrap:anywhere]" lang={a.language} data-testid={`manual-ack-${a.language}`}>
+                  {a.text}
+                </p>
+                <Button variant="secondary" className="self-start text-sm" onClick={() => void copyAck(key, a.text)}>
+                  {copied?.language === key ? (copied.ok ? 'Copied' : "Couldn't copy: select the text and copy it") : `Copy the text${lang}`}
+                </Button>
+              </div>
+            )
+          })}
+          {error !== null && <Banner tone="bad">{isNetwork(error) ? "You're offline, so it may not be marked. Tap “I sent it” again when you're back." : explain(error)}</Banner>}
+          <Button variant="secondary" className="border-2 border-bad font-semibold" busy={acking} onClick={() => void acknowledged()}>
+            I sent it
+          </Button>
+        </section>
+      )}
       {!d.senderVerified && (
         <Banner tone="warn">
           We couldn't prove this email came from {d.requesterEmail ?? 'them'}: it may be from someone else. Don't change
@@ -553,12 +591,16 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             {t.dueBy && <Due dueBy={t.dueBy} now={Date.now()} />}
             {t.notAcknowledged && (
               <Pill tone="warn">
-                {fromEmail && via !== 'WHATSAPP' ? `Not acknowledged: send the acknowledgement by ${ackBy}` : 'Not acknowledged: our "we\'ve got it" didn\'t reach them'}
+                {sendByHand
+                  ? `Not acknowledged: send it by hand by ${ackBy}`
+                  : fromEmail && via !== 'WHATSAPP'
+                    ? `Not acknowledged: send the acknowledgement by ${ackBy}`
+                    : 'Not acknowledged: our "we\'ve got it" didn\'t reach them'}
               </Pill>
             )}
           </p>
         )}
-        {t.notAcknowledged && via === 'BY_HAND' && (d.manualAck ?? []).length > 0 && (
+        {!sendByHand && t.notAcknowledged && via === 'BY_HAND' && (d.manualAck ?? []).length > 0 && (
           <div className="flex flex-col gap-2 rounded-xl border border-line bg-raised p-3 text-sm">
             <p className="font-medium">Acknowledgement to send them: by email from the inbox, or for a call or a letter</p>
             {(d.manualAck ?? []).flatMap((a) => {
@@ -582,7 +624,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
           </div>
         )}
         {/* Only where nothing reaches them from here: elsewhere the backend's own "Got it" clears it */}
-        {t.notAcknowledged && via === 'BY_HAND' && (
+        {!sendByHand && t.notAcknowledged && via === 'BY_HAND' && (
           <Button variant="secondary" className="text-sm" busy={acking} onClick={() => void acknowledged()}>
             I&apos;ve sent the acknowledgement
           </Button>
@@ -682,6 +724,11 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
                     </>
                   ) : (
                     l
+                  )}
+                  {salonCode(l) && (
+                    <Link to={`/salon-checks?code=${salonCode(l)}`} className="block min-h-11 py-2 text-link underline">
+                      Number and page of salon {salonCode(l)}
+                    </Link>
                   )}
                 </li>
               ))}
@@ -983,7 +1030,7 @@ function VisitCard({ visit: v, canOpen }: { visit: SupportVisit; canOpen: boolea
           to={`/salon-checks/salon/${encodeURIComponent(v.salonId)}`}
           className="inline-flex min-h-12 items-center justify-center rounded-xl border border-line bg-raised px-5 text-sm text-ink hover:bg-line"
         >
-          Salon's page checks
+          Salon's number and page
         </Link>
       )}
     </section>
