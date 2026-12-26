@@ -66,6 +66,8 @@ export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamC
     void changed()
   }
   const name = `${card.salonName}, ${KIND_WORDS[card.kind].toLowerCase()}`
+  // Taken off for its own picture: kept out of use, with no link; it can still be locked
+  const kept = card.design === 0 && card.takenOff?.reason === 'PICTURE'
   const reportedAgain = Boolean(card.fineAt && card.lastReportAt && Date.parse(card.lastReportAt) > Date.parse(card.fineAt))
   // "It's fine" needs a report nobody has answered; an older backend has no such call (no `fineAt`)
   // A hidden card waits for our word even when nobody's report is left
@@ -116,7 +118,7 @@ export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamC
           Taken off {dateTimeIst(card.takenOff.at)}: {OFF_REASONS[card.takenOff.reason] ?? card.takenOff.reason}
         </p>
       )}
-      {card.photoUrl ? <Photo url={card.photoUrl} label="Card photo" whole covered={coveredCard(card)} /> : <p className="text-muted">{card.design === 0 ? 'No picture to show: it is gone or locked away.' : 'No photo: the design is a drawing.'}</p>}
+      {card.photoUrl ? <Photo url={card.photoUrl} label="Card photo" whole covered={coveredCard(card)} /> : <p className="text-muted">{card.design !== 0 ? 'No photo: the design is a drawing.' : kept ? 'Kept out of use: no picture to show. "Put back" works without seeing it.' : 'No picture to show: it is gone or locked away.'}</p>}
       {words ? (
         <p className="[overflow-wrap:anywhere]">
           <span className="text-muted">{words.label}: </span>
@@ -142,7 +144,7 @@ export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamC
             Take off
           </Button>
         )}
-        {card.design === 0 && card.photoUrl && (
+        {card.design === 0 && (card.photoUrl || kept) && (
           <Button variant="danger" className="text-sm" aria-label={`Lock it: ${name}`} onClick={() => setSheet('lock')}>
             Lock it
           </Button>

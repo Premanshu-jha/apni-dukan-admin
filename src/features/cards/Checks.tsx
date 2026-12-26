@@ -6,7 +6,7 @@ import { explain, isApiError, isNetwork } from '../../api/errors'
 import type { CardPart, LockedCardPicture, StoppedCardSalon, TeamCheck, TeamChecks } from '../../api/types'
 import { Photo, ProcedureLink } from '../../components/Photo'
 import { Banner, Button, Card, Chip, EmptyState, ErrorState, Loading, Sheet, TextArea } from '../../components/ui'
-import { dateTimeIst, howLong } from '../../lib/time'
+import { dateTimeIst, howLong, longDateIst } from '../../lib/time'
 import { Answer } from './TeamCardItem'
 import { KIND_WORDS, LOCK_ASK, LOCKED_WHY, PART_WORDS, PROBLEMS, refusalsFor, refusalText, WHY_WORDS } from './words'
 
@@ -326,6 +326,9 @@ function LockSheet({ check, onClose, onDone, onOver }: { check: TeamCheck; onClo
   )
 }
 
+const LOCKED_KIND = { CARD: 'A card picture', WORK: 'A work photo', SHOP: 'A photo of the salon', CHAT: 'A picture or file from a chat or email' }
+const lockedName = (p: LockedCardPicture) => (p.kind === 'CHAT' ? `Ticket CLZ-${p.ticketNumber}` : p.salonName || `Salon with code ${p.shopCode}`)
+
 /** Locked pictures (super admins): no link and no picture, on purpose. */
 function Locked({ pictures, onUnlock }: { pictures: LockedCardPicture[]; onUnlock: (p: LockedCardPicture) => void }) {
   return (
@@ -337,13 +340,14 @@ function Locked({ pictures, onUnlock }: { pictures: LockedCardPicture[]; onUnloc
       <ProcedureLink className="self-start" />
       {pictures.map((p) => (
         <Card key={p.pictureId} className="flex flex-col gap-1 text-sm">
-          <p className="font-semibold [overflow-wrap:anywhere]">{p.salonName || `Salon with code ${p.shopCode}`}</p>
+          <p className="font-semibold [overflow-wrap:anywhere]">{lockedName(p)}</p>
+          {p.kind && <p>{LOCKED_KIND[p.kind]}</p>}
           <p className="text-muted">
-            Code {p.shopCode} · locked {dateTimeIst(p.lockedAt)}
+            {p.kind === 'CHAT' ? '' : `Code ${p.shopCode} · `}locked {dateTimeIst(p.lockedAt)}
           </p>
           <p>{LOCKED_WHY[p.why] ?? p.why}</p>
           <p className="break-all text-muted">{p.storageKey}</p>
-          <Button variant="secondary" className="self-start text-sm" aria-label={`Unlock: ${p.salonName || p.shopCode}`} onClick={() => onUnlock(p)}>
+          <Button variant="secondary" className="self-start text-sm" aria-label={`Unlock: ${lockedName(p)}`} onClick={() => onUnlock(p)}>
             Unlock
           </Button>
         </Card>
@@ -361,7 +365,7 @@ function UnlockSheet({ picture, onClose, onDone, onGone }: { picture: LockedCard
     setBusy(true)
     setError(null)
     try {
-      onDone(await adminApi.unlockCardPicture(picture.pictureId, why.trim()), `${picture.salonName || picture.shopCode}: unlocked.`)
+      onDone(await adminApi.unlockCardPicture(picture.pictureId, why.trim()), `${lockedName(picture)}: unlocked.`)
     } catch (e) {
       if (isApiError(e, 'NOT_LOCKED')) return onGone()
       setError(e)
@@ -371,6 +375,9 @@ function UnlockSheet({ picture, onClose, onDone, onGone }: { picture: LockedCard
   return (
     <Sheet open title="Unlock this picture?" onClose={busy ? () => {} : onClose}>
       <div className="flex flex-col gap-3">
+        {picture.keptUntil && (
+          <p className="text-sm text-muted">It doesn't come back: it stays out of use until {longDateIst(picture.keptUntil)}, and then erases itself (when that day is over, within the hour).</p>
+        )}
         <TextArea id="unlock-why" label="Why? It is kept." maxLength={500} value={why} onChange={(e) => setWhy(e.target.value)} />
         {error !== null && <Banner tone="bad">{failure(error)}</Banner>}
         <Button busy={busy} disabled={!why.trim()} onClick={() => void unlock()}>

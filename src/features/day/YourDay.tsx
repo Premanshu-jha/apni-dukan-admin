@@ -88,7 +88,7 @@ export function YourDay() {
           <strong>A nude or faked photo, told in the app.</strong> Usually it is hidden already. <Go to="/salon-checks">Decide</Go> within 2 hours. It rings again and again, at night too, until you decide.
         </p>
         <p>
-          <strong>Someone under 18 in a photo.</strong> It rings once at night and again at 8:00. It is usually hidden already, and we have one working day.
+          <strong>Someone under 18 in a photo.</strong> By day it rings again and again until you decide. Between 10 PM and 8 AM it rings once, and again at 8:00. It is usually hidden already, and we have one working day.
         </p>
         <p>
           <strong>The same by email, phone or chat.</strong> Customers still see it. <Go to="/salon-checks">Find the salon</Go>, open its page, and under the photo tap "Somebody told us: take it down", then what they said. Then decide.

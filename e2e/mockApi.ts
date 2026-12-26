@@ -1397,7 +1397,9 @@ export class MockApi {
         const due = new Date(new Date(t.createdAt).getTime() + DUE_DAYS * 86_400_000)
         const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric' }).format(due)
         const call = `Clozest Support: we've got your request and opened ticket ${t.number}. We'll resolve it by ${day}.`
-        return [{ language: 'en', text: `${call} To add anything, reply to this email and keep ${t.number} in the subject.`, callText: call }]
+        // An email from an unproven address: only the number, the day and the question, never their words
+        const text = t.source === 'EMAIL' && t.notAcknowledged && replyVia(t) !== 'BY_HAND' ? `${call} Did you write to us?` : `${call} To add anything, reply to this email and keep ${t.number} in the subject.`
+        return [{ language: 'en', text, callText: call }]
       }
       if (p === '/admin/tickets' && method === 'GET') {
         const view = url.searchParams.get('view') ?? 'ACTIVE'
@@ -1586,6 +1588,16 @@ export class MockApi {
           .filter((r) => afterDue === null || r.dueAt > afterDue || (r.dueAt === afterDue && r.ticketId > afterId!))
           .slice(0, 200)
         return ok(200, rows)
+      }
+      // Second round: a chat's or email's file locked away, by whoever may open the ticket
+      const lockFile = p.match(/^\/admin\/tickets\/([^/]+)\/files\/([^/]+)\/lock$/)
+      if (lockFile && method === 'POST') {
+        const of = this.tickets.find((x) => x.id === lockFile[1])
+        const file = of?.messages.flatMap((x) => (x.files ?? []) as Json[]).find((f) => f.id === lockFile[2])
+        if (!of || !file || (support && of.assigneeId !== this.user.id)) return fail(404, 'NOT_FOUND', 'Ticket not found.')
+        if (file.removed) return fail(409, 'FILE_REMOVED', 'This file is removed already.')
+        Object.assign(file, { removed: true, locked: true, url: null, downloadUrl: null })
+        return ok(200, detail(of))
       }
       const m = p.match(/^\/admin\/tickets\/([^/]+)(\/messages\/\d+\/move|\/messages|\/reply|\/close|\/assign|\/reopen|\/whatsapp\/[^/]+\/retry|\/whatsapp\/opt-out|\/whatsapp\/forget|\/from-email|\/acknowledged|\/called|\/no-answer|\/shop-plan)?$/)
       // The backend's ids are UUIDs (the fake's are t1001…): anything else is a 400 from the path's conversion

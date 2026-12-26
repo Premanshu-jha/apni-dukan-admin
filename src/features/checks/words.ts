@@ -1,5 +1,6 @@
 import type { PhotoDecision, PhotoReportReason, ShopPhotoOff, PriceGroup, TeamCheck, WomenStaffState } from '../../api/types'
 import { rupees } from '../../lib/salon'
+import { longDateIst } from '../../lib/time'
 
 /* What the codes of "Salon checks" and the price groups mean, in the team's words. */
 
@@ -135,3 +136,6 @@ export const GOOD_TO_KNOW: Record<string, string> = {
   CHILDREN: 'Children welcome',
   NO_STEPS: 'No steps at the door',
 }
+
+/** "24 June 2027" */
+export const keptWords = (until: string) => `Off the page. Kept out of use until ${longDateIst(until)}.`

@@ -1,7 +1,7 @@
 /*
  * The fake of AdminSalonPageController ("Salon checks", support people and super admins) and AdminPriceGroupController
  * (super admins; a salon's prices also the field agent it is assigned to): the backend's paths, field names, error codes
- * and paging (backend feat/city-and-profile-2026-12, 417aab36).
+ * and paging (backend feat/city-and-profile-2026-12, 417aab36), with the second round as arjun-fixes-contract.md describes it (not yet built there).
  */
 type Json = Record<string, unknown>
 
@@ -83,6 +83,11 @@ export class MockChecks {
 
   private waiting(page = 1) {
     return cut(this.photos.filter((p) => (p.reports as unknown[]).length > 0 || p.check || p.state === 'HIDDEN').sort((a, b) => String(a.dueBy).localeCompare(String(b.dueBy))), page)
+  }
+
+  /** The salon's own photos as TeamShopPhoto; a test says what differs from one customers see. */
+  private ofSalon(shopId: string): Json[] {
+    return (this.shopPhotos.get(shopId) ?? []).map((k) => ({ shown: true, locked: false, keptUntil: null, ...k }))
   }
 
   private numberList(page = 1) {
@@ -231,7 +236,7 @@ export class MockChecks {
       const salon = p.match(/^\/salons\/([^/]+)\/(photos|decisions)$/)
       if (salon) return ok(salon[2] === 'photos' ? { photos: this.photos.filter((x) => x.shopId === salon[1]) } : cut(this.decisions.get(salon[1]) ?? [], page))
       const shopPhotos = p.match(/^\/salons\/([^/]+)\/shop-photos$/)
-      if (shopPhotos) return this.shopPhotos.has(shopPhotos[1]) || salons.byId(shopPhotos[1]) ? ok(this.shopPhotos.get(shopPhotos[1]) ?? []) : fail(404, 'SALON_NOT_FOUND', 'No such salon.')
+      if (shopPhotos) return this.shopPhotos.has(shopPhotos[1]) || salons.byId(shopPhotos[1]) ? ok(this.ofSalon(shopPhotos[1])) : fail(404, 'SALON_NOT_FOUND', 'No such salon.')
       const women = p.match(/^\/women-staff\/([^/]+)$/)
       if (women) {
         const name = this.women.find((w) => w.shopId === women[1])?.salonName as string | undefined ?? salonName(women[1])
@@ -244,13 +249,18 @@ export class MockChecks {
     if (photo) {
       const x = this.photos.find((k) => k.id === photo[1]) ?? this.takenOff.find((k) => k.id === photo[1])
       if (!x) return fail(404, 'PHOTO_NOT_FOUND', 'No such photo.')
-      if (photo[2] === 'show') return ok({ ...x, url: 'https://photos.test/work.png', covered: false })
+      if (this.ownShop === x.shopId) return fail(403, 'OWN_SHOP', 'You belong to this salon. Ask another person.')
+      if (photo[2] === 'show') {
+        if (x.locked || (x.keptUntil && x.state !== 'CHECKING')) return fail(409, 'PHOTO_KEPT', 'This photo is kept out of use.')
+        return ok({ ...x, url: 'https://photos.test/work.png', covered: false })
+      }
       if (photo[2] === 'lock') {
-        this.photos = this.photos.filter((k) => k !== x)
+        Object.assign(x, { locked: true, url: null, covered: false, state: 'REFUSED', reports: [], check: null, ownerTold: false, version: Number(x.version ?? 0) + 1 })
         this.decided(x.shopId as string, 'PHOTO', 'LOCKED', null, x.id as string)
         return ok({ photos: this.waiting() })
       }
-      if (unknownField(body, ['decision', 'reason', 'falseReportsOf'])) return fail(400, 'UNKNOWN_FIELD', 'A field is not known.')
+      if (unknownField(body, ['decision', 'reason', 'falseReportsOf', 'version', 'tellOwner'])) return fail(400, 'UNKNOWN_FIELD', 'A field is not known.')
+      if (x.locked || (body?.version !== undefined && body.version !== x.version)) return fail(409, 'PHOTO_OVER', 'Someone else decided this.')
       const what = String(body?.decision)
       if (!['BACK', 'FALSE_REPORT', 'OFF', 'CANT_TELL'].includes(what)) return invalid({ decision: 'must not be null' })
       if (what === 'OFF' && !PHOTO_REASONS.includes(String(body?.reason))) return invalid({ reason: 'choose why, one for a photo' })
@@ -265,13 +275,28 @@ export class MockChecks {
         if (liars.length ? !liars.every((id) => all.includes(id)) : all.length > 1) return invalid({ falseReportsOf: 'say whose reports were false, of those who told us of this photo' })
       }
       const off = what === 'OFF' || what === 'CANT_TELL'
-      const after = { ...x, reports: [], check: null, state: off ? 'REFUSED' : 'ON', refusal: what === 'OFF' ? body!.reason : what === 'CANT_TELL' ? 'UNSURE' : null }
+      const after: Json = { ...x, reports: [], check: null, state: off ? 'REFUSED' : 'ON', refusal: what === 'OFF' ? body!.reason : what === 'CANT_TELL' ? 'UNSURE' : null }
+      if (x.version !== undefined) {
+        // One that was up and is taken off is kept 180 days, with no link; nobody is told only when we said so
+        const kept = off && (x.state === 'ON' || x.state === 'HIDDEN')
+        Object.assign(after, { version: Number(x.version) + 1, ownerTold: !(off && body?.tellOwner === false), keptUntil: kept ? new Date(Date.now() + 180 * 86_400_000).toISOString() : null })
+        if (kept) Object.assign(after, { url: null, covered: false })
+      }
       this.photos = this.photos.filter((k) => k !== x && k.id !== x.id)
       // One the owner had taken away: decided, it is gone
       if (!x.removedByOwner) this.photos.push(after)
       this.takenOff = this.takenOff.filter((k) => k !== x && k.id !== x.id)
       if (off) this.takenOff.unshift(after)
       this.decided(x.shopId as string, 'PHOTO', what, what === 'OFF' ? String(body!.reason) : null, x.id as string)
+      return ok({ photos: this.waiting() })
+    }
+
+    const tell = p.match(/^\/photos\/([^/]+)\/tell-owner$/)
+    if (tell) {
+      const x = this.photos.find((k) => k.id === tell[1]) ?? this.takenOff.find((k) => k.id === tell[1])
+      if (!x) return fail(404, 'PHOTO_NOT_FOUND', 'No such photo.')
+      if (x.ownerTold !== false) return fail(409, 'NOTHING_TO_TELL', 'There is nothing to tell.')
+      x.ownerTold = true
       return ok({ photos: this.waiting() })
     }
 
@@ -293,6 +318,7 @@ export class MockChecks {
       const hid = ['NUDITY_OR_FAKE', 'UNDER_18', 'ME'].includes(reason)
       const report = { userId: null, name: null, reason, at: now, hid, falseBefore: false, how, note: body?.note ?? null }
       const due = new Date(Date.now() + TOLD_WITHIN[reason] * 3_600_000).toISOString()
+      if (hid && x.ownerTold !== undefined) x.ownerTold = reason === 'ME'
       Object.assign(x, { reports: [...reports, report], since: x.since ?? now, dueBy: x.dueBy && String(x.dueBy) < due ? x.dueBy : due, ...(hid ? { state: 'HIDDEN' } : {}), ...(reason === 'NUDITY_OR_FAKE' ? { covered: true, url: null } : {}) })
       this.decided(x.shopId as string, 'PHOTO', 'TOLD', `${how}: ${reason}`, x.id as string)
       return ok({ photos: this.waiting() })
@@ -304,11 +330,22 @@ export class MockChecks {
       if (!['NOT_ALLOWED', 'SHOWS_A_FACE', 'NOT_THIS_SALON'].includes(String(body?.reason))) return invalid({ reason: 'must not be null' })
       if (!text(body?.note, 1, 300)) return invalid({ note: 'must not be blank' })
       const list = this.shopPhotos.get(shopPhoto[1]) ?? []
-      if (!list.some((k) => k.id === shopPhoto[2])) return fail(409, 'PHOTO_OVER', "Customers don't see this photo any more.")
-      const left = list.filter((k) => k.id !== shopPhoto[2])
-      this.shopPhotos.set(shopPhoto[1], left)
+      const k = list.find((x) => x.id === shopPhoto[2])
+      if (!k || k.shown === false) return fail(409, 'PHOTO_OVER', "Customers don't see this photo any more.")
+      Object.assign(k, { shown: false, url: null, keptUntil: new Date(Date.now() + 180 * 86_400_000).toISOString() })
       this.decided(shopPhoto[1], 'SHOP_PHOTO', 'OFF', `${String(body!.reason)}: ${String(body!.note).trim()}`, shopPhoto[2])
-      return ok(left)
+      return ok(this.ofSalon(shopPhoto[1]))
+    }
+
+    const shopLock = p.match(/^\/salons\/([^/]+)\/shop-photos\/([^/]+)\/lock$/)
+    if (shopLock) {
+      if (unknownField(body, ['note'])) return fail(400, 'UNKNOWN_FIELD', 'A field is not known.')
+      if (!text(body?.note, 1, 300)) return invalid({ note: 'must not be blank' })
+      const k = (this.shopPhotos.get(shopLock[1]) ?? []).find((x) => x.id === shopLock[2])
+      if (!k || k.locked) return fail(409, 'PHOTO_OVER', "This isn't one of the salon's photos any more.")
+      Object.assign(k, { shown: false, locked: true, url: null })
+      this.decided(shopLock[1], 'SHOP_PHOTO', 'LOCKED', String(body!.note).trim(), shopLock[2])
+      return ok(this.ofSalon(shopLock[1]))
     }
 
     const words = p.match(/^\/words\/([^/]+)\/(yes|no)$/)

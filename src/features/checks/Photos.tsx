@@ -8,9 +8,9 @@ import { ActSheet, failureText, isOver, Reasons } from './ActSheet'
 import { DueBy, Loaded, More, SalonLink, useGoTo, useOutcome } from './common'
 import { ToldSheet } from './ToldSheet'
 import { LOCK_ASK } from '../cards/words'
-import { PHOTO_DONE, PHOTO_REFUSALS, REPORT_WORDS, reasonText, TOLD_HOW, WHY_PERSON } from './words'
+import { keptWords, PHOTO_DONE, PHOTO_REFUSALS, REPORT_WORDS, reasonText, TOLD_HOW, WHY_PERSON } from './words'
 
-export type Asking = { photo: TeamPhoto; what: PhotoDecision | 'LOCK' | 'TOLD' }
+export type Asking = { photo: TeamPhoto; what: PhotoDecision | 'LOCK' | 'TOLD' | 'TELL' }
 
 /** Work photos: those customers told us about and those the check left to us, the soonest due first; or "Taken off". */
 export function Photos() {
@@ -71,17 +71,24 @@ export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { phot
   useEffect(() => {
     if (shown) picture.current?.focus()
   }, [shown])
-  // Locked away: the server sends no picture of it, and it can't come back from here
-  const locked = off && !p.covered && p.url === null
+  // Locked away, or kept out of use after we took it off: the server has no picture of it for anybody. An older backend
+  // doesn't say which is locked: in "Taken off", one without a link is
+  const newer = p.locked !== undefined
+  const locked = p.locked ?? (off && !p.covered && p.url === null)
+  // While the owner's question about one we took off is open, it can be shown
+  const kept = !locked && Boolean(p.keptUntil) && p.state !== 'CHECKING'
+  const gone = locked || kept
   const all = useContext(CoverPhotos)
   // Covered until tapped: what the server covers; anything somebody told us of (also by email, phone or chat) and we
   // haven't decided; what may show a child, also after it was taken off; and every photo of a salon's page with a report
   const young = p.reports.some((r) => r.reason === 'UNDER_18') || p.check === 'CHILD_SEEN' || p.refusal === 'UNDER_18'
   const suspect = young || p.reports.length > 0 || p.state === 'HIDDEN' || p.removedByOwner === true || p.refusal === 'SEXUAL'
-  const covered = !locked && (p.covered || suspect || all !== false)
+  const covered = !gone && (p.covered || suspect || all !== false)
   const unseen = covered && !shown
   // A hidden one waits too when whoever told us has deleted their account
-  const waiting = !off && (p.reports.length > 0 || p.check !== null || p.state === 'HIDDEN')
+  const waiting = !off && !locked && (p.reports.length > 0 || p.check !== null || p.state === 'HIDDEN')
+  // Said once it is decided: before that the salon hears nothing anyway
+  const untold = p.ownerTold === false && (locked || (p.reports.length === 0 && p.check === null && p.state !== 'ON'))
   const name = `${p.salonName}, ${p.serviceName ?? 'a service no longer offered'}`
   async function show() {
     if (sending.current) return
@@ -102,13 +109,15 @@ export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { phot
       {salon && <SalonLink shopId={p.shopId} name={p.salonName} code={p.shopCode} />}
       <p className="font-semibold [overflow-wrap:anywhere]">{p.serviceName ?? 'A service no longer offered'}</p>
       <p className="flex flex-wrap gap-2">
-        <Pill tone={p.state === 'ON' ? 'good' : p.state === 'HIDDEN' ? 'warn' : p.state === 'REFUSED' ? 'bad' : 'muted'}>
-          {{ ON: 'On the page', HIDDEN: 'Hidden', REFUSED: 'Taken off', CHECKING: 'Not on the page yet' }[p.state]}
+        <Pill tone={locked ? 'bad' : p.state === 'ON' ? 'good' : p.state === 'HIDDEN' ? 'warn' : p.state === 'REFUSED' ? 'bad' : 'muted'}>
+          {locked ? 'Locked' : { ON: 'On the page', HIDDEN: 'Hidden', REFUSED: 'Taken off', CHECKING: 'Not on the page yet' }[p.state]}
         </Pill>
         {waiting && p.dueBy && <DueBy by={p.dueBy} />}
       </p>
       {p.removedByOwner && <p className="font-semibold">The owner removed it. It is here until we decide.</p>}
-      {unseen ? (
+      {gone ? (
+        <p className="rounded-xl border border-dashed border-line p-4 text-center">{locked ? 'Locked: nobody can open it.' : keptWords(p.keptUntil!)}</p>
+      ) : unseen ? (
         <Cover
           why={`Covered: ${young ? 'somebody in it may be under 18' : p.reports.length > 0 || p.state === 'HIDDEN' ? 'somebody told us about it' : all === true && !p.covered && !suspect ? 'a photo of this salon is reported' : all !== false && !p.covered && !suspect ? "we couldn't check for reports" : 'it may be upsetting'}.`}
           name={`the photo: ${name}`}
@@ -154,6 +163,14 @@ export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { phot
         </p>
       )}
       {unseen && (waiting || off) && <p className="text-muted">Look at the photo before putting it back or calling the report false.</p>}
+      {untold && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-warn/60 p-3">
+          <p className="min-w-0 flex-1 text-warn">The salon doesn't know yet.</p>
+          <Button variant="secondary" className="text-sm" aria-label={`Tell them: ${name}`} onClick={() => onAsk('TELL')}>
+            Tell them
+          </Button>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         {locked ? (
           <p className="text-muted">Locked away: it can't be put back here.</p>
@@ -191,7 +208,7 @@ export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { phot
             </Button>
           </>
         )}
-        {!off && p.state !== 'REFUSED' && (
+        {!locked && (newer || (!off && p.state !== 'REFUSED')) && (
           <Button variant="ghost" className="text-sm" aria-label={`Lock it: ${name}`} onClick={() => onAsk('LOCK')}>
             Lock it
           </Button>
@@ -219,17 +236,42 @@ const GONE_DONE = 'the photo was fine. The owner had removed it, so it is gone.'
 type Outcome = { onClose: () => void; onDone: (text: string, item?: string) => void; onOver: () => void }
 
 export function PhotoSheet({ asking: { photo, what }, ...on }: { asking: Asking } & Outcome) {
-  return what === 'TOLD' ? <ToldSheet photo={photo} {...on} /> : <DecideSheet photo={photo} what={what} {...on} />
+  if (what === 'TOLD') return <ToldSheet photo={photo} {...on} />
+  return what === 'TELL' ? <TellSheet photo={photo} {...on} /> : <DecideSheet photo={photo} what={what} {...on} />
+}
+
+function TellSheet({ photo, onClose, onDone, onOver }: { photo: TeamPhoto } & Outcome) {
+  return (
+    <ActSheet
+      title="Tell the salon now?"
+      yes="Yes, tell them"
+      onClose={onClose}
+      onOver={onOver}
+      run={async () => {
+        await adminApi.tellPhotoOwner(photo.id)
+        onDone(`${photo.salonName}: the owner is told.`)
+      }}
+    >
+      <p className="text-sm text-muted">{photo.salonName}. The owner is told about this photo, never who told us.</p>
+      <p className="text-sm font-semibold text-warn">If it may show a child in a sexual way, tell the salon nothing until the police agree.</p>
+      <ProcedureLink className="self-start" />
+    </ActSheet>
+  )
 }
 
 function DecideSheet({ photo, what, onClose, onDone, onOver }: { photo: TeamPhoto; what: PhotoDecision | 'LOCK' } & Outcome) {
   const [reason, setReason] = useState<string | null>(null)
   const [liars, setLiars] = useState<string[]>([])
+  const [later, setLater] = useState(false)
   // With several people in the app the server asks whose were false: only theirs count so. One we wrote down has no name
   const named = photo.reports.flatMap((r) => (r.userId ? [{ ...r, userId: r.userId }] : []))
   const whose = what === 'FALSE_REPORT' && named.length > 1
   const gone = photo.removedByOwner && (what === 'BACK' || what === 'FALSE_REPORT')
   const words = gone ? { ...ASK[what], ...GONE[what as 'BACK' | 'FALSE_REPORT'] } : ASK[what]
+  // Nude, faked or under 18: the salon doesn't hear by itself; we choose when (an older backend always tells at once)
+  const serious = photo.check === 'CHILD_SEEN' || photo.reports.some((r) => r.reason === 'NUDITY_OR_FAKE' || r.reason === 'UNDER_18') || reason === 'UNDER_18' || reason === 'SEXUAL'
+  const choose = (what === 'OFF' || what === 'CANT_TELL') && photo.ownerTold !== undefined && serious
+  const notYet = choose && later
   return (
     <ActSheet
       title={words.title}
@@ -240,15 +282,35 @@ function DecideSheet({ photo, what, onClose, onDone, onOver }: { photo: TeamPhot
       onOver={onOver}
       run={async () => {
         if (what === 'LOCK') await adminApi.lockWorkPhoto(photo.id)
-        else await adminApi.decideWorkPhoto(photo.id, what, { ...(what === 'OFF' ? { reason: reason! } : {}), ...(whose ? { falseReportsOf: liars } : {}) })
-        onDone(`${photo.salonName}: ${what === 'LOCK' ? 'the photo is locked away. The super admins are told.' : gone ? GONE_DONE : PHOTO_DONE[what]}`)
+        else {
+          await adminApi.decideWorkPhoto(photo.id, what, {
+            ...(what === 'OFF' ? { reason: reason! } : {}),
+            ...(whose ? { falseReportsOf: liars } : {}),
+            // What this screen showed: a colleague's decision since then isn't overwritten
+            ...(photo.version !== undefined ? { version: photo.version } : {}),
+            ...(notYet ? { tellOwner: false } : {}),
+          })
+        }
+        const done = what === 'LOCK' ? 'the photo is locked away. The super admins are told.' : gone ? GONE_DONE : PHOTO_DONE[what]
+        onDone(`${photo.salonName}: ${notYet ? `${what === 'OFF' ? 'the photo is taken off.' : 'the photo stays off.'} The salon doesn't know yet: tell them from the photo, in "Taken off" or on the salon's page.` : done}`)
       }}
     >
       <p className="text-sm text-muted">
-        {photo.salonName} · {photo.serviceName ?? 'a service no longer offered'}. {words.body}
+        {photo.salonName} · {photo.serviceName ?? 'a service no longer offered'}. {choose ? words.body.replace('The owner is told, never who told us. ', '') : words.body}
       </p>
       {what === 'LOCK' && <ProcedureLink className="self-start" />}
       {what === 'OFF' && <Reasons legend="Why?" options={PHOTO_REFUSALS} value={reason} onChange={setReason} />}
+      {choose && (
+        <fieldset className="flex flex-col gap-1">
+          <legend className="mb-1 text-sm font-medium text-muted">The salon (never who told us)</legend>
+          {[false, true].map((v) => (
+            <label key={String(v)} className="flex min-h-11 items-center gap-3 rounded-xl border border-line px-3 text-sm">
+              <input type="radio" name="tell" checked={later === v} onChange={() => setLater(v)} />
+              {v ? 'Not yet' : 'Tell the salon now'}
+            </label>
+          ))}
+        </fieldset>
+      )}
       {whose && (
         <fieldset className="flex flex-col gap-1">
           <legend className="mb-1 text-sm font-medium text-muted">Whose report was false? Only theirs counts so.</legend>

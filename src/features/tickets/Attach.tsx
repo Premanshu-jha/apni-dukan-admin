@@ -335,6 +335,8 @@ export interface ShownFile {
   removed: boolean
   /** A voice message's length; null for every other file (missing from an older backend) */
   durationSeconds?: number | null
+  /** With `removed`: locked away by our team */
+  locked?: boolean
 }
 
 /**
@@ -428,7 +430,9 @@ function isVoice(f: ShownFile): boolean {
 }
 
 /** `covered`: a picture or video somebody sent us: it waits for a tap, as it may show what nobody should meet by surprise. */
-export function MessageFiles({ files, removedNote = REMOVED, covered = false }: { files: ShownFile[]; removedNote?: string; covered?: boolean }) {
+const fileWord = (f: ShownFile) => (isVoice(f) ? 'the voice message' : f.contentType.startsWith('video/') ? 'the video' : f.contentType.startsWith('image/') ? 'the picture' : 'the file')
+
+export function MessageFiles({ files, removedNote = REMOVED, covered = false, onLock }: { files: ShownFile[]; removedNote?: string; covered?: boolean; onLock?: (f: ShownFile) => void }) {
   const [shown, setShown] = useState<string[]>([])
   if (files.length === 0) return null
   const waits = (f: ShownFile) => covered && !shown.includes(f.id) && (f.contentType.startsWith('image/') || f.contentType.startsWith('video/'))
@@ -436,7 +440,9 @@ export function MessageFiles({ files, removedNote = REMOVED, covered = false }: 
     <ul className="flex flex-col gap-2" aria-label="Files">
       {files.map((f) => (
         <li key={f.id}>
-          {f.removed || !f.url ? (
+          {f.locked ? (
+            <p className="text-xs text-muted">📎 {f.name ?? (isVoice(f) ? 'A voice message' : 'A file')}: Locked: nobody can open it.</p>
+          ) : f.removed || !f.url ? (
             <p className="text-xs text-muted">📎 {f.name ?? (isVoice(f) ? 'A voice message' : 'A file')}: {removedNote}</p>
           ) : waits(f) ? (
             <Cover
@@ -468,6 +474,11 @@ export function MessageFiles({ files, removedNote = REMOVED, covered = false }: 
                 </a>
               )}
             </span>
+          )}
+          {onLock && !f.removed && f.url && (
+            <button type="button" className="min-h-11 text-sm text-link underline" aria-label={`Lock it: ${f.name ?? fileWord(f)}`} onClick={() => onLock(f)}>
+              Lock it
+            </button>
           )}
         </li>
       ))}

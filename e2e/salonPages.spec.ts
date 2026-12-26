@@ -31,13 +31,13 @@ test('More counts what waits; a reported photo is taken off with a reason, once,
   await sheet.getByRole('button', { name: 'Take it off' }).dblclick()
   await expect(page.getByText(/the photo is taken off\. The owner is told\./)).toBeVisible()
   await expect(page.getByText('Nothing to decide')).toBeVisible()
-  expect(posts(api, '/decide').map((c) => c.body)).toEqual([{ decision: 'OFF', reason: 'TOO_DARK' }])
+  expect(posts(api, '/decide').map((c) => c.body)).toEqual([{ decision: 'OFF', reason: 'TOO_DARK', version: 1 }])
 
   await page.getByRole('button', { name: 'Taken off, last 30 days' }).click()
   await page.getByRole('list', { name: 'Work photos' }).getByRole('button', { name: /^Put it back:/ }).click()
   await page.getByRole('button', { name: 'Yes, show it' }).click()
   await expect(page.getByText('Nothing taken off')).toBeVisible()
-  expect(posts(api, '/decide').at(-1)?.body).toEqual({ decision: 'BACK' })
+  expect(posts(api, '/decide').at(-1)?.body).toEqual({ decision: 'BACK', version: 2 })
 })
 
 test('a covered photo loads only when asked and can then be locked', async ({ page, context, api }) => {
@@ -286,7 +286,7 @@ test("can't tell keeps a photo off; a false report puts it back on the page", as
   await page.getByRole('button', { name: /^The report was false: Royal Cuts/ }).click()
   await page.getByRole('button', { name: 'Yes, it was false' }).click()
   await expect(page.getByText('Nothing to decide')).toBeVisible()
-  expect(posts(api, '/decide').map((c) => c.body)).toEqual([{ decision: 'CANT_TELL' }, { decision: 'FALSE_REPORT' }])
+  expect(posts(api, '/decide').map((c) => c.body)).toEqual([{ decision: 'CANT_TELL', version: 1 }, { decision: 'FALSE_REPORT', version: 1 }])
 })
 
 test('paid more can be looked at again in 30 days; hidden women staff is shown again, and a stopped one allowed', async ({ page, context, api }) => {

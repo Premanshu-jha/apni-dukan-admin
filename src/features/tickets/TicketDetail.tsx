@@ -11,7 +11,7 @@ import { isSuperAdmin } from '../../lib/roles'
 import { storage } from '../../lib/storage'
 import { dateTimeIst, timeIst } from '../../lib/time'
 import { UNDO_MS, useUndoable } from '../../lib/undoable'
-import { AttachIconButton, AttachmentPicker, MessageFiles, useAttachments } from './Attach'
+import { AttachIconButton, AttachmentPicker, MessageFiles, useAttachments, type ShownFile } from './Attach'
 import { callbackDueBy, DELIVERY_LABELS, deliveryProblem, draftKey, EVENT_LABELS, SOURCE_LABELS, STATUS_LABELS, STATUS_TONES } from './labels'
 import { Due, ReopenedLine } from './TicketList'
 import { lateText, nextKept, shownAs, shownMessages, startKept, topicText, cantFindText, visitStatusText, withLines, type ChatLine } from './thread'
@@ -19,6 +19,9 @@ import { clearTicketNotifications } from '../../api/push'
 import { screenName } from './screens'
 import { WalkInNumberSheet } from './WalkInNumbers'
 import { AccountDeletionSheet } from './AccountDeletion'
+import { LOCK_ASK } from '../cards/words'
+import { ActSheet } from '../checks/ActSheet'
+import { ProcedureLink } from '../../components/Photo'
 import { planSummary, shopRoleText } from './shopPlan'
 import { CallbackDue } from './CallbacksWaiting'
 
@@ -110,6 +113,9 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
   const [moving, setMoving] = useState(false)
   // "Move to a new ticket": the message (its seq) the sheet asks about
   const [splitting, setSplitting] = useState<number | null>(null)
+  // A picture or file to lock away, and those locked from here: an older message kept on screen isn't read again
+  const [locking, setLocking] = useState<ShownFile | null>(null)
+  const [lockedIds, setLockedIds] = useState<string[]>([])
   const navigate = useNavigate()
   // The newest 100 come with the ticket; "Show older messages" asks for the ones before. What the newest 100 leave
   // behind while the ticket stays open is kept, so nothing goes from the screen
@@ -501,7 +507,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
               ? 'Our automatic answer didn\'t reach them.'
               : 'Their address isn\'t proven, so our automatic reply gave the ticket number only, not what they wrote.'}{' '}
             Copy the text, send it from the support mailbox to <strong>{d.requesterEmail ?? 'their address'}</strong>, then tap “I sent it”. A reply typed
-            below doesn't count. Read the text before you send it: it repeats what was written to us.
+            below doesn't count. <strong>Not proven: this may be somebody else's address. Their words aren't in it.</strong> When they answer yes, send the copy as an ordinary reply.
           </p>
           {(d.manualAck ?? []).map((a) => {
             const lang = (d.manualAck ?? []).length > 1 ? ` (${ACK_LANGUAGE_NAMES[a.language] ?? a.language})` : ''
@@ -795,7 +801,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             )}
             {m.about && <p className="text-sm text-muted [overflow-wrap:anywhere]">Opened from: {screenName(m.aboutApp ?? t.source, m.about)}</p>}
             {m.body && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</p>}
-            <MessageFiles files={m.files ?? []} covered={m.direction === 'IN'} removedNote="removed (6 months after the ticket was resolved or last written on, or their account was deleted)" />
+            <MessageFiles files={(m.files ?? []).map((f) => (lockedIds.includes(f.id) ? { ...f, removed: true, locked: true, url: null } : f))} covered={m.direction === 'IN'} onLock={setLocking} removedNote="removed (6 months after the ticket was resolved or last written on, or their account was deleted)" />
             {m.attachments > 0 && (
               <p className="text-xs text-muted">
                 📎 {m.attachments} {(m.files ?? []).length > 0 ? 'more ' : ''}{m.attachments === 1 ? 'file' : 'files'} only in the email: open it in the support Gmail inbox.
@@ -881,6 +887,31 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
             })
           }}
         />
+      )}
+      {locking && (
+        <ActSheet
+          title="Lock this away?"
+          yes="Yes, lock it"
+          danger
+          onClose={() => setLocking(null)}
+          onOver={() => {
+            setLocking(null)
+            setNotice('It was gone already.')
+            refetch()
+          }}
+          run={async () => {
+            const next = await adminApi.lockTicketFile(t.id, locking.id)
+            setLockedIds((ids) => [...ids, locking.id])
+            qc.setQueryData(keys.ticket(t.id), next)
+            setLocking(null)
+            setNotice('Locked away: nobody can open it any more.')
+          }}
+        >
+          <p className="text-sm text-muted">{LOCK_ASK}</p>
+          <p className="text-sm font-semibold">The email itself stays in Gmail. Don't open it.</p>
+          <p className="text-sm text-muted">A copy sent on WhatsApp stays on WhatsApp too.</p>
+          <ProcedureLink className="self-start" />
+        </ActSheet>
       )}
       {forgetting && (
         <ForgetSheet

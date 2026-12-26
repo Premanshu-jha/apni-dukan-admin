@@ -3,7 +3,7 @@ import { explain, isApiError, isNetwork } from '../../api/errors'
 import { Banner, Button, Sheet } from '../../components/ui'
 
 /** A colleague decided meanwhile, the owner changed it, or it is gone. */
-const OVER = ['PHOTO_OVER', 'PHOTO_NOT_FOUND', 'CHECK_OVER', 'CHECK_NOT_FOUND', 'WOMEN_STAFF_OVER', 'NUMBER_CHANGED', 'LANDMARK_CHANGED', 'PRICES_OVER', 'NOTE_OVER', 'NOTE_NOT_FOUND']
+const OVER = ['PHOTO_OVER', 'PHOTO_NOT_FOUND', 'CHECK_OVER', 'CHECK_NOT_FOUND', 'WOMEN_STAFF_OVER', 'NUMBER_CHANGED', 'LANDMARK_CHANGED', 'PRICES_OVER', 'NOTE_OVER', 'NOTE_NOT_FOUND', 'NOTHING_TO_TELL', 'FILE_REMOVED', 'PHOTO_KEPT']
 export const isOver = (e: unknown) => OVER.some((code) => isApiError(e, code))
 export const OVER_TEXT = 'Someone else decided this, or the owner changed it. The page now shows what is left.'
 

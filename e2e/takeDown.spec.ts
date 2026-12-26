@@ -63,7 +63,7 @@ test('told by phone with a ticket number; "not their work" only notes it; one we
   await page.getByRole('radio', { name: 'A poster or picture of a star' }).check()
   await sheet.getByRole('button', { name: 'Take it off' }).click()
   await expect(page.getByText(/the photo is taken off\./)).toBeVisible()
-  expect(posts(api, '/decide').map((c) => c.body)).toEqual([{ decision: 'OFF', reason: 'FAMOUS_PERSON' }])
+  expect(posts(api, '/decide').map((c) => c.body)).toEqual([{ decision: 'OFF', reason: 'FAMOUS_PERSON', version: 1 }])
 })
 
 test('two reports: whose was false must be ticked; one written down for somebody is not named', async ({ page, context, api }) => {
@@ -85,7 +85,7 @@ test('two reports: whose was false must be ticked; one written down for somebody
   await sheet.getByRole('checkbox', { name: /Ravi/ }).check()
   await sheet.getByRole('button', { name: 'Yes, it was false' }).click()
   await expect(page.getByText('Nothing to decide')).toBeVisible()
-  expect(posts(api, '/decide').map((c) => c.body)).toEqual([{ decision: 'FALSE_REPORT', falseReportsOf: ['u9'] }])
+  expect(posts(api, '/decide').map((c) => c.body)).toEqual([{ decision: 'FALSE_REPORT', falseReportsOf: ['u9'], version: 1 }])
 })
 
 test('a photo that may show somebody under 18 is covered with the warning beside "Show it"; one its owner removed is said to be gone when fine', async ({ page, context, api }) => {
@@ -119,7 +119,12 @@ test('photos of the salon itself, and the landmark, are taken off with a note; a
   await sheet.getByLabel(/Who told us, or what we saw/).fill('Email, CLZ-1042')
   await sheet.getByRole('button', { name: 'Take it off' }).click()
   await expect(page.getByText(/The owner is asked for a new one, and the salon stays live\./)).toBeVisible()
-  await expect(page.getByRole('list', { name: 'Photos of the salon itself' }).getByRole('listitem')).toHaveCount(1)
+  // Taken off, it stays listed without its picture, and can still be locked
+  const own = page.getByRole('list', { name: 'Photos of the salon itself' })
+  await expect(own).toContainText("Inside 1: customers don't see it")
+  await expect(own).toContainText('Kept out of use until')
+  await expect(page.getByRole('button', { name: 'Take it off: Inside 1' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Lock it: Inside 1' })).toBeVisible()
   expect(posts(api, '/shop-photos/i1/take-off').map((c) => c.body)).toEqual([{ reason: 'SHOWS_A_FACE', note: 'Email, CLZ-1042' }])
   expect(await fits(page)).toBe(true)
 

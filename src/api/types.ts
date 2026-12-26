@@ -674,6 +674,9 @@ export interface CantFind {
   nobodyAnswered: boolean
   /** A strike stands for this booking now. */
   counted: boolean
+  /** The booking's time when they tapped, and when they then moved it to a later time. An older backend sends neither. */
+  tappedFor?: string | null
+  movedAt?: string | null
 }
 
 export interface TicketSummary {
@@ -870,6 +873,8 @@ export interface MessageFile {
   removed: boolean
   /** How long a voice message plays; null for every other file. Missing before round 2026-12. */
   durationSeconds?: number | null
+  /** With `removed`: our team locked it away, nobody opens it. */
+  locked?: boolean
 }
 
 export interface TicketEvent {
@@ -1893,6 +1898,10 @@ export interface LockedCardPicture {
   why: 'CHILD' | 'NO_LOOK' | 'TEAM'
   lockedAt: string
   storageKey: string
+  /** An older backend locks card pictures only, and sends none of these three. CHAT: a ticket's file, of no salon. */
+  kind?: 'CARD' | 'WORK' | 'SHOP' | 'CHAT'
+  ticketNumber?: number | null
+  keptUntil?: string | null
 }
 
 export interface TeamChecks {
@@ -1966,13 +1975,25 @@ export interface TeamPhoto {
   dueBy: string | null
   /** He took it away while it was said to be nude, faked or of a child: here until we decided. An older backend doesn't send it. */
   removedByOwner?: boolean
+  /** Sent back with a decision; 409 PHOTO_OVER when somebody decided since. These five: an older backend doesn't send them. */
+  version?: number
+  /** Nobody gets it any more. */
+  locked?: boolean
+  /** Not null: it was up, we took it off, and it is kept out of use until then; no link for anybody. */
+  keptUntil?: string | null
+  /** False: its owner doesn't know yet. */
+  ownerTold?: boolean
 }
 
-/** A photo of the salon itself, as customers see it now. */
+/** A photo of the salon itself: what customers see, and those waiting, sent back or taken off while they are the salon's. */
 export interface TeamShopPhoto {
   id: string
   kind: 'FRONT' | 'INSIDE'
   url: string | null
+  /** Customers see it. These three: an older backend doesn't send them, and lists only what customers see. */
+  shown?: boolean
+  locked?: boolean
+  keptUntil?: string | null
 }
 export type ShopPhotoOff = 'NOT_ALLOWED' | 'SHOWS_A_FACE' | 'NOT_THIS_SALON'
 

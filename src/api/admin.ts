@@ -217,7 +217,7 @@ export const adminApi = {
   showWorkPhoto: (photoId: string) => write<TeamPhoto>('POST', `${CHECKS}/photos/${seg(photoId)}/show`),
   /** Answers the list to decide again. 404 PHOTO_NOT_FOUND, 409 PHOTO_OVER; `reason` with OFF only. */
   /** `reason` with OFF; `falseReportsOf` (user ids) with FALSE_REPORT, needed when more than one person told us. */
-  decideWorkPhoto: (photoId: string, decision: PhotoDecision, more: { reason?: string; falseReportsOf?: string[] } = {}) =>
+  decideWorkPhoto: (photoId: string, decision: PhotoDecision, more: { reason?: string; falseReportsOf?: string[]; version?: number; tellOwner?: boolean } = {}) =>
     write<{ photos: TeamPhoto[] }>('POST', `${CHECKS}/photos/${seg(photoId)}/decide`, { decision, ...more }),
   /**
    * Somebody told us of it by email, phone or chat. Nudity or fake, under 18 and "this is me" take it off the page at once; then
@@ -231,6 +231,12 @@ export const adminApi = {
   takeShopPhotoOff: (shopId: string, photoId: string, reason: ShopPhotoOff, note: string) =>
     write<TeamShopPhoto[]>('POST', `${CHECKS}/salons/${seg(shopId)}/shop-photos/${seg(photoId)}/take-off`, { reason, note }),
   lockWorkPhoto: (photoId: string) => write<{ photos: TeamPhoto[] }>('POST', `${CHECKS}/photos/${seg(photoId)}/lock`),
+  /** Tells the owner what he wasn't told yet. 409 NOTHING_TO_TELL. */
+  tellPhotoOwner: (photoId: string) => write<{ photos: TeamPhoto[] }>('POST', `${CHECKS}/photos/${seg(photoId)}/tell-owner`),
+  lockShopPhoto: (shopId: string, photoId: string, note: string) =>
+    write<TeamShopPhoto[]>('POST', `${CHECKS}/salons/${seg(shopId)}/shop-photos/${seg(photoId)}/lock`, { note }),
+  /** A picture or file of a chat or email: nobody opens it any more. Answers the ticket. */
+  lockTicketFile: (ticketId: string, fileId: string) => write<TicketDetail>('POST', `${A}/tickets/${seg(ticketId)}/files/${seg(fileId)}/lock`),
   pageWords: (page = 1) => api<TeamWords[]>('GET', `${CHECKS}/words${paged(page)}`),
   /** 404 CHECK_NOT_FOUND, 409 CHECK_OVER. */
   pageWordsYes: (checkId: string) => write<TeamWords[]>('POST', `${CHECKS}/words/${seg(checkId)}/yes`),

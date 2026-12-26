@@ -11,7 +11,7 @@ export function support(api: MockApi) {
 export function photo(api: MockApi, over: Record<string, unknown> = {}) {
   const p = {
     id: 'p1', shopId: 'shop-a', salonName: TELUGU, shopCode: 1042, serviceName: 'Haircut', url: `${PHOTOS}/work.png`, covered: false, state: 'ON', check: null, refusal: null,
-    reports: [{ userId: 'u9', name: 'Ravi', reason: 'NOT_THEIRS', at: at(3), hid: false, falseBefore: false, how: 'APP', note: null }], reply: null, repliedAt: null, since: at(3), dueBy: at(-40), removedByOwner: false, ...over,
+    reports: [{ userId: 'u9', name: 'Ravi', reason: 'NOT_THEIRS', at: at(3), hid: false, falseBefore: false, how: 'APP', note: null }], reply: null, repliedAt: null, since: at(3), dueBy: at(-40), removedByOwner: false, version: 1, locked: false, keptUntil: null, ownerTold: true, ...over,
   }
   api.checks.photos.push(p)
   return p

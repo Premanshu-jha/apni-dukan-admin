@@ -99,5 +99,9 @@ describe('"I can\'t find the salon" on a booking', () => {
     expect(cantFindText({ ...sent, nobodyAnswered: true })).toBe("Sent at 4:00 PM. It wasn't on any screen of the salon. Nobody answered.")
     expect(cantFindText({ ...sent, seenAt: '2026-12-26T10:31:00Z' })).toBe('Sent at 4:00 PM. The salon had it on a screen at 4:01 PM. No answer yet.')
     expect(cantFindText({ ...sent, seenAt: '2026-12-26T10:31:00Z', answer: 'COMING_OUT', answeredBy: 'Ravi', answeredAt: '2026-12-26T10:32:00Z' })).toContain('Ravi answered "I\'m coming out" at 4:02 PM.')
+    // Moved to a later time after tapping: both times are said, also when nothing was sent for the new one
+    const moved = { tappedFor: '2026-12-26T10:30:00Z', movedAt: '2026-12-26T11:10:00Z' }
+    expect(cantFindText({ ...c, ...moved })).toBe('Tapped it for 4:00 PM, then moved the booking to 4:40 PM.')
+    expect(cantFindText({ ...sent, nobodyAnswered: true, ...moved })).toContain('Nobody answered. Tapped it for 4:00 PM')
   })
 })
