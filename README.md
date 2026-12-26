@@ -75,7 +75,8 @@ reviews walk the list against the code.
 | --- | --- | --- |
 | Sign in, code, recovery | `/signin`, `/signin/code`, `/signin/recover` | Everyone |
 | Email and name steps | `/welcome/email`, `/welcome/name` | Admins who haven't given them yet |
-| Dashboard: Kirana / Salon, six counts | `/?type=SALON` | Admins |
+| Dashboard: what is due (super admins: tickets and salon checks in one list, late ones first), then Kirana / Salon, six counts | `/?type=SALON` | Admins |
+| Your day: one person's morning and evening, and what may wake them; each step opens its screen | `/your-day` | Support people, super admin |
 | Shop list for a type and group, with search, 50 at a time ("Show more shops"); All / Unassigned for waiting groups | `/shops?type=KIRANA&group=FIRST_VISIT&q=&who=UNASSIGNED` | Admins (a field agent: their own only) |
 | Shop page: what changed, photos, details (with "Reads: <language>" when the owner saved one), Navigate, Call owner, timeline, decisions; "Check by" with Assign / Reassign | `/shops/:id` | Admins (Assign: super admin) |
 | A salon's page: "Walk-in's number", delete one walk-in's number at this salon when they ask (M11) | `/shops/:id` | Super admin |
@@ -86,8 +87,8 @@ reviews walk the list against the code.
 | Refunds failing (salon plans): Paid back by hand | `/payments/refunds` | Super admin |
 | Tickets: mine (Waiting on us / on them / Resolved); super admins: everyone's, Unassigned, by person | `/tickets?view=OPEN&who=` | Support people, super admin |
 | A ticket: topic, the visit and its salon, voice messages, older messages, the chat's lines; who asked (account, business, latest bookings, "Reads: <language>"), the conversation, reply / Send & resolve, Close without reply, Give to someone else | `/tickets/:id` | Support people (their own), super admin |
-| Salon checks: Find a salon by its code; Photos (to decide, taken off), Words, Women staff, Numbers (landlines to call, whose online bookings stop soonest first, with the day), Paid more, and Price group (super admins). Lists come 50 at a time ("Show more") | `/salon-checks/:tab` | Support people, super admin |
-| One salon: its number for customers ("The owner asked: take the number off", with a required note), what its page says, women-staff ticks, work photos and what we decided (from a ticket's visit or business line, or by code) | `/salon-checks/salon/:shopId` | Support people, super admin |
+| Salon checks: Find a salon by its code (super admins: or name); Photos (to decide, taken off), Words, Women staff, Numbers (landlines to call, whose online bookings stop soonest first, with the day), Paid more, and Price group (super admins). Lists come 50 at a time ("Show more") | `/salon-checks/:tab` | Support people, super admin |
+| One salon: its number for customers ("The owner asked: take the number off", with a required note), what its page says, "How to find us" (can be taken off), women-staff ticks, work photos ("Somebody told us: take it down", "Take it off"), the salon's outside and inside photos (each can be taken off) and what we decided (from a ticket's visit or business line, or by code) | `/salon-checks/salon/:shopId` | Support people, super admin |
 | A salon's business page: its price group with ask-the-owner, the same number and page checks, and Refuse / Take off a brand | `/shops/:id` | Super admin |
 | The Approve sheet: "Ask about this price" on every listed service (the owner answers in the app) | `/shops/:id` | Super admin, the assigned field agent |
 | A ticket from an email whose sender isn't proven: "Send this answer by hand" (copy the text, send it within 24 hours, "I sent it") | `/tickets/:id` | Support people (their own), super admin |
@@ -345,6 +346,27 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 - **A ticket from an email whose sender isn't proven** shows "Send this answer by hand" on top: the text to copy, by
   when, then "I sent it".
 - With an older backend, More shows no Salon checks link and the pages say the backend needs its update.
+- **What is due** on the start page (super admins): tickets (past or in the last 2 of their 7 days, to be told by hand, Pro
+  call-backs), photos, words, women staff, landlines and price group notes in one list, a nude or faked photo on top, then the soonest first, late ones in red
+  and in words. Each opens its own item, and Back comes back. What couldn't be read is named, so an empty list never passes
+  for "nothing is due". Paid more, salon cards and unanswered tickets are counted below it.
+  - Due times: the backend's for tickets and photos. For words, women staff, landlines and price group notes it sends only
+    since when they wait, so the page counts 24 hours, as the backend does for a photo's "one working day" (`lib/due.ts`); a
+    landline's stop day counts when it is sooner. So on a Sunday they show late a little early, never too late.
+  - Requests: two small counts every 30 seconds. A list is read only while its count isn't 0, again when that count changes,
+    and every 5 minutes. The bottom bar asks every minute (counts) and every 5 minutes (price notes, cards).
+- **The number on More** counts salon checks and salon cards too, not only kirana.
+- **Your day**: Deepak's daily routine in plain words, one tap from the start page.
+- **A photo told of by email, phone or chat**: on the salon's page, "Somebody told us: take it down", then what they said.
+  Nude or faked, under 18 and "this is me" take it off the page at once; then it is decided like any other. One our team saw
+  itself: "Take it off" with a reason. The salon's outside and inside photos, and "How to find us", are taken off there too.
+- **Find a salon by its name** (super admins; the backend has no search by name for support people).
+- A photo that may show somebody under 18 is covered too, and the cover says when not to open it. With reports from several
+  people, whose was false is ticked. "The owner removed it" is said.
+- **Due marks** on words, women staff, landlines and price group notes; Overdue and Due soon tickets come by their day.
+- **Paid more** shows the question to ask, with Copy, before "We asked the owner".
+- A ticket's visit says what became of **"I can't find the salon"**, and whether the booking counts as missed now.
+- A landline that could be a mobile is marked; a "from" price that keeps a service out of the price group is named.
 
 ### Unreleased — came late
 

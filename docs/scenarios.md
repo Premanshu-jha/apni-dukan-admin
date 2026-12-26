@@ -1022,3 +1022,29 @@ Backend tests are in the backend repo (#188).
 | CP30 | Numbers to call | `bookings`, `stopsOn` in the server's order | Stopped first, then by the day, with the day shown | e2e:adminPieces "numbers to call…" | OK-tested |
 | CP31 | Refuse or take off a brand, no level message | `POST /admin/shops/{id}/no-brand {version}` | Asked once, sent once; 409 reloads; offline keeps the sheet | e2e:salonChecks "a linked brand is taken off…" | OK-tested |
 | CP32 | A complaint by email from an unproven address | `senderVerified` false, `notAcknowledged`, `manualAck`; `POST …/acknowledged` | "Send this answer by hand" on top with the 24-hour time, "Copy the text", "I sent it"; offline said; two taps send once | e2e:adminPieces "an email from an unproven address…", "no \"by hand\" box…" | OK-tested |
+
+### One person, morning and evening (after Deepak's review; backend 417aab36)
+
+| # | Scenario | API | What the screen does | Tests | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| CP33 | What is due, soonest first | `GET /admin/tickets/counts`, `…/salon-checks/counts`, then the lists whose count isn't 0 | One list on the start page, a nude or faked photo on top: "2 late · 4 still in time", late ones red and "Overdue by …"; a ticket once, by its soonest promise; one tap to the item, Back comes back | e2e:day "tickets and salon checks in one list…", "a price group note…"; unit:day/due | OK-tested |
+| CP34 | Nothing is due | counts 0 | "Nothing is due now."; no list is asked for | e2e:day "nothing due…" | OK-tested |
+| CP35 | One of the lists can't be read, or is still being read | no answer; slow | What is missing is named, with Try again; never "Nothing is due" | e2e:day "something that cannot be read…", "while it is being read…" | OK-tested |
+| CP36 | A colleague decides one, a new one comes, while the start page is open | counts change | The changed list is read again within 30 seconds; the others aren't | e2e:day "a colleague decided one…" | OK-tested |
+| CP37 | More than 50 overdue or due-soon tickets | 50 a page, by newest message | Says that not all are here, with the way to the tickets | by hand | OK-untested |
+| CP38 | Something waits while he is on another screen | the same counts, every minute | A number on More: salon checks, salon cards, kirana | e2e:day "a support person has…", "tickets and salon checks…" | OK-tested |
+| CP39 | A photo told of by email, phone or chat | `POST …/photos/{id}/told {reason, how, note}` | Two taps from the salon's page; hidden at once for nude or fake, under 18, "this is me"; else noted; then decided as usual | e2e:takeDown "a photo told of by email…", "told by phone…" | OK-tested |
+| CP40 | It isn't on the page any more; the server fails; offline; two taps | 409 `PHOTO_OVER`; 500; no answer | Said and read again; the sheet stays; one call | e2e:salonStates "photo: somebody told us…" | OK-tested |
+| CP41 | We saw a wrong photo ourselves | `POST …/decide {OFF, reason}` on any photo on the page | "Take it off" with a reason | e2e:takeDown "told by phone…" | OK-tested |
+| CP42 | A colleague found it fine while my "Take it off" was open | 200: the server takes any photo on the page off | It goes off all the same; "Taken off" undoes it for 30 days | — | INCONVENIENCE |
+| CP43 | The salon's outside or inside photo isn't allowed | `GET …/salons/{shopId}/shop-photos`, `POST …/{photoId}/take-off {reason, note}` | Reason and note needed; the salon stays live | e2e:takeDown "photos of the salon itself…"; e2e:salonStates "photo of the salon…" | OK-tested |
+| CP44 | "How to find us" is wrong; the owner changed it meanwhile | `POST …/landmark/take-off {landmark, note}`, 409 `LANDMARK_CHANGED` | Explained; the words as they are now; the note is kept | e2e:takeDown "photos of the salon itself…" | OK-tested |
+| CP45 | Two people told us, one of them wrongly | `falseReportsOf` | Whose was false is ticked; one we wrote down has no name to tick | e2e:takeDown "two reports…" | OK-tested |
+| CP46 | It may show somebody under 18; its owner removed it | `CHILD_SEEN`, `UNDER_18`, `removedByOwner` | Covered, with when not to open it; "fine" says it is gone | e2e:takeDown "a photo that may show…" | OK-tested |
+| CP47 | The email names a salon, not its code | `GET /admin/shops?type=SALON&group=LIVE&q=` (super admins) | Found by name; the lists of those not live one tap away; too short and offline said | e2e:takeDown "finding by name…" | OK-tested |
+| CP48 | A support person looks for a salon by name | no such call for them | By its code only | e2e:takeDown "a support person finds…" | GAP (server) |
+| CP49 | By when: words, women staff, landlines, price group notes | `since`, `hiddenAt`, `at`: no due time from the server | 24 hours from then, as for photos | e2e:takeDown "lists say by when…"; unit:day/due | OK-tested |
+| CP50 | Overdue and Due soon tickets | by newest message | By their day, of the loaded ones | e2e:day "Overdue and Due soon…" | OK-tested |
+| CP51 | "This is me", and it is true; a landline nobody answers | the server has no such answers | The card says to use "Can't tell" for the first; Your day says to leave the landline and try at 4 PM | — | GAP (server) |
+| CP52 | A missed booking after "I can't find the salon" | `visit.cantFind` | Sent, seen, answered by whom, and whether it counts now | unit:thread; e2e:supportChat | OK-tested |
+| CP53 | "Your day" | — | Each step opens its screen; a field agent has no such page | e2e:day "\"Your day\" is one tap…" | OK-tested |
