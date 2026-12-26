@@ -353,7 +353,8 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 - **Refuse the brand / Take the brand off** (super admins), with nothing about levels sent to the owner. It replaces
   "Take it off" in the link sheet.
 - **A ticket from an email whose sender isn't proven** shows "Send this answer by hand" on top: the text to copy, by
-  when, then "I sent it".
+  when, then "I sent it". Only for an unproven sender it says "Not proven", and that the copy of their words goes by hand
+  only when their "yes" has the ticket number in it.
 - With an older backend, More shows no Salon checks link and the pages say the backend needs its update.
 - **What is due** on the start page (super admins): tickets (past or in the last 2 of their 7 days, to be told by hand, Pro
   call-backs), photos, words, women staff, landlines and price group notes in one list, a nude or faked photo on top, then the soonest first, late ones in red
@@ -1264,3 +1265,6 @@ or one at a time), and wait again after a lock; a covered picture goes back unde
 out of sight; ticket pictures open inside the page, never in a tab of their own; internal notes' pictures are covered; the
 salon video waits for a tap while photos are covered. The link from a ticket to a salon is made only from `requesterShop`,
 and the number can't be taken off from a helper's or a staff member's ticket.
+
+After Nikhil's last check: the salon video asks for nothing until Play is tapped, also with nothing reported
+(`preload="none"`; from the tap on it keeps its link), and a salon's cards page offers "Show this salon's photos" once.
