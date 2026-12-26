@@ -62,11 +62,11 @@ test('the written procedure opens without a connection, and the offline page lea
   await atDashboard(page, context, api)
   await controlled(page)
   await page.goto('/procedure.html')
-  await expect(page.getByRole('heading', { name: 'Serious photos: what to do (26 December 2026)' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Serious photos: what to do', level: 1 })).toBeVisible()
 
   await context.setOffline(true)
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Serious photos: what to do (26 December 2026)' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Serious photos: what to do', level: 1 })).toBeVisible()
   await page.goto('/')
   await page.getByRole('link', { name: 'Serious photos: what to do' }).click()
   await expect(page.getByRole('heading', { name: 'B. A nude or sexual picture of an adult, real or faked, without their yes' })).toBeVisible()
