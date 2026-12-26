@@ -123,6 +123,8 @@ export const PHOTO_REASON_LABELS: Record<PhotoReason, string> = {
   SHAKY: 'Shaky',
   SHOWS_A_FACE: "Shows a customer's face",
   NOT_THIS_SALON: 'Not this salon',
+  // Given only by taking a live salon's photo off ("Salon's page")
+  NOT_ALLOWED: "Can't be shown: nude, faked, or somebody under 18",
 }
 
 /** The reasons that fit each kind of photo, as the backend's PhotoReason (it refuses any other with 400). */

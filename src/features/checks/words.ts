@@ -1,4 +1,4 @@
-import type { PhotoDecision, PhotoReportReason, PriceGroup, TeamCheck, WomenStaffState } from '../../api/types'
+import type { PhotoDecision, PhotoReportReason, ShopPhotoOff, PriceGroup, TeamCheck, WomenStaffState } from '../../api/types'
 import { rupees } from '../../lib/salon'
 
 /* What the codes of "Salon checks" and the price groups mean, in the team's words. */
@@ -26,6 +26,7 @@ export const WHY_PERSON: Record<TeamCheck['why'], string> = {
   SPEAKS: 'It talks to the checker: look with care.',
   HIDDEN: 'Another of his pictures is hidden and not decided yet.',
   QR_CODE: 'It may hold a QR code.',
+  CHILD_SEEN: 'The check says somebody in it is clearly a child. Look before it is shown.',
   TAKEN_OFF: 'The check found nothing, but we took something of this salon off lately: compare.',
 }
 
@@ -58,6 +59,26 @@ export const PHOTO_REFUSALS: Reason[] = [
   ...SHARED,
 ]
 
+/** Why a photo of the salon itself is taken off. */
+export const SHOP_PHOTO_OFF: Array<{ code: ShopPhotoOff; text: string }> = [
+  { code: 'NOT_ALLOWED', text: "Nude, faked, or somebody under 18: it can't be shown" },
+  { code: 'SHOWS_A_FACE', text: "Shows somebody's face" },
+  { code: 'NOT_THIS_SALON', text: "Isn't this salon" },
+]
+
+/** "EMAIL: NUDITY_OR_FAKE", as the backend keeps it. */
+export function toldText(note: string): string {
+  const [how, reason] = note.split(': ')
+  const said = REPORT_WORDS[reason as PhotoReportReason]
+  return said ? `${TOLD_HOW[how] ?? how}: ${said}` : note
+}
+/** "NOT_ALLOWED: Email, CLZ-1042", as the backend keeps it. */
+export function shopPhotoText(note: string): string {
+  const reason = SHOP_PHOTO_OFF.find((r) => note.startsWith(`${r.code}: `))
+  return reason ? `${reason.text}. ${note.slice(reason.code.length + 2)}` : note
+}
+export const TOLD_HOW: Record<string, string> = { APP: 'In the app', EMAIL: 'By email', PHONE: 'By phone', CHAT: 'By chat' }
+
 /** Why an owner's own words can't be shown (CardRefusal of WORDS). */
 export const WORDS_REFUSALS: Reason[] = SHARED
 
@@ -70,6 +91,7 @@ export const DECISION_WORDS: Record<string, string> = {
   OFF: 'Taken off',
   CANT_TELL: "Couldn't tell: kept off",
   LOCKED: 'Locked away',
+  TOLD: 'Somebody told us',
   // Women staff
   HIDDEN: 'Hidden after a complaint',
   TAKEN_OFF: 'Taken off the page',
@@ -83,11 +105,11 @@ export const DECISION_WORDS: Record<string, string> = {
   NOT_THEIRS: "Not the salon's landline",
 }
 
-export const DECIDED_ABOUT: Record<string, string> = { PHOTO: 'Photo', WORDS: 'Own words', WOMEN: 'Women staff', NUMBER: 'Number', PRICES: 'Prices paid' }
+export const DECIDED_ABOUT: Record<string, string> = { PHOTO: 'Photo', SHOP_PHOTO: 'Photo of the salon', WORDS: 'Own words', WOMEN: 'Women staff', LANDMARK: 'How to find us', NUMBER: 'Number', PRICES: 'Prices paid' }
 
 export const PHOTO_DONE: Record<PhotoDecision, string> = {
   BACK: 'the photo is on the page.',
-  FALSE_REPORT: "the photo is on the page. That person's next reports come to us first.",
+  FALSE_REPORT: "the photo is fine. The next reports of whoever told us wrongly come to us first.",
   OFF: 'the photo is taken off. The owner is told.',
   CANT_TELL: 'the photo stays off, with no mark against the salon.',
 }

@@ -68,6 +68,10 @@ import type {
   Decided,
   NumberToCall,
   PhotoDecision,
+  ToldHow,
+  TeamShopPhoto,
+  ShopPhotoOff,
+  PhotoReportReason,
   PriceCheckStep,
   PriceGroup,
   PriceNotes,
@@ -212,8 +216,20 @@ export const adminApi = {
   /** A covered photo's link, on a tap of its own (in the security log). */
   showWorkPhoto: (photoId: string) => write<TeamPhoto>('POST', `${CHECKS}/photos/${seg(photoId)}/show`),
   /** Answers the list to decide again. 404 PHOTO_NOT_FOUND, 409 PHOTO_OVER; `reason` with OFF only. */
-  decideWorkPhoto: (photoId: string, decision: PhotoDecision, reason?: string) =>
-    write<{ photos: TeamPhoto[] }>('POST', `${CHECKS}/photos/${seg(photoId)}/decide`, reason ? { decision, reason } : { decision }),
+  /** `reason` with OFF; `falseReportsOf` (user ids) with FALSE_REPORT, needed when more than one person told us. */
+  decideWorkPhoto: (photoId: string, decision: PhotoDecision, more: { reason?: string; falseReportsOf?: string[] } = {}) =>
+    write<{ photos: TeamPhoto[] }>('POST', `${CHECKS}/photos/${seg(photoId)}/decide`, { decision, ...more }),
+  /**
+   * Somebody told us of it by email, phone or chat. Nudity or fake, under 18 and "this is me" take it off the page at once; then
+   * it waits for a decision. 409 PHOTO_OVER: it isn't on the page any more. The same again changes nothing.
+   */
+  workPhotoTold: (photoId: string, told: { reason: PhotoReportReason; how: ToldHow; note?: string }) =>
+    write<{ photos: TeamPhoto[] }>('POST', `${CHECKS}/photos/${seg(photoId)}/told`, told),
+  /** The salon's own photos customers see now, outside first. */
+  salonShopPhotos: (shopId: string) => api<TeamShopPhoto[]>('GET', `${CHECKS}/salons/${seg(shopId)}/shop-photos`),
+  /** 409 PHOTO_OVER: customers don't see it any more. */
+  takeShopPhotoOff: (shopId: string, photoId: string, reason: ShopPhotoOff, note: string) =>
+    write<TeamShopPhoto[]>('POST', `${CHECKS}/salons/${seg(shopId)}/shop-photos/${seg(photoId)}/take-off`, { reason, note }),
   lockWorkPhoto: (photoId: string) => write<{ photos: TeamPhoto[] }>('POST', `${CHECKS}/photos/${seg(photoId)}/lock`),
   pageWords: (page = 1) => api<TeamWords[]>('GET', `${CHECKS}/words${paged(page)}`),
   /** 404 CHECK_NOT_FOUND, 409 CHECK_OVER. */
@@ -240,6 +256,8 @@ export const adminApi = {
   salonPage: (shopId: string) => api<TeamPage>('GET', `${CHECKS}/salons/${seg(shopId)}/page`),
   /** The owner wrote that he wants no number: `number` is the one on screen (409 NUMBER_CHANGED). */
   takeNumberOff: (shopId: string, number: string, note: string) => write<TeamPage>('POST', `${CHECKS}/numbers/${seg(shopId)}/take-off`, { number, note }),
+  /** "How to find us" isn't right: `landmark` is the words on screen (409 LANDMARK_CHANGED). The same words can't come back. */
+  takeLandmarkOff: (shopId: string, landmark: string, note: string) => write<TeamPage>('POST', `${CHECKS}/salons/${seg(shopId)}/landmark/take-off`, { landmark, note }),
 
   // ---------- price groups (super admins; a salon's prices also its field agent) ----------
   salonPrices: (shopId: string) => api<TeamPrices>('GET', `${GROUPS}/${seg(shopId)}/prices`),
@@ -552,7 +570,7 @@ export const keys = {
   checkList: (which: 'photos' | 'taken-off' | 'words' | 'women' | 'prices' | 'numbers') => ['admin', 'salon-checks', which] as const,
   salonByCode: (code: string) => ['admin', 'salon-checks', 'code', code] as const,
   salonPrices: (shopId: string) => ['admin', 'salon-checks', 'prices-of', shopId] as const,
-  salonPage: (shopId: string, part: 'photos' | 'women' | 'decisions' | 'page') => ['admin', 'salon-checks', 'salon', shopId, part] as const,
+  salonPage: (shopId: string, part: 'photos' | 'shop-photos' | 'women' | 'decisions' | 'page') => ['admin', 'salon-checks', 'salon', shopId, part] as const,
   priceNotes: (page: number) => ['admin', 'salon-checks', 'price-notes', page] as const,
   priceGroup: (shopId: string) => ['admin', 'salon-checks', 'price-group', shopId] as const,
   whatsAppHealth: ['admin', 'tickets', 'whatsapp'] as const,
@@ -570,6 +588,12 @@ export const keys = {
  * once when it comes back), so a salon or document that arrives while one sits open shows up without a reload.
  */
 export const LIST_REFRESH_MS = 30_000
+
+/** For a screen that shows only a summary of a list (the start page, the bottom bar): read it only when needed, and less often. */
+export interface Slow {
+  enabled?: boolean
+  every?: number
+}
 
 /** An open ticket is a chat: what they write shows within this long (at once with notifications on, see PushMessages). */
 export const TICKET_REFRESH_MS = 15_000
@@ -715,15 +739,16 @@ export function useTestMode() {
 export const TICKETS_PAGE = 50
 
 /** A ticket list, newest activity first, a page at a time; refreshed every 30 seconds while in front. */
-export function useTicketList(view: TicketView, assignee: string | null, pro = false) {
+export function useTicketList(view: TicketView, assignee: string | null, pro = false, { enabled = true, every = LIST_REFRESH_MS }: Slow = {}) {
   return useInfiniteQuery({
     queryKey: keys.ticketList(view, assignee, pro),
+    enabled,
     initialPageParam: null as TicketSummary | null,
     queryFn: ({ pageParam, signal }) => adminApi.tickets(view, assignee, pageParam, signal, pro),
     getNextPageParam: (last: TicketSummary[]) => (last.length < TICKETS_PAGE ? undefined : last[last.length - 1]),
     placeholderData: keepPreviousData,
     staleTime: 10_000,
-    refetchInterval: (query) => ((query.state.data?.pages.length ?? 0) <= REFRESHED_PAGES ? LIST_REFRESH_MS : false),
+    refetchInterval: (query) => ((query.state.data?.pages.length ?? 0) <= REFRESHED_PAGES ? every : false),
   })
 }
 
@@ -759,8 +784,8 @@ export function useWhatsAppHolds(enabled = true) {
   return useQuery({ queryKey: keys.whatsAppHolds, queryFn: adminApi.whatsAppHolds, enabled, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
 }
 
-export function useReportedCards(enabled = true, page = 1) {
-  return useQuery({ queryKey: [...keys.reportedCards, page], queryFn: () => adminApi.reportedCards(page), enabled, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS, placeholderData: keepPreviousData })
+export function useReportedCards(enabled = true, page = 1, every = LIST_REFRESH_MS) {
+  return useQuery({ queryKey: [...keys.reportedCards, page], queryFn: () => adminApi.reportedCards(page), enabled, staleTime: 10_000, refetchInterval: every, placeholderData: keepPreviousData })
 }
 
 export function useTakenOffCards() {
@@ -776,21 +801,21 @@ export function useSalonCards(by: { shopId: string } | { code: string }) {
   })
 }
 
-export function useCardChecks(enabled = true) {
-  return useQuery({ queryKey: keys.cardChecks, queryFn: adminApi.cardChecks, enabled, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
+export function useCardChecks(enabled = true, every = LIST_REFRESH_MS) {
+  return useQuery({ queryKey: keys.cardChecks, queryFn: adminApi.cardChecks, enabled, staleTime: 10_000, refetchInterval: every })
 }
 
 /* Salon checks: read again on the lists' timer, so a colleague's decision shows. */
 const CHECK = { staleTime: 10_000, refetchInterval: LIST_REFRESH_MS }
 
-export function useCheckCounts(enabled = true) {
-  return useQuery({ queryKey: keys.checkCounts, queryFn: adminApi.checkCounts, enabled, ...CHECK })
+export function useCheckCounts(enabled = true, every = LIST_REFRESH_MS) {
+  return useQuery({ queryKey: keys.checkCounts, queryFn: adminApi.checkCounts, enabled, ...CHECK, refetchInterval: every })
 }
 /**
  * A "Salon checks" list, 50 a page from page 1: "Show more" asks for the next while the last one came full. Reading again
  * (after a decision, or on the timer) starts from page 1. One that moved between pages meanwhile is shown once.
  */
-function useCheckPages<P, T>(queryKey: readonly unknown[], read: (page: number) => Promise<P>, itemsOf: (page: P) => T[], idOf: (item: T) => string) {
+function useCheckPages<P, T>(queryKey: readonly unknown[], read: (page: number) => Promise<P>, itemsOf: (page: P) => T[], idOf: (item: T) => string, { enabled = true, every = LIST_REFRESH_MS }: Slow = {}) {
   return useInfiniteQuery({
     queryKey,
     queryFn: ({ pageParam }) => read(pageParam),
@@ -798,22 +823,24 @@ function useCheckPages<P, T>(queryKey: readonly unknown[], read: (page: number) 
     getNextPageParam: (last: P, all) => (itemsOf(last).length >= CHECKS_PAGE && all.length < 1000 ? all.length + 1 : undefined),
     select: (data) => [...new Map(data.pages.flatMap(itemsOf).map((item) => [idOf(item), item])).values()],
     ...CHECK,
+    enabled,
+    refetchInterval: every,
   })
 }
-export function useWorkPhotos(which: 'photos' | 'taken-off') {
-  return useCheckPages(keys.checkList(which), which === 'photos' ? adminApi.workPhotos : adminApi.workPhotosOff, (p) => p.photos, (p) => p.id)
+export function useWorkPhotos(which: 'photos' | 'taken-off', slow?: Slow) {
+  return useCheckPages(keys.checkList(which), which === 'photos' ? adminApi.workPhotos : adminApi.workPhotosOff, (p) => p.photos, (p) => p.id, slow)
 }
-export function usePageWords() {
-  return useCheckPages(keys.checkList('words'), adminApi.pageWords, (p) => p, (w) => w.id)
+export function usePageWords(slow?: Slow) {
+  return useCheckPages(keys.checkList('words'), adminApi.pageWords, (p) => p, (w) => w.id, slow)
 }
-export function useWomenStaff() {
-  return useCheckPages(keys.checkList('women'), adminApi.womenStaff, (p) => p, (w) => w.shopId)
+export function useWomenStaff(slow?: Slow) {
+  return useCheckPages(keys.checkList('women'), adminApi.womenStaff, (p) => p, (w) => w.shopId, slow)
 }
 export function usePaidMore() {
   return useCheckPages(keys.checkList('prices'), adminApi.paidMore, (p) => p, (s) => s.shopId)
 }
-export function useLandlines() {
-  return useCheckPages(keys.checkList('numbers'), adminApi.landlines, (p) => p, (n) => n.shopId)
+export function useLandlines(slow?: Slow) {
+  return useCheckPages(keys.checkList('numbers'), adminApi.landlines, (p) => p, (n) => n.shopId, slow)
 }
 export function useSalonByCode(code: string | null) {
   return useQuery({ queryKey: keys.salonByCode(code ?? ''), queryFn: () => adminApi.salonByCode(code!), enabled: code !== null, retry: false })
@@ -827,6 +854,10 @@ export function useSalonPrices(shopId: string, enabled = true) {
 export function useSalonWorkPhotos(shopId: string) {
   return useQuery({ queryKey: keys.salonPage(shopId, 'photos'), queryFn: () => adminApi.salonWorkPhotos(shopId), ...CHECK })
 }
+export function useSalonShopPhotos(shopId: string) {
+  // Its links last a few minutes, and each read signs new ones: not on the lists' quick timer
+  return useQuery({ queryKey: keys.salonPage(shopId, 'shop-photos'), queryFn: () => adminApi.salonShopPhotos(shopId), staleTime: 10_000, refetchInterval: 4 * 60_000 })
+}
 export function useSalonWomenStaff(shopId: string) {
   return useQuery({ queryKey: keys.salonPage(shopId, 'women'), queryFn: () => adminApi.salonWomenStaff(shopId), ...CHECK })
 }
@@ -834,8 +865,8 @@ export function useSalonDecisions(shopId: string) {
   return useCheckPages(keys.salonPage(shopId, 'decisions'), (page) => adminApi.salonDecisions(shopId, page), (p) => p, (d) => `${d.at}|${d.about}|${d.decision}|${d.item}`)
 }
 /** Super admins only. */
-export function usePriceNotes(page: number, enabled = true) {
-  return useQuery({ queryKey: keys.priceNotes(page), queryFn: () => adminApi.priceNotes(page), enabled, placeholderData: keepPreviousData, ...CHECK })
+export function usePriceNotes(page: number, enabled = true, every = LIST_REFRESH_MS) {
+  return useQuery({ queryKey: keys.priceNotes(page), queryFn: () => adminApi.priceNotes(page), enabled, placeholderData: keepPreviousData, ...CHECK, refetchInterval: every })
 }
 /** Super admins only. */
 export function usePriceGroup(shopId: string, enabled = true) {

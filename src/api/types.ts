@@ -197,7 +197,7 @@ export type ReviewReason =
   | 'OWNER_PHOTO_UNCLEAR'
 
 /** What is wrong with one photo (round 2026-12): the owner reads each in their language, with how to fix it. */
-export type PhotoReason = 'BOARD_NOT_VISIBLE' | 'OWNER_PHOTO_UNCLEAR' | 'TOO_DARK' | 'SHAKY' | 'SHOWS_A_FACE' | 'NOT_THIS_SALON'
+export type PhotoReason = 'BOARD_NOT_VISIBLE' | 'OWNER_PHOTO_UNCLEAR' | 'TOO_DARK' | 'SHAKY' | 'SHOWS_A_FACE' | 'NOT_THIS_SALON' | 'NOT_ALLOWED'
 
 /** A salon's photo as the team checks it. */
 export interface ShopPhoto {
@@ -659,6 +659,21 @@ export interface SupportVisit {
   /** A missed booking the salon took back: NO_SHOW_UNDONE, or CAME_LATE (they came late and were added as a walk-in);
    *  null for anything else. Missing from an older backend. */
   cancelReasonCode?: string | null
+  /** "I can't find the salon"; null for a walk-in and until 30 minutes before the visit. Missing from an older backend. */
+  cantFind?: CantFind | null
+}
+
+export interface CantFind {
+  /** Null: nothing was sent. */
+  sentAt: string | null
+  /** The salon had it on a screen. */
+  seenAt: string | null
+  answer: 'COMING_OUT' | 'WILL_CALL' | null
+  answeredAt: string | null
+  answeredBy: string | null
+  nobodyAnswered: boolean
+  /** A strike stands for this booking now. */
+  counted: boolean
 }
 
 export interface TicketSummary {
@@ -1845,7 +1860,7 @@ export interface TeamCheck {
   salonName: string
   shopCode: number
   kind: CardKind
-  why: 'ASKED' | 'NO_ANSWER' | 'SPEAKS' | 'TAKEN_OFF' | 'QR_CODE' | 'HIDDEN'
+  why: 'ASKED' | 'NO_ANSWER' | 'SPEAKS' | 'TAKEN_OFF' | 'QR_CODE' | 'HIDDEN' | 'CHILD_SEEN'
   /** What the check said, when the owner asked us to look again. */
   refused: { part: CardPart; reason: string } | null
   /** The parts to look at; the others were fine before. */
@@ -1911,9 +1926,13 @@ export type WorkPhotoState = 'CHECKING' | 'ON' | 'REFUSED' | 'HIDDEN'
 export type PhotoReportReason = 'NUDITY_OR_FAKE' | 'UNDER_18' | 'ME' | 'NOT_THEIRS' | 'OTHER'
 export type PhotoDecision = 'BACK' | 'FALSE_REPORT' | 'OFF' | 'CANT_TELL'
 
+/** How somebody told us, when it wasn't in the app. */
+export type ToldHow = 'EMAIL' | 'PHONE' | 'CHAT'
+
 /** Who told us what about a photo: for our team only, never for the owner. */
 export interface PhotoReport {
-  userId: string
+  /** Null when our team wrote it down for somebody (`how` isn't APP). */
+  userId: string | null
   name: string | null
   reason: PhotoReportReason
   at: string
@@ -1921,6 +1940,10 @@ export interface PhotoReport {
   hid: boolean
   /** An earlier report of this person was false, so this one hid nothing. */
   falseBefore: boolean
+  /** An older backend doesn't send it: in the app. */
+  how?: 'APP' | ToldHow
+  /** Our team's, a ticket number */
+  note?: string | null
 }
 
 export interface TeamPhoto {
@@ -1941,7 +1964,17 @@ export interface TeamPhoto {
   repliedAt: string | null
   since: string | null
   dueBy: string | null
+  /** He took it away while it was said to be nude, faked or of a child: here until we decided. An older backend doesn't send it. */
+  removedByOwner?: boolean
 }
+
+/** A photo of the salon itself, as customers see it now. */
+export interface TeamShopPhoto {
+  id: string
+  kind: 'FRONT' | 'INSIDE'
+  url: string | null
+}
+export type ShopPhotoOff = 'NOT_ALLOWED' | 'SHOWS_A_FACE' | 'NOT_THIS_SALON'
 
 export interface TeamWords {
   id: string
@@ -1994,6 +2027,8 @@ export interface NumberToCall {
   bookings: NumberBookings
   /** yyyy-MM-dd, India's; null unless STOP_ON_A_DAY */
   stopsOn: string | null
+  /** Without its 0 it is also how a mobile number looks. An older backend doesn't send it. */
+  couldBeMobile?: boolean
 }
 
 export type PriceCheckStep = 'ASKED' | 'EXPLAINED' | 'LATER'
@@ -2029,6 +2064,8 @@ export interface PriceGroupView {
   counted: CountedService[]
   next: { group: PriceGroup | null; on: string } | null
   missing: string[]
+  /** Services that would count with one fixed price instead of "from". An older backend doesn't send it. */
+  fromPrices?: Array<{ serviceId: string; serviceName: string; pricePaise: number }>
   bridalOnly: boolean
   correctsUntil: string | null
   levelsGone: boolean
