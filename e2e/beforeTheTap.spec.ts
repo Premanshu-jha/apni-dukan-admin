@@ -9,7 +9,7 @@ async function watch(context: import('@playwright/test').BrowserContext) {
   await context.route(`${PHOTOS}/**`, (r) => {
     asked.push(r.request().url())
     // A video gets the fake's real one: a picture's bytes in its place fail to play, and the <video> goes the moment they arrive
-    return r.request().url().endsWith('.mp4') ? r.fallback() : r.fulfill({ status: 200, contentType: 'image/png', body: PNG })
+    return new URL(r.request().url()).pathname.endsWith('.mp4') ? r.fallback() : r.fulfill({ status: 200, contentType: 'image/png', body: PNG })
   })
   return asked
 }
