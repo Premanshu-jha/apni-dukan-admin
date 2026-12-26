@@ -2,7 +2,7 @@ import type { PhotoBack, ShopPhoto } from '../../api/types'
 import { Photo } from '../../components/Photo'
 import { Button, Chip, Pill } from '../../components/ui'
 import { PHOTO_REASON_LABELS, PHOTO_REASONS } from '../../lib/labels'
-import { type Marks, PHOTO_REASONS_MAX, photoLabel, toggleMark, toggleReason } from './photoChecks'
+import { INSIDE_MAX, INSIDE_MIN, type Marks, PHOTO_REASONS_MAX, photoLabel, toggleMark, toggleReason } from './photoChecks'
 
 /** What the app says about the camera: our team weighs it, nothing is decided by it. */
 export function CameraClaim({ fromCamera }: { fromCamera: boolean | null | undefined }) {
@@ -82,9 +82,10 @@ export function PhotoChecks({ photos, marks, onMarks }: { photos: ShopPhoto[]; m
           )
         })}
       </ul>
-      {inside < 2 && (
-        <p className="text-sm text-warn">
-          {inside === 0 ? 'No inside photos' : 'Only 1 inside photo'}: the new app asks for at least 2. Ask for them with Inside photos missing or unclear.
+      {inside < INSIDE_MIN && <p className="text-sm text-warn">No inside photos: the app asks for at least 1. Ask for one with Inside photos missing or unclear.</p>}
+      {inside > INSIDE_MAX && (
+        <p className="text-sm text-muted">
+          {inside} inside photos, from before the limit of {INSIDE_MAX}: they stay. Customers see the first {INSIDE_MAX}.
         </p>
       )}
     </section>

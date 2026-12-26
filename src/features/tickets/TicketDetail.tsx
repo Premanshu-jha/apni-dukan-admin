@@ -977,6 +977,15 @@ function VisitCard({ visit: v, canOpen }: { visit: SupportVisit; canOpen: boolea
           Open salon
         </Link>
       )}
+      {/* Support can't open a business page: the salon's own page (women staff, photos) is under Salon checks */}
+      {!canOpen && (
+        <Link
+          to={`/salon-checks/salon/${encodeURIComponent(v.salonId)}`}
+          className="inline-flex min-h-12 items-center justify-center rounded-xl border border-line bg-raised px-5 text-sm text-ink hover:bg-line"
+        >
+          Salon's page checks
+        </Link>
+      )}
     </section>
   )
 }

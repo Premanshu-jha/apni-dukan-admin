@@ -59,7 +59,6 @@ import type {
   AwayChange,
   AwayEntry,
   Brand,
-  SalonLevel,
   SalonSubscription,
   CardOffReason,
   CardPart,
@@ -279,9 +278,6 @@ export const adminApi = {
   /** Set the business's address and pin (no re-check: the field team checked it); the owner is told. */
   changeAddress: (id: string, version: number, address: AddressIn) =>
     write<AdminShop>('PATCH', `${A}/shops/${encodeURIComponent(id)}/address`, { version, ...address }),
-  /** A salon's level, set by us (any status but closed); the owner is told. 409 BRAND_NOT_LINKED, SHOP_CHANGED. */
-  setLevel: (id: string, version: number, level: SalonLevel) =>
-    write<unknown>('PUT', `${A}/shops/${encodeURIComponent(id)}/level`, { version, level }),
   /** Brands by name (2 letters or more), at most 20. */
   brands: (q: string, signal?: AbortSignal) => api<Brand[]>('GET', `${A}/brands?${new URLSearchParams({ q })}`, { signal }),
   /** 409 BRAND_EXISTS with `details.id` (capitals and spaces don't count). */

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { adminApi } from '../../api/admin'
 import { explain, fieldError, isApiError, isNetwork } from '../../api/errors'
-import type { AdminShop, ChecklistItem, PhotoBack, ReviewReason, ShopPhoto, TimelineEntry } from '../../api/types'
+import type { AdminShop, ChecklistItem, PhotoBack, ReviewReason, SalonServiceFact, ShopPhoto, TimelineEntry } from '../../api/types'
 import { Banner, Button, Sheet, TextArea } from '../../components/ui'
 import { CHECKLIST_LABELS, checklistFor, fixReasonsFor, reviewReasonsFor } from '../../lib/labels'
 import {
@@ -18,6 +18,7 @@ import {
   type Decision,
   usesReasonCodes,
 } from '../../lib/rules'
+import { rupees } from '../../lib/salon'
 import { PhotosGoingBack } from './PhotoChecks'
 import { ownerToCheck } from './photoChecks'
 import { ReadsHint, ReasonPicker } from './ReasonPicker'
@@ -74,6 +75,8 @@ export function DecisionSheet({
   onUncertain,
   extra,
   check,
+  prices,
+  superAdmin = false,
 }: {
   shop: AdminShop
   decision: Decision
@@ -88,6 +91,9 @@ export function DecisionSheet({
   /** More to say before confirming (Approve with the owner's address request: it is applied too). */
   extra?: string
   check?: PhotoCheck
+  /** A salon being approved: its prices, to look at before the yes. Who can send the owner a price question differs. */
+  prices?: SalonServiceFact[]
+  superAdmin?: boolean
 }) {
   const sending = useRef(false)
   const [busy, setBusy] = useState(false)
@@ -99,6 +105,8 @@ export function DecisionSheet({
   const back = withCodes && check ? check.back : []
   const asksOwner = decision === 'approve' && check !== undefined && ownerToCheck(check.photos)
   const [sameOwner, setSameOwner] = useState(false)
+  const asksPrices = decision === 'approve' && prices !== undefined && prices.length > 0
+  const [pricesSeen, setPricesSeen] = useState(false)
   const owner = check?.photos.find((p) => p.kind === 'OWNER')
   const photoProblem = back.some((b) => b.reasons.length === 0)
   const errors = checkDecision(decision, draft.reason, draft.note, draft.reasonCodes, back.length)
@@ -112,7 +120,7 @@ export function DecisionSheet({
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setShown(true)
-    if (sending.current || errors.reasonCodes || errors.reason || errors.note || photoProblem || (asksOwner && !sameOwner)) return
+    if (sending.current || errors.reasonCodes || errors.reason || errors.note || photoProblem || (asksOwner && !sameOwner) || (asksPrices && !pricesSeen)) return
     sending.current = true
     setBusy(true)
     setError(null)
@@ -161,6 +169,39 @@ export function DecisionSheet({
             {shown && !sameOwner && (
               <p id="same-owner-error" role="alert" className="text-sm text-bad">
                 Compare first, then tick this. Not the same person? Cancel and send the photo back.
+              </p>
+            )}
+          </div>
+        )}
+        {asksPrices && (
+          <div role="group" aria-label="Check the prices" className="flex flex-col gap-2">
+            <p className="font-semibold">Check the prices</p>
+            <ul aria-label="Prices" className="flex flex-col gap-0.5 rounded-xl bg-raised p-3 text-sm">
+              {prices.map((s) => (
+                <li key={s.name} className="flex justify-between gap-3">
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{s.name}</span>
+                  <span className="shrink-0 font-semibold">{rupees(s.pricePaise, s.priceIsFrom)}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-sm text-muted">
+              One looks typed wrong (₹2,000 for ₹200)? Don&apos;t approve yet:{' '}
+              {superAdmin ? 'cancel, and use Ask about this price under Price group, or call the owner.' : 'cancel, and call the owner to correct it.'} Only the owner changes a price.
+            </p>
+            <label className="flex min-h-12 items-center gap-3 rounded-xl border border-line px-3">
+              <input
+                type="checkbox"
+                className="h-5 w-5 shrink-0 accent-brand"
+                checked={pricesSeen}
+                disabled={busy}
+                aria-describedby={shown && !pricesSeen ? 'prices-error' : undefined}
+                onChange={(e) => setPricesSeen(e.target.checked)}
+              />
+              <span>I looked at the prices</span>
+            </label>
+            {shown && !pricesSeen && (
+              <p id="prices-error" role="alert" className="text-sm text-bad">
+                Look at the prices first, then tick this.
               </p>
             )}
           </div>

@@ -28,7 +28,9 @@ import { clean, DECISION_LABELS, decisionsFor, liveRecheck, waitingForVisit, typ
 import { dateIst, dateTimeIst } from '../../lib/time'
 import { clock12, rupees } from '../../lib/salon'
 import { type Conflict, DecisionSheet, type Draft, EMPTY_DRAFT, NoteSheet } from './DecisionSheet'
-import { LevelSection } from './LevelSection'
+import { BrandSection } from './BrandSection'
+import { PriceGroupSection } from '../checks/PriceGroupSection'
+import { SalonPageSection } from '../checks/SalonPage'
 import { CameraClaim, PhotoChecks } from './PhotoChecks'
 import { approveBlocked, marked, type Marks, otherReasons, sentBackAlready } from './photoChecks'
 import { ToldReasons } from './ReasonPicker'
@@ -177,7 +179,7 @@ export function ShopDetail() {
     }
   }
 
-  /** The level or the brand was set: the page is read again (its version moved on). */
+  /** The brand was set: the page is read again (its version moved on). */
   function changed(text: string) {
     setStale(null)
     setWarning(null)
@@ -321,7 +323,7 @@ export function ShopDetail() {
       {shop.type === 'SALON' && <SalonVideo url={data.videoUrl ?? null} fromCamera={data.videoUrl ? data.videoFromCamera : undefined} />}
 
       {shop.type === 'SALON' && data.level && (
-        <LevelSection shop={shop} level={data.level} canAct={canChange} superAdmin={superAdmin} onRefused={setWarning} onDone={changed} onConflict={(e) => void conflicted(isApiError(e, 'SHOP_CHANGED') ? 'SHOP_CHANGED' : 'WRONG_STATUS', e)} />
+        <BrandSection shop={shop} level={data.level} canAct={canChange} superAdmin={superAdmin} onRefused={setWarning} onDone={changed} onConflict={(e) => void conflicted(isApiError(e, 'SHOP_CHANGED') ? 'SHOP_CHANGED' : 'WRONG_STATUS', e)} />
       )}
 
       {shop.type === 'SALON' && <SubscriptionSection shopId={shop.id} superAdmin={superAdmin} />}
@@ -388,7 +390,11 @@ export function ShopDetail() {
         <ChangeAddress shop={shop} request={data.addressRequest ?? null} canAct={canChange} onDone={addressDone} onConflict={addressConflict} />
       </section>
 
-      {data.salon && <SalonSetup facts={data.salon} />}
+      {data.salon && <SalonSetup facts={data.salon} checkPrices={waiting && !liveRecheck(shop)} />}
+
+      {/* The backend answers price groups to super admins only, and salons' pages to super admins and support */}
+      {shop.type === 'SALON' && superAdmin && <PriceGroupSection shopId={shop.id} />}
+      {shop.type === 'SALON' && superAdmin && <SalonPageSection shopId={shop.id} />}
 
       {/* M11: a field agent is refused (403 SUPPORT_ONLY) and a support person can't open a business page, so super admins only */}
       {shop.type === 'SALON' && superAdmin && <WalkInNumberSection shop={shop} />}
@@ -401,6 +407,8 @@ export function ShopDetail() {
           decision={current.decision}
           version={current.version}
           draft={drafts[current.decision] ?? EMPTY_DRAFT}
+          prices={shop.type === 'SALON' && !liveRecheck(shop) ? data.salon?.serviceList : undefined}
+          superAdmin={superAdmin}
           check={photos ? { photos, back, others: otherReasons(photos) } : undefined}
           extra={
             current.decision === 'approve' && data.addressRequest
@@ -697,7 +705,7 @@ function RegistrationDocument({ doc, shopId, version, canAct, onDone }: { doc: R
 }
 
 /** What the salon offers, when it is open and what customers think: checked on the visit. */
-function SalonSetup({ facts }: { facts: SalonFacts }) {
+function SalonSetup({ facts, checkPrices }: { facts: SalonFacts; checkPrices: boolean }) {
   const hours = facts.hours ?? []
   const services = facts.serviceList ?? []
   return (
@@ -731,7 +739,8 @@ function SalonSetup({ facts }: { facts: SalonFacts }) {
         )}
         {services.length > 0 && (
           <div>
-            <p className="font-medium">Services</p>
+            <p className="font-medium">Services and prices</p>
+            {checkPrices && <p className="text-warn">Check these prices before you approve: a typing mistake shows the salon in the wrong price group.</p>}
             <ul className="flex flex-col gap-0.5">
               {services.map((s) => (
                 <li key={s.name} className="flex justify-between gap-3">

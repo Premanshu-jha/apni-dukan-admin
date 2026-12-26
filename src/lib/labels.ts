@@ -1,5 +1,5 @@
 import { dateOnly, dateTimeIst, howLong } from './time'
-import type { AdminRole, LicenceAiUsage, ChecklistItem, Language, PhotoReason, ReviewReason, SalonCategory, SalonLevel, ShopPhoto, StaffCount, ShopGroup, ShopStatus, ShopType, StrikeKind, TimelineEntry, Designation } from '../api/types'
+import type { AdminRole, LicenceAiUsage, ChecklistItem, Language, PhotoReason, ReviewReason, SalonCategory, ShopPhoto, StaffCount, ShopGroup, ShopStatus, ShopType, StrikeKind, TimelineEntry, Designation } from '../api/types'
 
 export const SHOP_TYPES: ShopType[] = ['KIRANA', 'SALON']
 export const TYPE_LABELS: Record<ShopType, string> = { KIRANA: 'Kirana', SALON: 'Salon' }
@@ -132,13 +132,6 @@ export const PHOTO_REASONS: Record<ShopPhoto['kind'], PhotoReason[]> = {
   INSIDE: ['SHOWS_A_FACE', 'TOO_DARK', 'SHAKY', 'NOT_THIS_SALON'],
 }
 
-export const LEVELS: SalonLevel[] = ['NEIGHBOURHOOD', 'PREMIUM', 'CITY_BRAND', 'BIG_BRAND']
-export const LEVEL_LABELS: Record<SalonLevel, string> = {
-  NEIGHBOURHOOD: 'Neighbourhood',
-  PREMIUM: 'Premium',
-  CITY_BRAND: 'City Brand',
-  BIG_BRAND: 'Big Brand',
-}
 export const CATEGORY_LABELS: Record<SalonCategory, string> = {
   MENS_SALON: "Men's Salon",
   BEAUTY_PARLOUR: 'Beauty Parlour',
