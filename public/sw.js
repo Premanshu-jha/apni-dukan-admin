@@ -67,6 +67,7 @@ const PAGES = [
   /^\/payments\/by-hand$/,
   /^\/salon-cards$/,
   /^\/salon-cards\/checks$/,
+  /^\/salon-checks$/,
 ]
 
 function pageOf(url) {

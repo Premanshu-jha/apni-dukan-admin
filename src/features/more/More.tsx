@@ -11,6 +11,7 @@ import { NotificationsCard } from '../notifications/Notifications'
 import { signOutHere } from '../auth/signOut'
 import { useKiranaWaiting } from '../../api/kirana'
 import { useCardChecks, useReportedCards, useSubscriptionsWaiting, useWhatsAppHolds } from '../../api/admin'
+import { useChecksWaiting } from '../checks/SalonChecks'
 import { cancelsStuckText } from '../shops/paymentTools'
 import { WalkInWhatsAppStatus } from '../../components/WalkInWhatsAppStatus'
 import { badgeText, kiranaScreensFor, waitingTotal } from '../kirana/menu'
@@ -38,6 +39,8 @@ export function More() {
   const cardsMine = handlesTickets(me.adminRole, me.designation)
   const reported = useReportedCards(cardsMine)
   const checks = useCardChecks(cardsMine)
+  // "Salon checks" (the same people; an older backend answers 404: no link)
+  const salonChecks = useChecksWaiting(cardsMine, me.adminRole === 'SUPER_ADMIN')
   const cardsWaiting = (reported.data?.total ?? 0) + (checks.data?.checks.length ?? 0)
   return (
     <Page title="More">
@@ -60,6 +63,18 @@ export function More() {
           <span>▦ Kirana</span>
           <span className="flex items-center gap-2">
             {kiranaWaiting > 0 && <Pill tone="bad">{badgeText(kiranaWaiting)} waiting</Pill>}
+            <span aria-hidden>›</span>
+          </span>
+        </Link>
+      )}
+      {cardsMine && !(isApiError(salonChecks.counts.error) && salonChecks.counts.error.status === 404) && (
+        <Link
+          to="/salon-checks"
+          className="flex min-h-12 items-center justify-between rounded-xl border border-line bg-surface px-4 font-semibold hover:bg-raised"
+        >
+          <span>Salon checks</span>
+          <span className="flex items-center gap-2">
+            {salonChecks.total !== undefined && salonChecks.total > 0 && <Pill tone="bad">{badgeText(salonChecks.total)} to decide</Pill>}
             <span aria-hidden>›</span>
           </span>
         </Link>

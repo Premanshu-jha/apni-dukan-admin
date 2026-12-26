@@ -65,10 +65,25 @@ import type {
   CardPart,
   TeamCard, TeamCardPage,
   TeamChecks,
+  CheckCounts,
+  Decided,
+  NumberToCall,
+  PhotoDecision,
+  PriceCheckStep,
+  PriceGroup,
+  PriceNotes,
+  PriceSalon,
+  TeamPhoto,
+  TeamPriceGroup,
+  TeamWomen,
+  TeamWords,
 } from './types'
 import type { Decision } from '../lib/rules'
 
 const A = '/api/v1/admin'
+const CHECKS = `${A}/salon-checks`
+const GROUPS = `${A}/price-groups`
+const seg = encodeURIComponent
 
 /** Days in India's calendar, both included (yyyy-MM-dd). */
 export interface DayRange {
@@ -181,6 +196,49 @@ export const adminApi = {
   takeOffCard: (cardId: string, reason: CardOffReason) => write<TeamCard>('POST', `${A}/salon-cards/${encodeURIComponent(cardId)}/take-off`, { reason }),
   putBackCard: (cardId: string) => write<TeamCard>('POST', `${A}/salon-cards/${encodeURIComponent(cardId)}/put-back`),
   cardMadeWithAi: (cardId: string) => write<TeamCard>('POST', `${A}/salon-cards/${encodeURIComponent(cardId)}/made-with-ai`),
+  // ---------- salon checks (support people and super admins) ----------
+  checkCounts: () => api<CheckCounts>('GET', `${CHECKS}/counts`),
+  /** To decide, the soonest due first, at most 50. */
+  workPhotos: () => api<{ photos: TeamPhoto[] }>('GET', `${CHECKS}/photos`),
+  /** Taken or kept off in the last 30 days. */
+  workPhotosOff: () => api<{ photos: TeamPhoto[] }>('GET', `${CHECKS}/photos/taken-off`),
+  salonWorkPhotos: (shopId: string) => api<{ photos: TeamPhoto[] }>('GET', `${CHECKS}/salons/${seg(shopId)}/photos`),
+  salonDecisions: (shopId: string) => api<Decided[]>('GET', `${CHECKS}/salons/${seg(shopId)}/decisions`),
+  /** A covered photo's link, on a tap of its own (in the security log). */
+  showWorkPhoto: (photoId: string) => write<TeamPhoto>('POST', `${CHECKS}/photos/${seg(photoId)}/show`),
+  /** Answers the list to decide again. 404 PHOTO_NOT_FOUND, 409 PHOTO_OVER; `reason` with OFF only. */
+  decideWorkPhoto: (photoId: string, decision: PhotoDecision, reason?: string) =>
+    write<{ photos: TeamPhoto[] }>('POST', `${CHECKS}/photos/${seg(photoId)}/decide`, reason ? { decision, reason } : { decision }),
+  lockWorkPhoto: (photoId: string) => write<{ photos: TeamPhoto[] }>('POST', `${CHECKS}/photos/${seg(photoId)}/lock`),
+  pageWords: () => api<TeamWords[]>('GET', `${CHECKS}/words`),
+  /** 404 CHECK_NOT_FOUND, 409 CHECK_OVER. */
+  pageWordsYes: (checkId: string) => write<TeamWords[]>('POST', `${CHECKS}/words/${seg(checkId)}/yes`),
+  pageWordsNo: (checkId: string, reason: string) => write<TeamWords[]>('POST', `${CHECKS}/words/${seg(checkId)}/no`, { reason }),
+  womenStaff: () => api<TeamWomen[]>('GET', `${CHECKS}/women-staff`),
+  salonWomenStaff: (shopId: string) => api<TeamWomen>('GET', `${CHECKS}/women-staff/${seg(shopId)}`),
+  /** 409 WOMEN_STAFF_OVER for these three. */
+  hideWomenStaff: (shopId: string, words: string) => write<TeamWomen>('POST', `${CHECKS}/women-staff/${seg(shopId)}/hide`, { words }),
+  womenStaffBack: (shopId: string) => write<TeamWomen>('POST', `${CHECKS}/women-staff/${seg(shopId)}/back`),
+  takeWomenStaffOff: (shopId: string, note: string) => write<TeamWomen>('POST', `${CHECKS}/women-staff/${seg(shopId)}/take-off`, { note }),
+  paidMore: () => api<PriceSalon[]>('GET', `${CHECKS}/prices`),
+  /** 409 PRICES_OVER. */
+  paidMoreStep: (shopId: string, step: PriceCheckStep, note?: string) =>
+    write<PriceSalon[]>('POST', `${CHECKS}/prices/${seg(shopId)}`, note ? { step, note } : { step }),
+  landlines: () => api<NumberToCall[]>('GET', `${CHECKS}/numbers`),
+  /** 409 NUMBER_CHANGED. */
+  landlineCalled: (shopId: string, number: string, theirs: boolean) =>
+    write<NumberToCall[]>('POST', `${CHECKS}/numbers/${seg(shopId)}/${theirs ? 'confirm' : 'not-theirs'}`, { number }),
+
+  // ---------- price groups (super admins) ----------
+  priceNotes: (page: number) => api<PriceNotes>('GET', `${GROUPS}/notes?page=${page}`),
+  /** 404 NOTE_NOT_FOUND, 409 NOTE_OVER. */
+  groupIsRight: (noteId: string, reason: string) => write<void>('POST', `${GROUPS}/notes/${seg(noteId)}/right`, { reason }),
+  priceGroup: (shopId: string) => api<TeamPriceGroup>('GET', `${GROUPS}/${seg(shopId)}`),
+  setPriceGroup: (shopId: string, group: PriceGroup | null, reason: string) => write<TeamPriceGroup>('PUT', `${GROUPS}/${seg(shopId)}`, { group, reason }),
+  /** Asks the owner; the price changes only with his yes. 404 SERVICE_NOT_FOUND. */
+  suggestPrice: (shopId: string, serviceId: string, pricePaise: number) =>
+    write<TeamPriceGroup>('POST', `${GROUPS}/${seg(shopId)}/price-suggestions`, { serviceId, pricePaise }),
+
   /** Own pictures and words a person must decide on, the longest waiting first; and the stopped salons. */
   cardChecks: () => api<TeamChecks>('GET', `${A}/salon-cards/checks`),
   /** These three answer the whole list again. 404 CHECK_NOT_FOUND, 409 CHECK_OVER. */
@@ -474,6 +532,12 @@ export const keys = {
   takenOffCards: ['admin', 'salon-cards', 'taken-off'] as const,
   salonCards: (shopId: string) => ['admin', 'salon-cards', 'salon', shopId] as const,
   cardChecks: ['admin', 'salon-cards', 'checks'] as const,
+  salonChecks: ['admin', 'salon-checks'] as const,
+  checkCounts: ['admin', 'salon-checks', 'counts'] as const,
+  checkList: (which: 'photos' | 'taken-off' | 'words' | 'women' | 'prices' | 'numbers') => ['admin', 'salon-checks', which] as const,
+  salonPage: (shopId: string, part: 'photos' | 'women' | 'decisions') => ['admin', 'salon-checks', 'salon', shopId, part] as const,
+  priceNotes: (page: number) => ['admin', 'salon-checks', 'price-notes', page] as const,
+  priceGroup: (shopId: string) => ['admin', 'salon-checks', 'price-group', shopId] as const,
   whatsAppHealth: ['admin', 'tickets', 'whatsapp'] as const,
   away: ['admin', 'tickets', 'away'] as const,
   ticketSearch: (q: string, requester: string | null) => ['admin', 'tickets', 'search', q, requester] as const,
@@ -697,6 +761,45 @@ export function useSalonCards(by: { shopId: string } | { code: string }) {
 
 export function useCardChecks(enabled = true) {
   return useQuery({ queryKey: keys.cardChecks, queryFn: adminApi.cardChecks, enabled, staleTime: 10_000, refetchInterval: LIST_REFRESH_MS })
+}
+
+/* Salon checks: read again on the lists' timer, so a colleague's decision shows. */
+const CHECK = { staleTime: 10_000, refetchInterval: LIST_REFRESH_MS }
+
+export function useCheckCounts(enabled = true) {
+  return useQuery({ queryKey: keys.checkCounts, queryFn: adminApi.checkCounts, enabled, ...CHECK })
+}
+export function useWorkPhotos(which: 'photos' | 'taken-off') {
+  return useQuery({ queryKey: keys.checkList(which), queryFn: which === 'photos' ? adminApi.workPhotos : adminApi.workPhotosOff, ...CHECK })
+}
+export function usePageWords() {
+  return useQuery({ queryKey: keys.checkList('words'), queryFn: adminApi.pageWords, ...CHECK })
+}
+export function useWomenStaff() {
+  return useQuery({ queryKey: keys.checkList('women'), queryFn: adminApi.womenStaff, ...CHECK })
+}
+export function usePaidMore() {
+  return useQuery({ queryKey: keys.checkList('prices'), queryFn: adminApi.paidMore, ...CHECK })
+}
+export function useLandlines() {
+  return useQuery({ queryKey: keys.checkList('numbers'), queryFn: adminApi.landlines, ...CHECK })
+}
+export function useSalonWorkPhotos(shopId: string) {
+  return useQuery({ queryKey: keys.salonPage(shopId, 'photos'), queryFn: () => adminApi.salonWorkPhotos(shopId), ...CHECK })
+}
+export function useSalonWomenStaff(shopId: string) {
+  return useQuery({ queryKey: keys.salonPage(shopId, 'women'), queryFn: () => adminApi.salonWomenStaff(shopId), ...CHECK })
+}
+export function useSalonDecisions(shopId: string) {
+  return useQuery({ queryKey: keys.salonPage(shopId, 'decisions'), queryFn: () => adminApi.salonDecisions(shopId), ...CHECK })
+}
+/** Super admins only. */
+export function usePriceNotes(page: number, enabled = true) {
+  return useQuery({ queryKey: keys.priceNotes(page), queryFn: () => adminApi.priceNotes(page), enabled, placeholderData: keepPreviousData, ...CHECK })
+}
+/** Super admins only. */
+export function usePriceGroup(shopId: string, enabled = true) {
+  return useQuery({ queryKey: keys.priceGroup(shopId), queryFn: () => adminApi.priceGroup(shopId), enabled, ...CHECK })
 }
 
 /** The More menu's alert for failing refunds (super admins only). */
