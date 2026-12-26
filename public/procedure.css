@@ -1,0 +1,41 @@
+/* "Serious photos: what to do": the app's dark theme (src/index.css colours), without the app's build. */
+html,
+body {
+  margin: 0;
+  background: #0a1f44;
+  color: #eef3ff;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.55;
+}
+main {
+  box-sizing: border-box;
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 1rem 1.25rem 3rem;
+  overflow-wrap: anywhere;
+}
+h1 {
+  font-size: 1.35rem;
+}
+h2 {
+  margin-top: 1.75rem;
+  font-size: 1.1rem;
+  color: #ffb4a8;
+}
+li {
+  margin-bottom: 0.6rem;
+}
+.note {
+  color: #a9b9da;
+}
+a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
+  color: #6fb2ff;
+  font-weight: 600;
+}
+a:focus-visible {
+  outline: 2px solid #6fb2ff;
+  outline-offset: 2px;
+}

@@ -29,7 +29,7 @@ function loadWorker() {
         for (const r of requests) stored.set(new URL(r.url).pathname, new Response(`kept ${new URL(r.url).pathname}`))
       },
     })),
-    keys: async () => ['offline-v1', 'offline-v2', 'offline-v3'],
+    keys: async () => ['offline-v1', 'offline-v2', 'offline-v3', 'offline-v4'],
     delete: vi.fn(async () => true),
     match: async (path: string) => stored.get(path)?.clone(),
   }
@@ -64,11 +64,11 @@ describe('service worker', () => {
     expect(self.skipWaiting).toHaveBeenCalledOnce()
   })
 
-  it('installing stores the offline page, its CSS, the icon and the logo in the new offline-v3 store', async () => {
+  it('installing stores the offline page, its CSS, the icon and the logo in the new offline-v4 store', async () => {
     const { caches, fire } = loadWorker()
     await fire('install')
-    expect(caches.open).toHaveBeenCalledWith('offline-v3')
-    for (const file of ['/offline.html', '/offline.css', '/icon.svg', '/brand/logo-on-dark.svg']) expect(await caches.match(file), file).toBeDefined()
+    expect(caches.open).toHaveBeenCalledWith('offline-v4')
+    for (const file of ['/offline.html', '/offline.css', '/procedure.html', '/procedure.css', '/icon.svg', '/brand/logo-on-dark.svg']) expect(await caches.match(file), file).toBeDefined()
   })
 
   it('on activating, drops older offline copies and takes control', async () => {
@@ -76,7 +76,8 @@ describe('service worker', () => {
     await fire('activate')
     expect(caches.delete).toHaveBeenCalledWith('offline-v1')
     expect(caches.delete).toHaveBeenCalledWith('offline-v2')
-    expect(caches.delete).not.toHaveBeenCalledWith('offline-v3')
+    expect(caches.delete).not.toHaveBeenCalledWith('offline-v4')
+    expect(caches.delete).toHaveBeenCalledWith('offline-v3')
     expect(self.clients.claim).toHaveBeenCalled()
   })
 
@@ -89,6 +90,18 @@ describe('service worker', () => {
       preloadResponse: Promise.resolve(undefined),
     })
     expect(await (await response!).text()).toBe('kept /offline.html')
+  })
+
+  it('without a connection the written procedure opens from its copy, with or without ".html", and its CSS too', async () => {
+    const { network, fire } = loadWorker()
+    await fire('install')
+    network.mockRejectedValue(new TypeError('Failed to fetch'))
+    for (const path of ['/procedure.html', '/procedure']) {
+      const { response } = await fire('fetch', { request: { mode: 'navigate', url: `${ORIGIN}${path}` }, preloadResponse: Promise.resolve(undefined) })
+      expect(await (await response!).text(), path).toBe('kept /procedure.html')
+    }
+    const css = await fire('fetch', { request: { mode: 'no-cors', url: `${ORIGIN}/procedure.css` } })
+    expect(await (await css.response!).text()).toBe('kept /procedure.css')
   })
 
   it('opening a page with a connection gets the page from the network (the preloaded answer first)', async () => {
