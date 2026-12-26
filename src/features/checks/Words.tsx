@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { adminApi, usePageWords } from '../../api/admin'
 import type { TeamWords } from '../../api/types'
 import { Button, Card, EmptyState } from '../../components/ui'
+import { withinADay } from '../../lib/due'
 import { dateTimeIst, howLong } from '../../lib/time'
 import { ActSheet, Reasons } from './ActSheet'
-import { Loaded, More, SalonLink, useOutcome } from './common'
+import { DueBy, Loaded, More, SalonLink, useGoTo, useOutcome } from './common'
 import { WHY_PERSON, WORDS_REFUSALS } from './words'
 
 /** Owners' own words for their page that a person must decide on. */
@@ -12,6 +13,7 @@ export function Words() {
   const list = usePageWords()
   const [asking, setAsking] = useState<{ item: TeamWords; yes: boolean } | null>(null)
   const outcome = useOutcome(() => setAsking(null))
+  useGoTo(list.data !== undefined)
   return (
     <>
       {outcome.bar}
@@ -23,11 +25,14 @@ export function Words() {
             <>
               <ul aria-label="Owners' words" className="flex flex-col gap-2">
                 {items.map((w) => (
-                  <li key={w.id}>
+                  <li key={w.id} id={`item-${w.id}`} tabIndex={-1} className="scroll-mt-20 outline-none!">
                     <Card className="flex flex-col gap-2 text-sm">
                       <SalonLink shopId={w.shopId} name={w.salonName} code={w.shopCode} />
-                      <p className="text-muted">
-                        Waiting since {dateTimeIst(w.since)} ({howLong(w.since)})
+                      <p className="flex flex-wrap items-center gap-2 text-muted">
+                        <DueBy by={withinADay(w.since)} />
+                        <span>
+                          Waiting since {dateTimeIst(w.since)} ({howLong(w.since)})
+                        </span>
                       </p>
                       <p className="font-semibold">{WHY_PERSON[w.why] ?? w.why}</p>
                       <p className="rounded-xl bg-raised p-3 text-base [overflow-wrap:anywhere]">{w.words}</p>

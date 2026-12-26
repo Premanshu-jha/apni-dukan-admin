@@ -3,9 +3,10 @@ import { adminApi, useWomenStaff } from '../../api/admin'
 import type { TeamWomen } from '../../api/types'
 import { Button, Card, EmptyState, Pill, TextArea } from '../../components/ui'
 import { CATEGORY_LABELS } from '../../lib/labels'
+import { withinADay } from '../../lib/due'
 import { dateIst, dateTimeIst } from '../../lib/time'
 import { ActSheet } from './ActSheet'
-import { Decisions, Loaded, More, SalonLink, useOutcome } from './common'
+import { Decisions, DueBy, Loaded, More, SalonLink, useGoTo, useOutcome } from './common'
 import { WOMEN_STATE } from './words'
 
 export type WomenAsk = { item: TeamWomen; what: 'hide' | 'back' | 'off' }
@@ -15,6 +16,7 @@ export function Women() {
   const list = useWomenStaff()
   const [asking, setAsking] = useState<WomenAsk | null>(null)
   const outcome = useOutcome(() => setAsking(null))
+  useGoTo(list.data !== undefined)
   return (
     <>
       {outcome.bar}
@@ -27,7 +29,7 @@ export function Women() {
             <>
               <ul aria-label="Women staff" className="flex flex-col gap-2">
                 {items.map((w) => (
-                  <li key={w.shopId}>
+                  <li key={w.shopId} id={`item-${w.shopId}`} tabIndex={-1} className="scroll-mt-20 outline-none!">
                     <WomenItem item={w} onAsk={(what) => setAsking({ item: w, what })} />
                   </li>
                 ))}
@@ -48,6 +50,7 @@ export function WomenItem({ item: w, salon = true, onAsk }: { item: TeamWomen; s
       {salon && <SalonLink shopId={w.shopId} name={w.salonName} />}
       <p className="flex flex-wrap items-center gap-2">
         <Pill tone={w.state === 'ON' ? 'good' : w.state === 'HIDDEN' ? 'warn' : w.state === 'STOPPED' ? 'bad' : 'muted'}>{WOMEN_STATE[w.state] ?? w.state}</Pill>
+        {w.state === 'HIDDEN' && w.hiddenAt && <DueBy by={withinADay(w.hiddenAt)} />}
         <span className="text-muted">{CATEGORY_LABELS[w.category]}</span>
       </p>
       {w.women.length > 0 ? (

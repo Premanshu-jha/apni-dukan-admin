@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { usePriceNotes } from '../../api/admin'
 import type { CountedService, PriceNote } from '../../api/types'
 import { Button, Card, EmptyState } from '../../components/ui'
+import { withinADay } from '../../lib/due'
 import { dateTimeIst, howLong } from '../../lib/time'
-import { Loaded, SalonLink, useOutcome } from './common'
+import { DueBy, Loaded, SalonLink, useGoTo, useOutcome } from './common'
 import { AskPriceSheet, GroupFacts, GroupRightSheet, SetGroupSheet } from './GroupFacts'
 
 const PER_PAGE = 20
@@ -16,6 +17,7 @@ export function PriceGroups() {
   const list = usePriceNotes(page)
   const [asking, setAsking] = useState<Asking | null>(null)
   const outcome = useOutcome(() => setAsking(null))
+  useGoTo(list.data !== undefined)
   // The last page emptied (the last note answered): back to the last one there is
   const pages = list.data ? Math.max(1, Math.ceil(list.data.total / PER_PAGE)) : null
   if (pages !== null && page > pages) setPage(pages)
@@ -47,11 +49,14 @@ export function PriceGroups() {
               </p>
               <ul aria-label="Price group notes" className="flex flex-col gap-2">
                 {notes.map((n) => (
-                  <li key={n.id}>
+                  <li key={n.id} id={`item-${n.id}`} tabIndex={-1} className="scroll-mt-20 outline-none!">
                     <Card className="flex flex-col gap-2 text-sm">
                       <SalonLink shopId={n.shopId} name={n.salonName} />
-                      <p className="text-muted">
-                        Waiting since {dateTimeIst(n.at)} ({howLong(n.at)})
+                      <p className="flex flex-wrap items-center gap-2 text-muted">
+                        <DueBy by={withinADay(n.at)} />
+                        <span>
+                          Waiting since {dateTimeIst(n.at)} ({howLong(n.at)})
+                        </span>
                       </p>
                       <p className="rounded-xl bg-raised p-3 text-base [overflow-wrap:anywhere]">{n.words}</p>
                       {/* The note is shown above */}

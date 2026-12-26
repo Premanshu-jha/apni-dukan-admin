@@ -53,6 +53,11 @@ export function GroupFacts({ view: v, onAsk }: { view: PriceGroupView; onAsk?: (
       ) : (
         <p className="text-muted">{v.bridalOnly ? 'Only wedding services: customers find it by searching Bridal.' : 'No common service counts yet.'}</p>
       )}
+      {(v.fromPrices ?? []).length > 0 && (
+        <p className="[overflow-wrap:anywhere]">
+          Doesn't count, because the price says "from": {v.fromPrices!.map((s) => `${s.serviceName} ${rupees(s.pricePaise, true)}`).join(', ')}. The owner reads that one fixed price is needed.
+        </p>
+      )}
       {!v.now && v.missing.length > 0 && <p className="text-muted">Missing: {v.missing.join(', ')}</p>}
       {v.note && (
         <p className="[overflow-wrap:anywhere]">

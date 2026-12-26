@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
+import { CopyButton } from '../../components/CopyButton'
 import { adminApi, usePaidMore } from '../../api/admin'
 import type { PriceCheckStep, PriceSalon } from '../../api/types'
 import { Button, Card, EmptyState, Pill, TextArea } from '../../components/ui'
@@ -12,7 +14,7 @@ const STEP: Record<PriceCheckStep, { button: string; title: string; body: string
   ASKED: {
     button: 'We asked the owner',
     title: 'You asked the owner?',
-    body: `Ask first, without saying how many, who or when: "${PAID_MORE_QUESTION}" It stays on this list.`,
+    body: 'It stays on this list, marked as asked, until it is explained.',
     done: 'marked as asked.',
   },
   EXPLAINED: { button: "It's explained", title: "It's explained?", body: "What was answered up to now doesn't count any more.", done: 'explained. It leaves the list.' },
@@ -54,6 +56,18 @@ export function Prices() {
                         ))}
                       </ul>
                       <Decisions items={s.earlier} about={false} />
+                      {!s.askedAt && (
+                        <section aria-label="What to ask" className="flex flex-col gap-2 rounded-xl bg-raised p-3">
+                          <p className="text-muted">Call the owner or write in the chat, without saying how many, who or when:</p>
+                          <p className="text-base [overflow-wrap:anywhere]">{PAID_MORE_QUESTION}</p>
+                          <span className="flex flex-wrap items-center gap-3">
+                            <CopyButton text={PAID_MORE_QUESTION} label="Copy the question" />
+                            <Link to={`/salon-checks/salon/${encodeURIComponent(s.shopId)}`} className="inline-flex min-h-11 items-center text-link underline">
+                              The salon's number
+                            </Link>
+                          </span>
+                        </section>
+                      )}
                       <div className="flex flex-wrap gap-2">
                         {(Object.keys(STEP) as PriceCheckStep[])
                           .filter((step) => step !== 'ASKED' || !s.askedAt)

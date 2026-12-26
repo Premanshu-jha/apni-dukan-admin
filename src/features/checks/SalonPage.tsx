@@ -5,6 +5,7 @@ import { isApiError } from '../../api/errors'
 import { EmptyState, Page } from '../../components/ui'
 import { Decisions, Loaded, More, useOutcome } from './common'
 import { PageFacts } from './PageFacts'
+import { ShopPhotos } from './ShopPhotos'
 import { PhotoItem, PhotoSheet, type Asking } from './Photos'
 import { WomenItem, WomenSheet, type WomenAsk } from './Women'
 
@@ -39,7 +40,7 @@ export function SalonPageSection({ shopId, showStatus = false }: { shopId: strin
           ) : (
             <ul aria-label="This salon's work photos" className="flex flex-col gap-2">
               {data.photos.map((p) => (
-                <li key={p.id}>
+                <li key={p.id} id={`item-${p.id}`} tabIndex={-1} className="scroll-mt-20 outline-none!">
                   {/* A refused one may be put back only from "Taken off", where the backend lists those it can */}
                   <PhotoItem photo={p} off={false} salon={false} onAsk={(what) => setAsking({ photo: p, what })} onOver={outcome.over} />
                 </li>
@@ -48,6 +49,7 @@ export function SalonPageSection({ shopId, showStatus = false }: { shopId: strin
           )
         }
       </Loaded>
+      <ShopPhotos shopId={shopId} salonName={women.data?.salonName ?? 'The salon'} onDone={outcome.done} onOver={outcome.over} />
       <h3 className="text-sm font-semibold">What we decided</h3>
       <Loaded query={decisions}>{(items) => (items.length === 0 ? (
         <p className="text-sm text-muted">Nothing yet.</p>

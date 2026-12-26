@@ -12,6 +12,8 @@ import { GOOD_TO_KNOW, READY_LINES, reasonText, WOMEN_STATE } from './words'
 const CHANGED_TEXT =
   "Nothing was done now: the number isn't the one you saw any more. The owner chose another, or it is already off (by a colleague, or by your try before). Check the number below before you decide again."
 
+const LANDMARK_CHANGED_TEXT = "Nothing was done now: the landmark isn't the one you saw any more. The owner changed it, or it is already off. Look at it below before you decide again."
+
 /** A salon's number for customers and the texts of its page, read by support and super admins. */
 export function PageFacts({ shopId, showStatus }: { shopId: string; showStatus: boolean }) {
   const page = useSalonPage(shopId)
@@ -19,12 +21,23 @@ export function PageFacts({ shopId, showStatus }: { shopId: string; showStatus: 
   const [asking, setAsking] = useState<string | null>(null)
   // Kept here, so it survives the sheet closing on "the number changed"
   const [note, setNote] = useState('')
-  const [changed, setChanged] = useState(false)
-  const outcome = useOutcome(() => setAsking(null))
+  const [changed, setChanged] = useState<string | null>(null)
+  const [landmark, setLandmark] = useState<string | null>(null)
+  const [landmarkNote, setLandmarkNote] = useState('')
+  const outcome = useOutcome(() => {
+    setAsking(null)
+    setLandmark(null)
+  })
+  const meanwhile = (text: string) => {
+    setAsking(null)
+    setLandmark(null)
+    setChanged(text)
+    void qc.invalidateQueries({ queryKey: keys.salonChecks })
+  }
   return (
     <>
       {outcome.bar}
-      {changed && <Banner tone="warn">{CHANGED_TEXT}</Banner>}
+      {changed && <Banner tone="warn">{changed}</Banner>}
       <Loaded query={page}>
         {(p) => (
           <>
@@ -32,11 +45,17 @@ export function PageFacts({ shopId, showStatus }: { shopId: string; showStatus: 
               page={p}
               showStatus={showStatus}
               onTakeOff={(number) => {
-                setChanged(false)
+                setChanged(null)
                 setAsking(number)
               }}
             />
-            <Texts page={p} />
+            <Texts
+              page={p}
+              onLandmarkOff={(words) => {
+                setChanged(null)
+                setLandmark(words)
+              }}
+            />
           </>
         )}
       </Loaded>
@@ -47,11 +66,7 @@ export function PageFacts({ shopId, showStatus }: { shopId: string; showStatus: 
           danger
           disabled={!note.trim()}
           onClose={() => setAsking(null)}
-          onOver={() => {
-            setAsking(null)
-            setChanged(true)
-            void qc.invalidateQueries({ queryKey: keys.salonChecks })
-          }}
+          onOver={() => meanwhile(CHANGED_TEXT)}
           run={async () => {
             const after = await adminApi.takeNumberOff(shopId, asking, note.trim())
             qc.setQueryData(keys.salonPage(shopId, 'page'), after)
@@ -69,6 +84,25 @@ export function PageFacts({ shopId, showStatus }: { shopId: string; showStatus: 
             {page.data.number.waiting && page.data.number.waiting.number !== asking ? `. The one waiting (${page.data.number.waiting.number}) goes too` : ''}.
           </p>
           <TextArea id="take-off-note" label="Where did the owner write? (required, our team only)" hint="For example: Wrote to us, CLZ-1042" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+        </ActSheet>
+      )}
+      {landmark !== null && page.data && (
+        <ActSheet
+          title='Take "How to find us" off?'
+          yes="Yes, take it off"
+          danger
+          disabled={!landmarkNote.trim()}
+          onClose={() => setLandmark(null)}
+          onOver={() => meanwhile(LANDMARK_CHANGED_TEXT)}
+          run={async () => {
+            const after = await adminApi.takeLandmarkOff(shopId, landmark, landmarkNote.trim())
+            qc.setQueryData(keys.salonPage(shopId, 'page'), after)
+            setLandmarkNote('')
+            outcome.done(`${after.salonName}: the landmark is off and the owner is told.`)
+          }}
+        >
+          <p className="text-sm text-muted [overflow-wrap:anywhere]">"{landmark}" goes off the page. The owner is told and can write another; the same words can't come back.</p>
+          <TextArea id="landmark-note" label="Why? (required, our team only)" maxLength={500} value={landmarkNote} onChange={(e) => setLandmarkNote(e.target.value)} />
         </ActSheet>
       )}
     </>
@@ -124,7 +158,7 @@ function NumberCard({ page, showStatus, onTakeOff }: { page: TeamPage; showStatu
   )
 }
 
-function Texts({ page: p }: { page: TeamPage }) {
+function Texts({ page: p, onLandmarkOff }: { page: TeamPage; onLandmarkOff: (words: string) => void }) {
   const rows: Array<[string, string]> = [
     ['Their line', p.ownWords ?? (p.readyLine ? (READY_LINES[p.readyLine] ?? p.readyLine) : 'None')],
     ...(p.newWords
@@ -147,6 +181,11 @@ function Texts({ page: p }: { page: TeamPage }) {
             </div>
           ))}
         </dl>
+        {p.landmark && (
+          <Button variant="danger" className="self-start text-sm" onClick={() => onLandmarkOff(p.landmark!)}>
+            Take the landmark off
+          </Button>
+        )}
       </Card>
     </section>
   )

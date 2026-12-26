@@ -1,16 +1,18 @@
 import { useQueryClient, type UseInfiniteQueryResult, type UseQueryResult } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, useLocation } from 'react-router'
 import { keys } from '../../api/admin'
 import { explain, isApiError } from '../../api/errors'
 import type { Decided } from '../../api/types'
 import { useAdmin } from '../../app/guards'
-import { Banner, Button, ErrorState, Loading } from '../../components/ui'
+import { Banner, Button, ErrorState, Loading, Pill } from '../../components/ui'
+import { dueWords } from '../../lib/due'
 import { isSuperAdmin } from '../../lib/roles'
 import { dateTimeIst } from '../../lib/time'
+import { useNow } from '../../lib/useNow'
 import { Answer } from '../cards/TeamCardItem'
 import { failureText, OVER_TEXT } from './ActSheet'
-import { DECIDED_ABOUT, DECISION_WORDS, reasonText } from './words'
+import { DECIDED_ABOUT, DECISION_WORDS, reasonText, shopPhotoText, toldText } from './words'
 
 /** An older backend has no such call. */
 export const missing = (e: unknown) => isApiError(e) && e.status === 404
@@ -31,7 +33,31 @@ export function Loaded<T>({ query, children }: { query: Read<T>; children: (data
   )
 }
 
-export type Notice = { tone: 'good' | 'warn'; text: string } | null
+/** "19 h left", or "Overdue by 1 day" in red; it moves on while the page stays open. */
+export function DueBy({ by }: { by: string }) {
+  const now = useNow()
+  const w = dueWords(Date.parse(by), now)
+  return <Pill tone={w.late ? 'bad' : 'warn'}>{w.text}</Pill>
+}
+
+function goToItem(id: string) {
+  const item = document.getElementById(`item-${id}`)
+  item?.focus({ preventScroll: true })
+  item?.scrollIntoView?.({ block: 'start' })
+}
+
+/** From the start page to one item of a list (#item-…): shown and focused once the list is there. */
+export function useGoTo(ready: boolean) {
+  const { hash, key } = useLocation()
+  const been = useRef<string | null>(null)
+  useEffect(() => {
+    if (!ready || !hash.startsWith('#item-') || been.current === key) return
+    been.current = key
+    goToItem(decodeURIComponent(hash.slice('#item-'.length)))
+  }, [ready, hash, key])
+}
+
+export type Notice = { tone: 'good' | 'warn'; text: string; item?: string } | null
 
 /**
  * What happened to a decision just now, and reading everything of "Salon checks" again: after a success for the counts,
@@ -44,12 +70,20 @@ export function useOutcome(close: () => void) {
   return {
     bar: notice && (
       <Answer of={notice}>
-        <Banner tone={notice.tone}>{notice.text}</Banner>
+        <Banner tone={notice.tone}>
+          {notice.text}
+          {notice.item && (
+            <button type="button" className="mt-1 block min-h-11 font-semibold text-link underline" onClick={() => goToItem(notice.item!)}>
+              Decide now
+            </button>
+          )}
+        </Banner>
       </Answer>
     ),
-    done: (text: string) => {
+    /** `item`: it still waits for a decision, further down; one tap goes there. */
+    done: (text: string, item?: string) => {
       close()
-      setNotice({ tone: 'good', text })
+      setNotice({ tone: 'good', text, item })
       reread()
     },
     over: () => {
@@ -99,6 +133,13 @@ export function Capped({ shown, which, after }: { shown: number; which: string; 
   )
 }
 
+/** Our note, or the code the backend keeps in its place, in words. */
+function noteText(d: Decided, note: string): string {
+  if (d.about === 'SHOP_PHOTO') return shopPhotoText(note)
+  if (d.about !== 'PHOTO') return note
+  return d.decision === 'OFF' ? reasonText(note) : d.decision === 'TOLD' ? toldText(note) : note
+}
+
 export function Decisions({ items, about = true }: { items: Decided[]; about?: boolean }) {
   if (items.length === 0) return null
   return (
@@ -107,7 +148,7 @@ export function Decisions({ items, about = true }: { items: Decided[]; about?: b
         <li key={`${d.at}-${i}`} className="[overflow-wrap:anywhere]">
           {about && `${DECIDED_ABOUT[d.about] ?? d.about}: `}
           {DECISION_WORDS[d.decision] ?? d.decision} · {d.byName ?? 'somebody who left'} · {dateTimeIst(d.at)}
-          {d.note ? ` · ${d.about === 'PHOTO' && d.decision === 'OFF' ? reasonText(d.note) : d.note}` : ''}
+          {d.note ? ` · ${noteText(d, d.note)}` : ''}
         </li>
       ))}
     </ul>

@@ -3,12 +3,13 @@ import { adminApi, useWorkPhotos } from '../../api/admin'
 import type { PhotoDecision, TeamPhoto } from '../../api/types'
 import { Photo } from '../../components/Photo'
 import { Banner, Button, Card, Chip, EmptyState, Pill } from '../../components/ui'
-import { dateTimeIst, howLong } from '../../lib/time'
+import { dateTimeIst } from '../../lib/time'
 import { ActSheet, failureText, isOver, Reasons } from './ActSheet'
-import { Loaded, More, SalonLink, useOutcome } from './common'
-import { PHOTO_DONE, PHOTO_REFUSALS, REPORT_WORDS, reasonText, WHY_PERSON } from './words'
+import { DueBy, Loaded, More, SalonLink, useGoTo, useOutcome } from './common'
+import { ToldSheet } from './ToldSheet'
+import { PHOTO_DONE, PHOTO_REFUSALS, REPORT_WORDS, reasonText, TOLD_HOW, WHY_PERSON } from './words'
 
-export type Asking = { photo: TeamPhoto; what: PhotoDecision | 'LOCK' }
+export type Asking = { photo: TeamPhoto; what: PhotoDecision | 'LOCK' | 'TOLD' }
 
 /** Work photos: those customers told us about and those the check left to us, the soonest due first; or "Taken off". */
 export function Photos() {
@@ -32,6 +33,7 @@ function PhotoList({ which }: { which: 'photos' | 'taken-off' }) {
   const list = useWorkPhotos(which)
   const [asking, setAsking] = useState<Asking | null>(null)
   const outcome = useOutcome(() => setAsking(null))
+  useGoTo(list.data !== undefined)
   return (
     <>
       {outcome.bar}
@@ -43,7 +45,7 @@ function PhotoList({ which }: { which: 'photos' | 'taken-off' }) {
             <>
               <ul aria-label="Work photos" className="flex flex-col gap-2">
                 {photos.map((p) => (
-                  <li key={p.id}>
+                  <li key={p.id} id={`item-${p.id}`} tabIndex={-1} className="scroll-mt-20 outline-none!">
                     <PhotoItem photo={p} off={which === 'taken-off'} onAsk={(what) => setAsking({ photo: p, what })} onOver={outcome.over} />
                   </li>
                 ))}
@@ -58,14 +60,6 @@ function PhotoList({ which }: { which: 'photos' | 'taken-off' }) {
   )
 }
 
-/** "2 h left", or "Overdue by 1 day". */
-function Due({ by }: { by: string }) {
-  const left = Date.parse(by) - Date.now()
-  if (left <= 0) return <Pill tone="bad">Overdue by {howLong(by)}</Pill>
-  const hours = Math.floor(left / 3_600_000)
-  return <Pill tone="warn">{hours >= 48 ? `${Math.floor(hours / 24)} days left` : hours >= 1 ? `${hours} h left` : 'Under an hour left'}</Pill>
-}
-
 /** One photo. `off`: in "Taken off" (or refused), where it can only be put back. */
 export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { photo: TeamPhoto; off: boolean; salon?: boolean; onAsk: (what: Asking['what']) => void; onOver: () => void }) {
   const [shown, setShown] = useState<string | null>(null)
@@ -76,8 +70,14 @@ export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { phot
   useEffect(() => {
     if (shown) picture.current?.focus()
   }, [shown])
-  const unseen = p.covered && !shown
-  const waiting = !off && (p.reports.length > 0 || p.check !== null)
+  // Also one said to be of a child, which the server doesn't cover: nobody should meet it by surprise
+  const young = p.reports.some((r) => r.reason === 'UNDER_18') || p.check === 'CHILD_SEEN'
+  const covered = p.covered || (young && !off)
+  const unseen = covered && !shown
+  // A hidden one waits too when whoever told us has deleted their account
+  // Locked away: the server sends no picture of it, and it can't come back from here
+  const locked = off && !p.covered && p.url === null
+  const waiting = !off && (p.reports.length > 0 || p.check !== null || p.state === 'HIDDEN')
   const name = `${p.salonName}, ${p.serviceName ?? 'a service no longer offered'}`
   async function show() {
     if (sending.current) return
@@ -101,11 +101,13 @@ export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { phot
         <Pill tone={p.state === 'ON' ? 'good' : p.state === 'HIDDEN' ? 'warn' : p.state === 'REFUSED' ? 'bad' : 'muted'}>
           {{ ON: 'On the page', HIDDEN: 'Hidden', REFUSED: 'Taken off', CHECKING: 'Not on the page yet' }[p.state]}
         </Pill>
-        {waiting && p.dueBy && <Due by={p.dueBy} />}
+        {waiting && p.dueBy && <DueBy by={p.dueBy} />}
       </p>
+      {p.removedByOwner && <p className="font-semibold">The owner removed it. It is here until we decide.</p>}
       {unseen ? (
         <div className="flex flex-col items-center gap-2 rounded-xl bg-raised p-4 text-center">
-          <p>Covered: it may be upsetting.</p>
+          <p>Covered: {young ? 'somebody in it may be under 18' : 'it may be upsetting'}.</p>
+          <p className="font-semibold text-warn">If it may show a child in a sexual way, don't open it: lock it, and follow the written procedure.</p>
           <Button variant="secondary" className="text-sm" busy={busy} aria-label={`Show the photo: ${name}`} onClick={() => void show()}>
             Show it
           </Button>
@@ -113,7 +115,7 @@ export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { phot
         </div>
       ) : (
         <div ref={picture} tabIndex={-1}>
-          <Photo url={p.covered ? shown : p.url} label="Work photo" whole />
+          <Photo url={covered ? shown : p.url} label="Work photo" whole />
         </div>
       )}
       {p.check && !off && <p className="font-semibold">{WHY_PERSON[p.check] ?? p.check}</p>}
@@ -125,13 +127,17 @@ export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { phot
               <span className="font-semibold">{REPORT_WORDS[r.reason] ?? r.reason}</span>
               <span className="text-muted">
                 {' '}
-                · {r.name ?? 'No name'} · {dateTimeIst(r.at)}
+                · {r.how && r.how !== 'APP' ? TOLD_HOW[r.how] : (r.name ?? 'No name')} · {dateTimeIst(r.at)}
                 {r.hid ? ' · hid it' : ''}
+                {r.note ? ` · ${r.note}` : ''}
               </span>
               {r.falseBefore && <span className="text-warn"> · an earlier report of theirs was false</span>}
             </li>
           ))}
         </ul>
+      )}
+      {waiting && p.reports.some((r) => r.reason === 'ME') && (
+        <p>Is it really them? Tap "Can't tell: keep it off". It stays off, nothing counts against the salon, and the owner reads that we couldn't be sure.</p>
       )}
       {p.reports.length > 0 && <p className="text-muted">Who told us is for our team only. Never tell the owner.</p>}
       {p.reply && (
@@ -141,7 +147,9 @@ export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { phot
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        {off ? (
+        {locked ? (
+          <p className="text-muted">Locked away: it can't be put back here.</p>
+        ) : off ? (
           <Button variant="secondary" className="text-sm" aria-label={`Put it back: ${name}`} disabled={unseen} onClick={() => onAsk('BACK')}>
             Put it back
           </Button>
@@ -149,7 +157,7 @@ export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { phot
           waiting && (
             <>
               <Button variant="secondary" className="text-sm" aria-label={`Put it back: ${name}`} disabled={unseen} onClick={() => onAsk('BACK')}>
-                {p.state === 'ON' ? "It's fine" : p.state === 'CHECKING' ? 'Show it on the page' : 'Put it back'}
+                {p.state === 'ON' || p.removedByOwner ? "It's fine" : p.state === 'CHECKING' ? 'Show it on the page' : 'Put it back'}
               </Button>
               <Button variant="danger" className="text-sm" aria-label={`Take it off: ${name}`} onClick={() => onAsk('OFF')}>
                 Take it off
@@ -157,13 +165,23 @@ export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { phot
               <Button variant="secondary" className="text-sm" aria-label={`Can't tell: ${name}`} onClick={() => onAsk('CANT_TELL')}>
                 Can't tell: keep it off
               </Button>
-              {p.reports.length > 0 && (
+              {p.reports.some((r) => r.userId) && (
                 <Button variant="secondary" className="text-sm" aria-label={`The report was false: ${name}`} disabled={unseen} onClick={() => onAsk('FALSE_REPORT')}>
                   The report was false
                 </Button>
               )}
             </>
           )
+        )}
+        {!off && !waiting && p.state === 'ON' && (
+          <>
+            <Button variant="danger" className="text-sm" aria-label={`Somebody told us: take it down: ${name}`} onClick={() => onAsk('TOLD')}>
+              Somebody told us: take it down
+            </Button>
+            <Button variant="secondary" className="text-sm" aria-label={`Take it off: ${name}`} onClick={() => onAsk('OFF')}>
+              Take it off
+            </Button>
+          </>
         )}
         {!off && p.state !== 'REFUSED' && (
           <Button variant="ghost" className="text-sm" aria-label={`Lock it: ${name}`} onClick={() => onAsk('LOCK')}>
@@ -175,7 +193,7 @@ export function PhotoItem({ photo: p, off, salon = true, onAsk, onOver }: { phot
   )
 }
 
-const ASK: Record<Asking['what'], { title: string; body: string; yes: string }> = {
+const ASK: Record<PhotoDecision | 'LOCK', { title: string; body: string; yes: string }> = {
   BACK: { title: 'Put this photo on the page?', body: 'Customers see it. "This is me" and "under 18" can\'t hide it by themselves again.', yes: 'Yes, show it' },
   FALSE_REPORT: { title: 'The report was false?', body: "The photo goes on the page and can't be hidden that way again. That person's next reports come to us first.", yes: 'Yes, it was false' },
   OFF: { title: 'Take this photo off?', body: 'The owner is told, never who told us. The reason counts against the salon.', yes: 'Take it off' },
@@ -183,27 +201,58 @@ const ASK: Record<Asking['what'], { title: string; body: string; yes: string }> 
   LOCK: { title: 'Lock this photo away?', body: 'Only for a picture nobody may see again, by the written procedure. It comes off, is locked, and the super admins are told.', yes: 'Yes, lock it' },
 }
 
-export function PhotoSheet({ asking: { photo, what }, onClose, onDone, onOver }: { asking: Asking; onClose: () => void; onDone: (text: string) => void; onOver: () => void }) {
+/** One the owner took away meanwhile doesn't come back: he removed it. */
+const GONE: Record<'BACK' | 'FALSE_REPORT', { title: string; body: string; yes: string }> = {
+  BACK: { title: 'This photo is fine?', body: "The owner removed it, so it doesn't come back. Nothing counts against the salon.", yes: "Yes, it's fine" },
+  FALSE_REPORT: { title: 'The report was false?', body: "The owner removed the photo, so it doesn't come back. The next reports of whoever told us wrongly come to us first.", yes: 'Yes, it was false' },
+}
+const GONE_DONE = 'the photo was fine. The owner had removed it, so it is gone.'
+
+type Outcome = { onClose: () => void; onDone: (text: string, item?: string) => void; onOver: () => void }
+
+export function PhotoSheet({ asking: { photo, what }, ...on }: { asking: Asking } & Outcome) {
+  return what === 'TOLD' ? <ToldSheet photo={photo} {...on} /> : <DecideSheet photo={photo} what={what} {...on} />
+}
+
+function DecideSheet({ photo, what, onClose, onDone, onOver }: { photo: TeamPhoto; what: PhotoDecision | 'LOCK' } & Outcome) {
   const [reason, setReason] = useState<string | null>(null)
-  const words = ASK[what]
+  const [liars, setLiars] = useState<string[]>([])
+  // With several people in the app the server asks whose were false: only theirs count so. One we wrote down has no name
+  const named = photo.reports.flatMap((r) => (r.userId ? [{ ...r, userId: r.userId }] : []))
+  const whose = what === 'FALSE_REPORT' && named.length > 1
+  const gone = photo.removedByOwner && (what === 'BACK' || what === 'FALSE_REPORT')
+  const words = gone ? { ...ASK[what], ...GONE[what as 'BACK' | 'FALSE_REPORT'] } : ASK[what]
   return (
     <ActSheet
       title={words.title}
       yes={words.yes}
       danger={what === 'OFF' || what === 'LOCK'}
-      disabled={what === 'OFF' && !reason}
+      disabled={(what === 'OFF' && !reason) || (whose && liars.length === 0)}
       onClose={onClose}
       onOver={onOver}
       run={async () => {
         if (what === 'LOCK') await adminApi.lockWorkPhoto(photo.id)
-        else await adminApi.decideWorkPhoto(photo.id, what, what === 'OFF' ? reason! : undefined)
-        onDone(`${photo.salonName}: ${what === 'LOCK' ? 'the photo is locked away. The super admins are told.' : PHOTO_DONE[what]}`)
+        else await adminApi.decideWorkPhoto(photo.id, what, { ...(what === 'OFF' ? { reason: reason! } : {}), ...(whose ? { falseReportsOf: liars } : {}) })
+        onDone(`${photo.salonName}: ${what === 'LOCK' ? 'the photo is locked away. The super admins are told.' : gone ? GONE_DONE : PHOTO_DONE[what]}`)
       }}
     >
       <p className="text-sm text-muted">
         {photo.salonName} · {photo.serviceName ?? 'a service no longer offered'}. {words.body}
       </p>
       {what === 'OFF' && <Reasons legend="Why?" options={PHOTO_REFUSALS} value={reason} onChange={setReason} />}
+      {whose && (
+        <fieldset className="flex flex-col gap-1">
+          <legend className="mb-1 text-sm font-medium text-muted">Whose report was false? Only theirs counts so.</legend>
+          {named.map((r) => (
+            <label key={r.userId} className="flex min-h-11 items-center gap-3 rounded-xl border border-line px-3 text-sm">
+              <input type="checkbox" checked={liars.includes(r.userId)} onChange={(e) => setLiars((now) => (e.target.checked ? [...now, r.userId] : now.filter((id) => id !== r.userId)))} />
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                {r.name ?? 'No name'}: {REPORT_WORDS[r.reason] ?? r.reason}, {dateTimeIst(r.at)}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
     </ActSheet>
   )
 }
