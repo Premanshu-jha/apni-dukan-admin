@@ -451,6 +451,8 @@ export interface StrikeLookup {
   customerId: string
   blockedUntil: string | null
   strikes: Strike[]
+  /** Only the number is paused, from an account that was deleted: nobody can take that back by hand */
+  numberPaused?: boolean
 }
 
 /**
@@ -2203,4 +2205,76 @@ export interface TeamPrice {
   /** The question that waits for the owner */
   asked: { id: string; suggestedPaise: number; at: string; byName: string | null } | null
   lastAnswer: 'YES' | 'NO' | null
+}
+
+/** A new or moved online booking that reached no phone of its salon (backend `feat/loyalty-switch-2026-12`, contract 1). */
+export interface UnreachedBooking {
+  bookingId: string
+  salonId: string
+  shopCode: number
+  salonName: string
+  area: string
+  city: string
+  /** The number customers see */
+  publicNumber: string | null
+  ownerName: string | null
+  /** The one the owner signs in with; null only when he deleted his account */
+  ownerNumber: string | null
+  bookingNo: string
+  startsAt: string
+  services: string[]
+  barber: string | null
+  bookedAt: string
+  /** They knew of the booking, but not that the customer moved it to this time */
+  moved: boolean
+  why: 'NO_PHONE' | 'NOT_SENT'
+  since: string
+}
+
+export interface UnreachedBookings {
+  /** The soonest booking first, at most 50 */
+  bookings: UnreachedBooking[]
+  more: boolean
+  /** Many salons within an hour: our side, not theirs */
+  notSending: { salons: number; bookings: number } | null
+}
+
+/** "30 more free days" (backend contract 3): super admins only. */
+export interface FreeDays {
+  /** Who booked this salon through Clozest for the first time, and came; for all time */
+  newCustomers: number
+  trialEndsAt: string
+  /** When the trial would end with 30 days more */
+  until: string
+  /** AutoPay is approved: it must stop */
+  autoPay: boolean
+  blocked: 'ALREADY_GIVEN' | 'ALREADY_PAID' | 'PAYMENT_ON_ITS_WAY' | 'SALON_CLOSED' | null
+  given: { at: string; by: string | null; reason: string; overrideReason: string | null; newCustomers: number; until: string } | null
+}
+
+export interface GiveFreeDaysIn {
+  reason: string
+  overrideReason?: string
+  stopAutoPay?: boolean
+}
+
+/** One "Tell me when one opens" request (backend contract 7): a ticket of its own. */
+export interface TellMeRequest {
+  id: string
+  number: string
+  /** OPEN: she waits for our answer. WAITING: answered, no salon yet. RESOLVED: told */
+  status: 'OPEN' | 'WAITING' | 'RESOLVED'
+  requester: string
+  /** What she wrote, with the place; null once her account was deleted */
+  words: string | null
+  askedAt: string
+  answeredAt: string | null
+  resolvedAt: string | null
+  assigneeName: string | null
+}
+
+export interface TellMeList {
+  /** Not told yet, in all, whatever the page and view */
+  open: number
+  requests: TellMeRequest[]
 }
