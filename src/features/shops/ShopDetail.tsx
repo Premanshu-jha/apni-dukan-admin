@@ -6,6 +6,7 @@ import { useAdmin } from '../../app/guards'
 import { isSuperAdmin } from '../../lib/roles'
 import { AssignSheet } from './AssignSheet'
 import { SubscriptionSection } from './SubscriptionSection'
+import { FreeDaysSection } from './FreeDaysSection'
 import { WalkInNumberSection } from './WalkInNumberSection'
 import { AddressRequestCard, ChangeAddress } from './AddressSection'
 import { ADMIN_MESSAGES, explain, isApiError, isNetwork, wrongStatusText } from '../../api/errors'
@@ -333,6 +334,8 @@ export function ShopDetail() {
       )}
 
       {shop.type === 'SALON' && <SubscriptionSection shopId={shop.id} superAdmin={superAdmin} />}
+
+      {shop.type === 'SALON' && superAdmin && <FreeDaysSection shopId={shop.id} salon={shop.name} />}
 
       {shop.type === 'SALON' && superAdmin && (
         <Link to={`/salon-cards/salon/${encodeURIComponent(shop.id)}`} className="min-h-11 self-start py-2 text-link underline">
