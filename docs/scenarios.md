@@ -1077,3 +1077,28 @@ Backend tests are in the backend repo (#188).
 | CP75 | A salon's video with nothing reported | `videoUrl` | Nothing of the video is asked for before Play | e2e:beforeTheTap "with nothing reported, a salon's video…" | OK-tested |
 | CP76 | A salon's cards page with a photo and nothing reported | — | "Show this salon's photos" once; no photo before the tap | e2e:salonCards "a salon's cards page offers its photos once…" | OK-tested |
 | CP77 | A double tap on what opens a sheet, or on the step before one that acts (a walk-in's number, forgetting a lead) | Nothing sent | Nothing in the sheet or beside it is answered for half a second; a tap too soon lights up its edge; then the first tap counts. Keyboard and screen reader at once | — | e2e:sheetOpening (real touches, "Forget this number"); unit:components/ui.test (3) | OK-tested (the three steps by the unit test of `step` only); not on a real phone, TalkBack not |
+
+## The next round (backend `feat/loyalty-switch-2026-12`) — 2026-12-27
+
+| # | Scenario | API | What the screen does | Tests | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| NR1 | Bookings reached no salon phone | `GET /admin/unreached-bookings` 200, soonest first, ≤ 50 | At the top of the start page, one card a salon, Call and Copy for each number, why, moved | e2e:nextRound "at the top of the start page…"; unit:unreached/words | OK-tested |
+| NR2 | The list is empty / being read | 200 `[]` | Nothing / one line "Checking…" | e2e:nextRound "nothing while the list is empty…" | OK-tested |
+| NR3 | One more arrives while the page is open | read every 60 s | Shows by itself; `notSending` says it is our side | e2e:nextRound "nothing while the list is empty…" | OK-tested |
+| NR4 | More than 50 | `more: true` | "50+" and "More wait" | e2e:nextRound "more than fifty…" | OK-tested |
+| NR5 | Offline, or the read fails | network / 5xx | Says it couldn't check, "Check again"; never looks empty | e2e:nextRound "a list that can't be read…" | OK-tested |
+| NR6 | "Called", or Undo | `POST …/called {bookingIds}` | Sent after 5 s, only those on screen; who and when is said | e2e:nextRound "\"Called\" waits 5 seconds…" | OK-tested |
+| NR7 | The answer to "Called" is lost | — | "Not sure…", the list is read again | e2e:nextRound "a lost answer to \"Called\"…" | OK-tested |
+| NR8 | A field agent | 403 `SUPPORT_ONLY` | Never asked, nothing shown | e2e:nextRound "a field agent is never asked…" | OK-tested |
+| NR9 | 30 free days, nobody new | `GET`/`POST …/subscription/free-days` | Number, reason, question, one POST, then what the salon has | e2e:nextRound "30 more free days: the number…" | OK-tested |
+| NR10 | New customers; AutoPay approved | `HAS_NEW_CUSTOMERS`, `AUTOPAY_ON` | Second reason; "Its AutoPay is stopped" before Yes | e2e:nextRound "with new customers…" | OK-tested |
+| NR11 | Either happens while the sheet is open | 409 | Asked again; nothing given until the next Yes | e2e:nextRound "somebody came, or AutoPay…" | OK-tested |
+| NR12 | Lost answer; offline at the tap | — | Read again; given once | e2e:nextRound "a lost answer: read again…", "offline at the tap…" | OK-tested |
+| NR13 | Double tap | — | Sheet's half second on both steps; one send | e2e:nextRound "a double tap opens the sheet…" | OK-tested |
+| NR14 | Given before, paid, AutoPay's first payment due, closed | `blocked` | Said in words, no button; the record when given | e2e:nextRound "why it can't be given…"; unit:shops/freeDays | OK-tested |
+| NR15 | Salon not approved yet; not a super admin | 409 `SUBSCRIPTION_NOT_STARTED` / 403 | No section; an ordinary admin asks nothing | e2e:nextRound "why it can't be given…", "an ordinary admin sees no free days…" | OK-tested |
+| NR16 | Tell me: the list, two pages, All | `GET /admin/tickets/tell-me?view=` | Oldest first, place on the map, "Open the chat" | e2e:nextRound "the requests…"; unit:tickets/tellMe | OK-tested |
+| NR17 | Support person; none; offline; account deleted | their own; `words` null | Their own only; empty; Try again; said | e2e:nextRound "a support person sees their own requests…" | OK-tested |
+| NR18 | A ticket opened from that button | `about: salons/tell-me` | "Customer app → Tell me when one opens" | unit:tickets/screens | OK-tested |
+| NR19 | A paused number from a deleted account | `numberPaused: true` | Can't be taken back by hand | e2e:nextRound "a paused number…" | OK-tested |
+| NR20 | Who ticked "Called", seen by a colleague | the list doesn't carry it | The line just goes | — (server: N/A-v1) | N/A-v1 |

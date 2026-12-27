@@ -77,6 +77,9 @@ reviews walk the list against the code.
 | Email and name steps | `/welcome/email`, `/welcome/name` | Admins who haven't given them yet |
 | Dashboard: what is due (super admins: tickets and salon checks in one list, late ones first), then Kirana / Salon, six counts | `/?type=SALON` | Admins |
 | Your day: one person's morning and evening, and what may wake them; each step opens its screen | `/your-day` | Support people, super admin |
+| Bookings that reached no phone of their salon, at the very top of the start page: call or copy the salon's numbers, then "Called" (5 s to undo). Read every 60 s | `/` (super admins), `/tickets` (support people) | Support people, super admin |
+| A salon's page: "30 more free days" (how many people came through Clozest, why, a second reason when any did, a question, then what the salon has) | `/shops/:id` | Super admin |
+| Tell me when one opens: the requests, oldest first, 50 at a time, with the place on the map and the chat | `/tickets/tell-me` | Support people (their own), super admin |
 | Shop list for a type and group, with search, 50 at a time ("Show more shops"); All / Unassigned for waiting groups | `/shops?type=KIRANA&group=FIRST_VISIT&q=&who=UNASSIGNED` | Admins (a field agent: their own only) |
 | Shop page: what changed, photos, details (with "Reads: <language>" when the owner saved one), Navigate, Call owner, timeline, decisions; "Check by" with Assign / Reassign | `/shops/:id` | Admins (Assign: super admin) |
 | A salon's page: "Walk-in's number", delete one walk-in's number at this salon when they ask (M11) | `/shops/:id` | Super admin |
@@ -304,7 +307,7 @@ the icon): opening the app without a connection shows "You're offline" with "Try
 procedure (`procedure.html`, `procedure.css`), which the offline page links to. Nothing else is cached (the
 team always works on live data).
 
-The procedure's text is `src/features/day/serious-photos.md`, kept word for word. `public/procedure.html` is made from it:
+The procedure's text is `src/features/day/serious-photos.md`, kept word for word, followed by `three-jobs.md`. `public/procedure.html` is made from it:
 after changing the text run `npx vitest run -u procedure` (CI fails when the two differ), and change `OFFLINE_CACHE`. A new version of `sw.js` waits after installing; the app shows "New version
 available — Reload" and only that button switches over. Change `OFFLINE_CACHE` in `sw.js` when the offline page or the
 procedure changes.
@@ -321,6 +324,22 @@ time), `PHOTO_ORIGIN` (in production the account's exact `https://<account>.r2.c
 add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks search engines not to index it.
 
 ## Changelog
+
+### Unreleased — the next round (backend `feat/loyalty-switch-2026-12`, #189, goes live first)
+
+- **A booking that reached no phone of its salon** is at the very top of the start page (`features/unreached`): the salon
+  with the soonest visit first, one card for all its bookings, the number customers see and the owner's with Call and Copy,
+  why, and "Called". "Called" waits 5 seconds with Undo (the backend can't take it back) and ticks only the bookings on the
+  screen; the line it leaves says who and when. Nothing while the list is empty; a list that can't be read says so. Read every
+  60 s and at once when its notification arrives. With a server that doesn't have it (404), nothing shows.
+- **"Give 30 more free days"** on a salon's page, super admins only (`features/shops/FreeDaysSection.tsx`). A sheet asks why
+  (and why all the same when Clozest brought new customers), then asks the question, each with the sheet's half second. One
+  send at a time; a lost answer is settled by reading again, and the backend gives the days once only.
+- **Tell me when one opens** (`/tickets/tell-me`): from Tickets and from "What is due"; the screen key `salons/tell-me` has a
+  name on tickets.
+- **Strikes:** a number paused because of a deleted account says it can't be taken back by hand.
+- **The written page** (`/procedure.html`, offline store `offline-v6`) has a second part, `features/day/three-jobs.md`, for
+  the three jobs above (what, who, how fast). The serious-photos text is unchanged. "Your day" names them too.
 
 ### Unreleased — city list, salon's page and price groups (backend `feat/city-and-profile-2026-12`, #188, goes live first)
 
