@@ -7,6 +7,7 @@ import { isSuperAdmin } from '../../lib/roles'
 import { AssignSheet } from './AssignSheet'
 import { SubscriptionSection } from './SubscriptionSection'
 import { FreeDaysSection } from './FreeDaysSection'
+import { AskedNearHere } from './AskedNearHere'
 import { WalkInNumberSection } from './WalkInNumberSection'
 import { AddressRequestCard, ChangeAddress } from './AddressSection'
 import { ADMIN_MESSAGES, explain, isApiError, isNetwork, wrongStatusText } from '../../api/errors'
@@ -72,6 +73,8 @@ export function ShopDetail() {
   const [open, setOpen] = useState<{ decision: Decision; version: number } | 'note' | 'assign' | null>(null)
   const [drafts, setDrafts] = useState<Partial<Record<Decision, Draft>>>({})
   const [notice, setNotice] = useState<string | null>(null)
+  /** The salon whose AutoPay was stopped here on this visit: free days may still be to give */
+  const [autoPayStopped, setAutoPayStopped] = useState<string | null>(null)
   /**
    * After a 409 the page on screen is out of date: its words, and the decision buttons stay off until a reload
    * succeeds. A failed reload keeps it (with why).
@@ -333,9 +336,11 @@ export function ShopDetail() {
         <BrandSection shop={shop} level={data.level} canAct={canChange} superAdmin={superAdmin} onRefused={setWarning} onDone={changed} onConflict={(e) => void conflicted(isApiError(e, 'SHOP_CHANGED') ? 'SHOP_CHANGED' : 'WRONG_STATUS', e)} />
       )}
 
-      {shop.type === 'SALON' && <SubscriptionSection shopId={shop.id} superAdmin={superAdmin} />}
+      {shop.type === 'SALON' && <SubscriptionSection shopId={shop.id} superAdmin={superAdmin} onAutoPayStopped={() => setAutoPayStopped(shop.id)} />}
 
-      {shop.type === 'SALON' && superAdmin && <FreeDaysSection shopId={shop.id} salon={shop.name} />}
+      {shop.type === 'SALON' && superAdmin && <FreeDaysSection shopId={shop.id} salon={`#${shop.shopCode} ${shop.name}, ${shop.area}`} autoPayStopped={autoPayStopped === shop.id} />}
+
+      {shop.type === 'SALON' && superAdmin && shop.status === 'APPROVED' && <AskedNearHere shop={shop} />}
 
       {shop.type === 'SALON' && superAdmin && (
         <Link to={`/salon-cards/salon/${encodeURIComponent(shop.id)}`} className="min-h-11 self-start py-2 text-link underline">
