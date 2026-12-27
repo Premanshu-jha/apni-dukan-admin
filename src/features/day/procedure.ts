@@ -1,6 +1,7 @@
 /**
- * The written procedures (serious-photos.md, kept word for word, then three-jobs.md) as the page public/procedure.html. It
- * is a plain page, not a screen of the app, so that it opens without a connection. procedure.test.ts writes it: `npx vitest run -u procedure`.
+ * The written procedures (serious-photos.md, kept word for word, then cannot-sign-in.md) as the page public/procedure.html. It
+ * is a plain page, not a screen of the app, so that it opens without a connection. Anybody who knows the address can read it: only what
+ * somebody needs who can't sign in belongs here; the rest is in jobs.ts. procedure.test.ts writes it: `npx vitest run -u procedure`.
  * Only what that file uses is read: headings, numbered and plain paragraphs, and **bold**.
  */
 const escape = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -28,7 +29,7 @@ export function blocks(md: string): string {
   return out.join('\n')
 }
 
-export function procedurePage(md: string, jobs: string): string {
+export function procedurePage(md: string, call: string): string {
   return `<!doctype html>
 <html lang="en" class="dark">
 <head>
@@ -44,10 +45,10 @@ export function procedurePage(md: string, jobs: string): string {
 <main>
 <a href="/your-day">Your day</a>
 <p class="note">(?) marks what is not confirmed. This page opens without internet too.</p>
-<p><a href="#jobs">Calls, free days and "tell me"</a></p>
+<p><a href="#call">You can't sign in, and your phone says "Call … now"</a></p>
 ${blocks(md)}
-<section id="jobs">
-${blocks(jobs)}
+<section id="call">
+${blocks(call)}
 </section>
 </main>
 </body>
