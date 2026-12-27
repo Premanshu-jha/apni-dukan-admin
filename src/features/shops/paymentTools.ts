@@ -1,5 +1,5 @@
 import { ApiError, explain, isNetwork } from '../../api/errors'
-import type { PaymentCheck, SalonSubscription } from '../../api/types'
+import type { ByHandItem, PaymentCheck, SalonSubscription } from '../../api/types'
 import { dateIst } from '../../lib/time'
 
 /**
@@ -15,9 +15,12 @@ export function stopReasonProblem(reason: string): string | null {
   return null
 }
 
-/** Stop AutoPay is offered while one runs: Razorpay's (state AUTOPAY) or a Google Play renewal. */
+/** Approved at Razorpay and not over (SubscriptionService.autoPayApproved): it may take money by itself. */
+const APPROVED = ['AUTHENTICATED', 'ACTIVE', 'PENDING', 'HALTED', 'PAUSED']
+
+/** Stop AutoPay is offered while one may charge: Razorpay's, also after a failed charge it tries again, or a Google Play renewal. */
 export function canStopAutoPay(s: SalonSubscription): boolean {
-  return s.state === 'AUTOPAY' || s.googlePlay === true
+  return s.state === 'AUTOPAY' || s.googlePlay === true || APPROVED.includes(s.razorpayStatus ?? '')
 }
 
 /**
@@ -85,7 +88,7 @@ export function settleErrorText(e: unknown): string {
 
 /** Check payment again reads a Razorpay subscription's paid invoices: only when there is one. */
 export function canCheckPayment(s: SalonSubscription): boolean {
-  return s.state !== 'NONE' && Boolean(s.razorpayStatus)
+  return s.state !== 'NONE'
 }
 
 /** What applying one missed payment did (its webhook's answer: SubscriptionService.handle). */
@@ -108,18 +111,22 @@ export function appliedText(result: string): string {
 }
 
 /** "Checked 3 paid payments at Razorpay: nothing was missed." or what was applied, and paid until when. */
-export function checkText(r: PaymentCheck): { title: string; lines: string[] } {
+export function checkText(r: PaymentCheck): { tone: 'good' | 'warn'; title: string; lines: string[] } {
   const paid = r.paidInvoices === 1 ? '1 paid payment' : `${r.paidInvoices} paid payments`
   const until = r.subscription.paidUntil ? `Paid until ${dateIst(r.subscription.paidUntil)}.` : null
+  const unknown = (r.notAtRazorpay ?? []).map((id) => `Razorpay doesn't know AutoPay ${id}: probably made with our test keys. For another salon too? Then our Razorpay keys are probably wrong: tell Premanshu.`)
+  const tone = unknown.length > 0 ? 'warn' : 'good'
   if (r.applied.length === 0) {
-    return { title: `Checked ${paid} at Razorpay: nothing was missed`, lines: [until ?? 'Nothing to change.'].filter(Boolean) as string[] }
+    return { tone, title: `Checked ${paid} at Razorpay: nothing was missed`, lines: [until ?? 'Nothing to change.', ...unknown] }
   }
   const missed = r.applied.length === 1 ? '1 was missed and is applied now' : `${r.applied.length} were missed and are applied now`
   return {
+    tone,
     title: `Checked ${paid} at Razorpay: ${missed}`,
     lines: [
       ...r.applied.map((a) => `${a.paymentId}${a.periodEnd ? ` (to ${dateIst(a.periodEnd)})` : ''}: ${appliedText(a.result)}`),
       ...(until ? [until] : []),
+      ...unknown,
     ],
   }
 }
@@ -138,7 +145,7 @@ export function paymentToolError(e: unknown, tool: 'stop' | 'check'): string {
       case 'NO_AUTOPAY':
         return tool === 'stop'
           ? 'This salon has no AutoPay to stop (it may have been stopped already). The section now shows it.'
-          : 'This salon has no Razorpay AutoPay to check. A Google Play payment is checked in the Play Console.'
+          : 'This salon never had an AutoPay at Razorpay, so there is no payment to check. A Google Play payment is checked in the Play Console.'
       case 'PAYMENTS_UNAVAILABLE':
         return "Razorpay didn't answer, so nothing was changed. Try again in a minute."
       case 'SUPER_ADMIN_ONLY':
@@ -185,6 +192,33 @@ export const BY_HAND_KINDS: Record<string, string> = {
   CHARGE_GONE_SHOP_UNKNOWN: "A charge to a closed shop, when it was made isn't known",
   CHARGE_CLOSED_NO_PAYMENT: 'A charge to a closed shop with no usable payment',
   PLAY_DROP_NO_REASON: 'Google charged a purchase the salon dropped',
+  PAID_FOR_FREE_DAYS: 'Paid for free days: give it back',
+}
+
+/**
+ * A payment for days we gave free: the steps to give it back, by where it was paid (Neha's Re-check). In full, and at
+ * Google never with revoke, or the salon's plan stops. Null for another kind, or an id that is neither: the backend's words.
+ */
+export function giveBackSteps(i: Pick<ByHandItem, 'kind' | 'refId' | 'detail'>): string[] | null {
+  if (i.kind !== 'PAID_FOR_FREE_DAYS') return null
+  const google = /^GPA/i.test(i.refId)
+  if (!google && !i.refId.startsWith('pay_')) return null
+  const amount = /₹[\d,.]*\d/.exec(i.detail ?? '')?.[0]
+  const words = `You paid${amount ? ` ${amount}` : ''} for days that are free. We gave it back; it takes some days.`
+  return google
+    ? [
+        "Open Play Console, Order management, and search for this order.",
+        `Refund the full amount${amount ? ` (${amount})` : ''}, WITHOUT revoke: with revoke the salon's plan stops.`,
+        'Look there for the day of its next payment.',
+        `Tell the owner: "${words} Google takes the next payment on [that day]."`,
+        'Then tap Done here and write how.',
+      ]
+    : [
+        "Open Razorpay's dashboard in live mode, and search for this payment.",
+        `Refund the full amount${amount ? ` (${amount})` : ''}.`,
+        `Tell the owner: "${words}"`,
+        'Then tap Done here and write how.',
+      ]
 }
 
 /** Its state where it is kept, in words. */

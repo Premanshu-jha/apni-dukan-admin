@@ -114,7 +114,7 @@ const RAZORPAY: Record<string, string> = {
  * A salon's subscription on its page: its state and dates. A super admin can end a test salon's trial (its owner
  * signed in with an OTP test number), so Razorpay's reviewer lands on the payment screen.
  */
-export function SubscriptionSection({ shopId, superAdmin }: { shopId: string; superAdmin: boolean }) {
+export function SubscriptionSection({ shopId, superAdmin, onAutoPayStopped }: { shopId: string; superAdmin: boolean; onAutoPayStopped?: () => void }) {
   const qc = useQueryClient()
   const sub = useQuery({ queryKey: keys.subscription(shopId), queryFn: () => adminApi.subscription(shopId) })
   const [busy, setBusy] = useState(false)
@@ -122,9 +122,11 @@ export function SubscriptionSection({ shopId, superAdmin }: { shopId: string; su
   // Super admins' payment tools (backend #117): Stop AutoPay's sheet, and Check payment again's answer
   const [stopping, setStopping] = useState(false)
   const [checking, setChecking] = useState(false)
-  const [checked, setChecked] = useState<{ title: string; lines: string[] } | null>(null)
+  const [checked, setChecked] = useState<ReturnType<typeof checkText> | null>(null)
   const checkSent = useRef(false)
   const focusAfter = useFocusAfter()
+  /** What stands against 30 more free days (below on the page) changes with the payment and AutoPay. */
+  const readFreeDays = () => void qc.invalidateQueries({ queryKey: keys.freeDays(shopId) })
 
   /** Check payment again: once per tap (it calls Razorpay); what it found, and the subscription after. */
   async function checkPayment() {
@@ -137,6 +139,7 @@ export function SubscriptionSection({ shopId, superAdmin }: { shopId: string; su
       qc.setQueryData(keys.subscription(shopId), r.subscription)
       setMessage(null)
       setChecked(checkText(r))
+      readFreeDays()
       // Its note on the salon's timeline (the shop page's first entries)
       void qc.invalidateQueries({ queryKey: keys.shop(shopId), exact: true })
     } catch (e) {
@@ -156,6 +159,7 @@ export function SubscriptionSection({ shopId, superAdmin }: { shopId: string; su
     try {
       const after = await adminApi.endTestTrial(shopId)
       qc.setQueryData(keys.subscription(shopId), after)
+      readFreeDays()
       setMessage(
         after.state === 'GRACE' || after.state === 'HIDDEN'
           ? { tone: 'good', text: 'Trial ended: the test number now sees the payment screen.' }
@@ -175,7 +179,7 @@ export function SubscriptionSection({ shopId, superAdmin }: { shopId: string; su
 
   return (
     <section aria-labelledby="subscription" className="flex flex-col gap-2">
-      <h2 id="subscription" className="font-semibold">Subscription</h2>
+      <h2 id="subscription" className="scroll-mt-20 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand">Subscription</h2>
       {sub.isPending ? (
         <Card className="text-sm text-muted">Loading…</Card>
       ) : sub.isError ? (
@@ -202,7 +206,7 @@ export function SubscriptionSection({ shopId, superAdmin }: { shopId: string; su
             <p className="text-muted">Razorpay: {RAZORPAY[sub.data.razorpayStatus] ?? sub.data.razorpayStatus.toLowerCase()}</p>
           )}
           {checked && (
-            <Banner tone="good">
+            <Banner tone={checked.tone}>
               <span className="block font-semibold">{checked.title}</span>
               {checked.lines.map((l) => (
                 <span key={l} className="mt-1 block [overflow-wrap:anywhere]">
@@ -244,6 +248,8 @@ export function SubscriptionSection({ shopId, superAdmin }: { shopId: string; su
           onClose={() => setStopping(false)}
           onDone={(text, tone) => {
             setStopping(false)
+            readFreeDays()
+            if (tone === 'good') onAutoPayStopped?.()
             setChecked(null)
             setMessage({ tone, text })
             // The Stop AutoPay button the sheet would hand focus back to is gone: the result instead
