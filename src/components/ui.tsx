@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
+import { useContext, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
 import { useNavigate } from 'react-router'
 import { InTabShell } from './tabShell'
 
@@ -192,17 +192,78 @@ function PageFooter({ children }: { children: ReactNode }) {
   )
 }
 
+/** How long a sheet, or a step of it that acts, takes no tap: it opens under the finger of whoever opened it. */
+const OPENING_MS = 500
+
+/**
+ * The dark ground behind a sheet. No pointer tap counts in the first half second (on the sheet or beside it), so the
+ * second half of a double tap answers nothing; a tap that comes too soon lights up the sheet's edge. The keyboard and
+ * screen readers (a click without a pointer) count at once. `step` starts the half second again.
+ */
+function Scrim({ onClose, step, children }: { onClose: () => void; step?: string; children: ReactNode }) {
+  /** The step whose half second is over ('': the sheet's own); null: none yet */
+  const [ready, setReady] = useState<string | null>(null)
+  const opening = ready === null || (step !== undefined && ready !== step)
+  const [tooSoon, setTooSoon] = useState(false)
+  const early = useRef(true)
+  useEffect(() => {
+    if (!opening) {
+      if (step === undefined) setReady('') // left the step: it counts anew the next time
+      return
+    }
+    // From when it is on the screen, not from when it was made (a slow phone)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => setReady(step ?? ''), OPENING_MS)
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(timer)
+    }
+  }, [opening, step])
+  useEffect(() => {
+    if (!tooSoon) return
+    const timer = setTimeout(() => setTooSoon(false), 700)
+    return () => clearTimeout(timer)
+  }, [tooSoon])
+  return (
+    <div
+      data-opening={opening || undefined}
+      data-too-soon={tooSoon || undefined}
+      className="group/scrim fixed inset-0 z-30 flex items-end justify-center bg-scrim/60"
+      onPointerDownCapture={() => {
+        early.current = opening
+      }}
+      onClickCapture={(e) => {
+        // A finger put down too soon and lifted later is still the opening tap's
+        const held = e.detail > 0 && (opening || early.current)
+        early.current = false
+        if (!held) return
+        e.preventDefault()
+        e.stopPropagation()
+        setTooSoon(true)
+      }}
+      onClick={onClose}
+    >
+      {children}
+    </div>
+  )
+}
+
 /** A panel that slides up over the screen, for confirmations. */
 export function Sheet({
   open,
   title,
   onClose,
   children,
+  step,
 }: {
   open: boolean
   title: string
   onClose: () => void
   children: ReactNode
+  /** The step it shows, only where one tap of it can't be taken back (see Scrim) */
+  step?: string
 }) {
   const panel = useRef<HTMLDivElement>(null)
   // The latest onClose, so a parent re-render (a new inline function) doesn't re-run the focus handling
@@ -239,19 +300,19 @@ export function Sheet({
   }, [open])
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-30 flex items-end justify-center bg-scrim/60" onClick={onClose}>
+    <Scrim onClose={onClose} step={step}>
       <div
         ref={panel}
         role="dialog"
         aria-modal="true"
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        className="max-h-[calc(100dvh-0.5rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border-t border-line bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+        className="max-h-[calc(100dvh-0.5rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border-t border-line bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] group-data-[too-soon]/scrim:outline-3 group-data-[too-soon]/scrim:-outline-offset-3 group-data-[too-soon]/scrim:outline-brand"
       >
         <h2 className="mb-3 min-w-0 font-display text-lg font-semibold [overflow-wrap:anywhere]">{title}</h2>
         {children}
       </div>
-    </div>
+    </Scrim>
   )
 }
 

@@ -4,10 +4,10 @@ import { Link } from 'react-router'
 import { adminApi } from '../../api/admin'
 import { explain, isApiError, isNetwork } from '../../api/errors'
 import type { CardOffReason, TeamCard } from '../../api/types'
-import { Photo } from '../../components/Photo'
+import { Photo, ProcedureLink } from '../../components/Photo'
 import { Banner, Button, Card, Pill, Sheet } from '../../components/ui'
 import { dateIst, dateTimeIst } from '../../lib/time'
-import { cardWords, designName, KIND_WORDS, LOCK_ASK, OFF_REASONS, offReasons } from './words'
+import { cardWords, coveredCard, designName, KIND_WORDS, LOCK_ASK, OFF_REASONS, offReasons } from './words'
 
 /** What happened to a card just now, said at the top of the list; `undo`: the card to put back. */
 export interface CardNotice {
@@ -66,6 +66,8 @@ export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamC
     void changed()
   }
   const name = `${card.salonName}, ${KIND_WORDS[card.kind].toLowerCase()}`
+  // Taken off for its own picture: kept out of use, with no link; it can still be locked
+  const kept = card.design === 0 && card.takenOff?.reason === 'PICTURE'
   const reportedAgain = Boolean(card.fineAt && card.lastReportAt && Date.parse(card.lastReportAt) > Date.parse(card.fineAt))
   // "It's fine" needs a report nobody has answered; an older backend has no such call (no `fineAt`)
   // A hidden card waits for our word even when nobody's report is left
@@ -116,7 +118,7 @@ export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamC
           Taken off {dateTimeIst(card.takenOff.at)}: {OFF_REASONS[card.takenOff.reason] ?? card.takenOff.reason}
         </p>
       )}
-      {card.photoUrl ? <Photo url={card.photoUrl} label="Card photo" whole /> : <p className="text-muted">{card.design === 0 ? 'No picture to show: it is gone or locked away.' : 'No photo: the design is a drawing.'}</p>}
+      {card.photoUrl ? <Photo url={card.photoUrl} label="Card photo" whole covered={coveredCard(card)} /> : <p className="text-muted">{card.design !== 0 ? 'No photo: the design is a drawing.' : kept ? 'Kept out of use: no picture to show. "Put back" works without seeing it.' : 'No picture to show: it is gone or locked away.'}</p>}
       {words ? (
         <p className="[overflow-wrap:anywhere]">
           <span className="text-muted">{words.label}: </span>
@@ -124,18 +126,6 @@ export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamC
         </p>
       ) : (
         <p className="text-muted">No words.</p>
-      )}
-      {card.link && (
-        <p className="[overflow-wrap:anywhere]">
-          <span className="text-muted">Link: </span>
-          {card.link.url.startsWith('https://') ? (
-            <a href={card.link.url} target="_blank" rel="noopener noreferrer" className="text-link underline">
-              {card.link.url}
-            </a>
-          ) : (
-            card.link.url
-          )}
-        </p>
       )}
       {fineError !== null && <Banner tone="bad">{failure(fineError)}</Banner>}
       {canSayFine && <p className="text-muted">It's fine counts for this card. His other cards stay hidden if they carry something you haven't seen here.</p>}
@@ -154,7 +144,7 @@ export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamC
             Take off
           </Button>
         )}
-        {card.design === 0 && card.photoUrl && (
+        {card.design === 0 && (card.photoUrl || kept) && (
           <Button variant="danger" className="text-sm" aria-label={`Lock it: ${name}`} onClick={() => setSheet('lock')}>
             Lock it
           </Button>
@@ -170,6 +160,7 @@ export function TeamCardItem({ card, onNotice, salonLink = true }: { card: TeamC
           title="Lock this picture?"
           body={`${LOCK_ASK} Every card with it is taken off.`}
           yes="Yes, lock it"
+          procedure
           run={async () => {
             await adminApi.lockCard(card.id)
             return { tone: 'good', text: `${card.salonName}: the picture is locked away. The super admins are told.` }
@@ -234,7 +225,7 @@ function TakeOffSheet({ card, onClose, onDone }: { card: TeamCard; onClose: () =
     <Sheet open title={`Take off ${card.salonName}'s card?`} onClose={busy ? () => {} : onClose}>
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted">
-          It stops at once everywhere, also in messages already sent. Every card of this salon with the same picture, words or link goes too (for "against our
+          It stops at once everywhere, also in messages already sent. Every card of this salon with the same picture or words goes too (for "against our
           rules": only this one).
         </p>
         <fieldset className="flex flex-col gap-1">
@@ -258,7 +249,7 @@ function TakeOffSheet({ card, onClose, onDone }: { card: TeamCard; onClose: () =
   )
 }
 
-export function ConfirmSheet({ title, body, yes, run, onClose, onDone }: { title: string; body: string; yes: string; run: () => Promise<CardNotice>; onClose: () => void; onDone: (n: CardNotice) => void }) {
+export function ConfirmSheet({ title, body, yes, procedure = false, run, onClose, onDone }: { title: string; body: string; yes: string; procedure?: boolean; run: () => Promise<CardNotice>; onClose: () => void; onDone: (n: CardNotice) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   async function go() {
@@ -276,6 +267,7 @@ export function ConfirmSheet({ title, body, yes, run, onClose, onDone }: { title
     <Sheet open title={title} onClose={busy ? () => {} : onClose}>
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted">{body}</p>
+        {procedure && <ProcedureLink className="self-start" />}
         {error !== null && <Banner tone="bad">{failure(error)}</Banner>}
         <Button busy={busy} onClick={() => void go()}>
           {yes}

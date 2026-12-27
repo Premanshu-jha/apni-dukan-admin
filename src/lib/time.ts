@@ -18,6 +18,11 @@ export function dateIst(instant: string): string {
   return formatInTimeZone(new Date(instant), IST, 'd MMM yyyy')
 }
 
+/** "24 June 2027" for an instant, in India time. */
+export function longDateIst(instant: string): string {
+  return formatInTimeZone(new Date(instant), IST, 'd MMMM yyyy')
+}
+
 /** "31 Mar 2027" for a date (YYYY-MM-DD), whatever zone the phone is in. */
 export function dateOnly(day: string): string {
   return formatInTimeZone(new Date(`${day}T00:00:00Z`), 'UTC', 'd MMM yyyy')

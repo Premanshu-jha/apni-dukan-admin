@@ -17,3 +17,6 @@ export function distanceLabel(metres: number): string {
   if (metres < 1000) return `${Math.round(metres)} m`
   return `${(metres / 1000).toFixed(1)} km`
 }
+
+/** "Serious photos: what to do": a plain page of its own, which the service worker keeps for without a connection. */
+export const PROCEDURE = '/procedure.html'

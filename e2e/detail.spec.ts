@@ -529,7 +529,7 @@ test('a salon’s page plays the owner’s salon video for the field team; a new
   await expect(video).toHaveAttribute('src', new RegExp(`^${PHOTOS}/salon-${salon.id as string}\\.mp4\\?sig=\\d+$`))
   await expect(video).toHaveAttribute('controls', '')
   await expect(video).toHaveAttribute('playsinline', '')
-  await expect(video).toHaveAttribute('preload', 'metadata')
+  await expect(video).toHaveAttribute('preload', 'none')
   await expect(page.getByRole('region', { name: 'What changed' })).toContainText('The owner sent a new video. Watch it below.')
   // The same kind of document, a new file: said so, not "Trade licence → Trade licence"
   await expect(page.getByRole('region', { name: 'What changed' })).toContainText('The owner sent a new Trade licence. Open it below.')
@@ -548,6 +548,7 @@ test('the playing salon video keeps its link when the page refreshes every 4 min
   await page.clock.install()
   await page.goto(`/shops/${salon.id}`)
   const video = page.getByRole('region', { name: 'Salon video' }).locator('video')
+  await video.evaluate((v: HTMLVideoElement) => ((v.muted = true), v.play()))
   await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThan(0)
   const src = await video.getAttribute('src')
   const signed = api.videoSigs
@@ -556,11 +557,32 @@ test('the playing salon video keeps its link when the page refreshes every 4 min
   expect(await video.getAttribute('src')).toBe(src)
 })
 
+test('a salon video tapped on a slow network keeps its link when the page refreshes', async ({ page, context, api }) => {
+  const salon = api.addShop({ name: 'Shine Unisex Salon', type: 'SALON' })
+  await signedIn(context, api)
+  // The video's bytes never arrive
+  await context.route(/\.mp4\?/, () => {})
+  await page.clock.install()
+  await page.goto(`/shops/${salon.id}`)
+  const video = page.getByRole('region', { name: 'Salon video' }).locator('video')
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.muted = true
+    void v.play().catch(() => {})
+  })
+  const src = await video.getAttribute('src')
+  const signed = api.videoSigs
+  await page.clock.fastForward('04:05')
+  await expect.poll(() => api.videoSigs).toBeGreaterThan(signed)
+  await page.waitForTimeout(500)
+  expect(await video.getAttribute('src')).toBe(src)
+})
+
 test('a salon video that can’t play here offers to open it on its own', async ({ page, context, api }) => {
   const salon = api.addShop({ name: 'Shine Unisex Salon', type: 'SALON' }, { videoUrl: `${PHOTOS}/broken.mp4` })
   await signedIn(context, api)
   await page.goto(`/shops/${salon.id}`)
   const section = page.getByRole('region', { name: 'Salon video' })
+  await section.locator('video').evaluate((v: HTMLVideoElement) => void v.play().catch(() => {}))
   await expect(section).toContainText("This video can't play here.")
   const open = section.getByRole('link', { name: 'Open video' })
   await expect(open).toHaveAttribute('href', new RegExp(`^${PHOTOS}/broken\\.mp4\\?sig=`))

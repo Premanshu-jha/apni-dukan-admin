@@ -60,6 +60,8 @@ test('a ticket from the chat: its topic, the visit and when it really started, t
   await expect(card).toContainText('6:40 PM')
   // Salon pages are the field team's and super admins'
   await expect(card.getByRole('link', { name: 'Open salon' })).toHaveCount(0)
+  // What support may decide about the salon's page is one tap away
+  await expect(card.getByRole('link', { name: "Salon's number and page" })).toHaveAttribute('href', /\/salon-checks\/salon\//)
   await expect(page.getByTestId('chat-line')).toHaveText([
     'New request CLZ-1002 · Sat 12 Dec, 6:48 PM',
     'Solved by Meena Rao · Sun 13 Dec, 10:30 AM',
@@ -227,5 +229,20 @@ test('a visit whose customer came late and was added as a walk-in: said so, not 
   const card = page.getByRole('region', { name: 'The visit and the salon' })
   await expect(card.getByText('Came late, added as a walk-in')).toBeVisible()
   await expect(card.getByText('Cancelled by the salon')).toHaveCount(0)
+  expect(await noSidewaysScroll(page)).toBe(true)
+})
+
+test("a missed booking: what became of \"I can't find the salon\", and whether it counts now", async ({ page, context, api }) => {
+  await asSupport(page, context, api)
+  await page.setViewportSize({ width: 360, height: 740 })
+  const cantFind = { sentAt: at('2026-12-12T12:05:00Z'), seenAt: at('2026-12-12T12:06:00Z'), answer: null, answeredAt: null, answeredBy: null, nobodyAnswered: true, counted: false }
+  const t = api.addTicket({
+    subject: 'I could not find it', requester: 'Asha Rani', topic: 'BOOKING', createdAt: at('2026-12-12T13:18:00Z'), lastMessageAt: at('2026-12-12T13:18:00Z'),
+    messages: [said(1, '2026-12-12T13:18:00Z', 'I could not find it', { topic: 'BOOKING', visit: { ...visit, status: 'NO_SHOW', startedAt: null, finishedAt: null, cantFind } })],
+  })
+  await page.goto(`/tickets/${t.id}`)
+  const card = page.getByRole('region', { name: 'The visit and the salon' })
+  await expect(card).toContainText('Sent at 5:35 PM. The salon had it on a screen at 5:36 PM. Nobody answered.')
+  await expect(card).toContainText('Counts as missedNo')
   expect(await noSidewaysScroll(page)).toBe(true)
 })

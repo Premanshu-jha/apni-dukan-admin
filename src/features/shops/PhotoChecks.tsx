@@ -1,8 +1,9 @@
+import { useContext } from 'react'
 import type { PhotoBack, ShopPhoto } from '../../api/types'
-import { Photo } from '../../components/Photo'
+import { CoverPhotos, Photo } from '../../components/Photo'
 import { Button, Chip, Pill } from '../../components/ui'
 import { PHOTO_REASON_LABELS, PHOTO_REASONS } from '../../lib/labels'
-import { type Marks, PHOTO_REASONS_MAX, photoLabel, toggleMark, toggleReason } from './photoChecks'
+import { INSIDE_MAX, INSIDE_MIN, type Marks, PHOTO_REASONS_MAX, photoLabel, toggleMark, toggleReason } from './photoChecks'
 
 /** What the app says about the camera: our team weighs it, nothing is decided by it. */
 export function CameraClaim({ fromCamera }: { fromCamera: boolean | null | undefined }) {
@@ -36,7 +37,7 @@ export function PhotoChecks({ photos, marks, onMarks }: { photos: ShopPhoto[]; m
           return (
             <li key={p.id} data-testid={`photo-${p.id}`} className={`flex flex-col gap-2 rounded-2xl border bg-surface p-3 ${back ? 'border-warn/60' : 'border-line'}`}>
               <div className="flex items-center gap-3">
-                <Photo url={p.url} label={label} className="!w-28 shrink-0" />
+                <Photo url={p.url} label={label} className="!w-28 shrink-0" covered={p.reasons.includes('NOT_ALLOWED')} small />
                 <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
                   <p className="font-semibold [overflow-wrap:anywhere]">{label}</p>
                   {back ? (
@@ -82,9 +83,10 @@ export function PhotoChecks({ photos, marks, onMarks }: { photos: ShopPhoto[]; m
           )
         })}
       </ul>
-      {inside < 2 && (
-        <p className="text-sm text-warn">
-          {inside === 0 ? 'No inside photos' : 'Only 1 inside photo'}: the new app asks for at least 2. Ask for them with Inside photos missing or unclear.
+      {inside < INSIDE_MIN && <p className="text-sm text-warn">No inside photos: the app asks for at least 1. Ask for one with Inside photos missing or unclear.</p>}
+      {inside > INSIDE_MAX && (
+        <p className="text-sm text-muted">
+          {inside} inside photos, from before the limit of {INSIDE_MAX}: they stay. Customers see the first {INSIDE_MAX}.
         </p>
       )}
     </section>
@@ -93,13 +95,14 @@ export function PhotoChecks({ photos, marks, onMarks }: { photos: ShopPhoto[]; m
 
 /** In the Send back sheet: the photos that go back, each with its reasons. */
 export function PhotosGoingBack({ photos, back }: { photos: ShopPhoto[]; back: PhotoBack[] }) {
+  const cover = useContext(CoverPhotos)
   return (
     <ul aria-label="Photos that go back" className="flex flex-col gap-2">
       {back.map((b) => {
         const p = photos.find((x) => x.id === b.photoId)!
         return (
           <li key={b.photoId} className="flex items-center gap-3 rounded-xl border border-warn/60 bg-bg p-2">
-            {p.url && <img src={p.url} alt="" className="h-14 w-20 shrink-0 rounded-lg object-cover" />}
+            {p.url && cover === false && !p.reasons.includes('NOT_ALLOWED') && <img src={p.url} alt="" className="h-14 w-20 shrink-0 rounded-lg object-cover" />}
             <div className="min-w-0">
               <p className="font-semibold">{photoLabel(photos, p)}</p>
               <p className={`text-sm ${b.reasons.length ? 'text-warn' : 'text-bad'}`}>

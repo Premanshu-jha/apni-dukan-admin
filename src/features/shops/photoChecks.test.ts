@@ -38,14 +38,14 @@ it('says why Approve is off: marked, sent back and not taken again, a brand not 
   expect(approveBlocked(all, {}, level())).toBeNull()
   expect(approveBlocked(all, { o: [], f: [] }, level())).toBe('2 photos go back, so Approve is off.')
   expect(approveBlocked([photo('f', 'FRONT', 'SENT_BACK')], {}, level())).toBe("The owner hasn't taken 1 photo again yet, so Approve is off.")
-  expect(approveBlocked(all, {}, level({ requested: 'BIG_BRAND' }))).toContain('The owner asked for Big Brand: link the brand below')
+  expect(approveBlocked(all, {}, level({ requested: 'BIG_BRAND' }))).toContain('part of a brand: link the brand below')
   expect(approveBlocked(all, {}, level({ requested: 'BIG_BRAND', brand: { id: 'b', name: 'Looks', branches: 3 } }))).toBeNull()
   expect(approveBlocked(all, {}, level({ requested: 'PREMIUM' }))).toBeNull()
 })
 
 it('tells anyone but a super admin that a super admin links the brand', () => {
   expect(approveBlocked(all, {}, level({ requested: 'BIG_BRAND' }), false)).toBe(
-    'The owner asked for Big Brand: a super admin links the brand, or you set another level. Then approve.',
+    'The owner says this salon is part of a brand: a super admin links the brand, or send it back to have the brand name removed. Then approve.',
   )
   expect(approveBlocked(all, {}, level({ requested: 'BIG_BRAND' }), true)).toContain('link the brand below')
 })
@@ -58,7 +58,9 @@ it("asks about the owner while their photo waits; with none there is nothing to 
 
 it('the other reasons leave out the photo ones, unless there is no such photo to mark', () => {
   expect(otherReasons(all)).toEqual(['VIDEO_UNCLEAR', 'ADDRESS_WRONG', 'PIN_WRONG_PLACE', 'SERVICES_MISSING', 'HOURS_MISSING', 'OWNER_NAME', 'OTHER'])
-  expect(otherReasons([owner, front, inside])).toContain('INSIDE_PHOTOS')
+  // 1 to 3 inside photos: one is enough, so the general reason is offered only when there is none to mark
+  expect(otherReasons([owner, front, inside])).not.toContain('INSIDE_PHOTOS')
+  expect(otherReasons([owner, front])).toContain('INSIDE_PHOTOS')
   expect(otherReasons([owner])).toContain('SHOP_FRONT_PHOTO')
 })
 

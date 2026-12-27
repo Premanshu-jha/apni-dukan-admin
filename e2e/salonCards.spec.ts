@@ -11,7 +11,7 @@ function card(api: MockApi, over: Record<string, unknown> = {}) {
   const c = {
     id: 'card1', shopId: 'shop-a', salonName: 'శ్రీ వెంకటేశ్వర బ్యూటీ పార్లర్ అండ్ హెయిర్ స్టూడియో', shopCode: 1042, kind: 'NEXT_VISIT', design: 0, line: null,
     words: 'Half price for friends this week', photoUrl: PHOTO, madeWithAi: false,
-    link: { site: 'YOUTUBE', page: 'VIDEO', url: 'https://www.youtube.com/watch?v=k3XvR8mNq2s' },
+    link: null,
     current: true, on: true, createdAt: at(72), takenOff: null, reports: 2, lastReportAt: at(1), ...over,
   }
   api.cards.push(c)
@@ -32,8 +32,11 @@ test('support: the reported list, a take-off with its reason, and Undo', async (
   const list = page.getByRole('list', { name: 'Reported cards' })
   await expect(list).toContainText('2 reports')
   await expect(list).toContainText('Half price for friends this week')
-  await expect(list.getByRole('img', { name: 'Card photo' })).toBeAttached()
+  // Reported: covered, and nothing of it loads before the tap
+  await expect(list.getByRole('img', { name: 'Card photo' })).toHaveCount(0)
   expect(await page.evaluate(fits)).toBe(true)
+  await list.getByRole('button', { name: 'Show Card photo' }).click()
+  await expect(list.getByRole('img', { name: 'Card photo' })).toBeAttached()
 
   await page.getByRole('button', { name: /^Take off:/ }).click()
   const sheet = page.getByRole('dialog')
@@ -295,15 +298,13 @@ test('to decide: yes on a card whose like was taken off is said, and the list is
   await expect(page.getByText('Nothing to decide')).toBeVisible()
 })
 
-test('hidden cards are said so, an ad is named, and "It\'s fine" shows it again', async ({ page, context, api }) => {
+test('a hidden card with no report left is said so, and "It\'s fine" shows it again', async ({ page, context, api }) => {
   await page.setViewportSize({ width: 360, height: 740 })
-  card(api, { id: 'ad1', kind: 'NEW_PEOPLE', design: 21, words: null, photoUrl: null, link: null, reports: 0, lastReportAt: null, fineAt: null, hiddenAt: at(1) })
+  card(api, { id: 'card9', kind: 'BIRTHDAY', design: 6, line: 'WARM', words: null, photoUrl: null, reports: 0, lastReportAt: null, fineAt: null, hiddenAt: at(1) })
   await signedIn(context, api, 'ADMIN')
   api.user = { ...api.user, designation: 'SUPPORT' }
   await page.goto('/salon-cards')
   const list = page.getByRole('list', { name: 'Reported cards' })
-  await expect(list).toContainText('Ad to new people')
-  await expect(list).toContainText('Our prices')
   await expect(list).toContainText("Hidden. Nobody's report is left.")
   await expect(page.getByText('1 to look at', { exact: true })).toBeVisible()
   expect(await page.evaluate(fits)).toBe(true)
@@ -373,4 +374,13 @@ test('a backend without the paged list: the reported cards as before', async ({ 
   await expect(page.getByRole('list', { name: 'Reported cards' }).getByRole('listitem')).toHaveCount(1)
   await expect(page.getByText('1 to look at')).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Pages' })).toHaveCount(0)
+})
+
+test("a salon's cards page offers its photos once, and asks for none before the tap", async ({ page, context, api }) => {
+  await signedIn(context, api)
+  card(api, { reports: 0, lastReportAt: null })
+  await page.goto('/salon-cards/salon/shop-a')
+  await expect(page.getByRole('list', { name: "This salon's cards" })).toBeVisible()
+  await expect(page.getByRole('button', { name: "Show this salon's photos" })).toHaveCount(1)
+  await expect(page.locator(`img[src^="${PHOTOS}"]`)).toHaveCount(0)
 })

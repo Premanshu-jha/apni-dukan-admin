@@ -82,7 +82,7 @@ function DeleteSheet({ shop, onClose }: { shop: AdminShop; onClose: () => void }
   const title = step.at === 'done' ? "Walk-in's number" : step.at === 'confirm' ? `Delete ${shownNumber(step.phone)}?` : "Delete a walk-in's number"
 
   return (
-    <Sheet open title={title} onClose={busy ? () => {} : onClose}>
+    <Sheet open title={title} onClose={busy ? () => {} : onClose} step={step.at === 'confirm' ? 'confirm' : undefined}>
       {step.at === 'enter' && (
         <form onSubmit={next} noValidate className="flex flex-col gap-4">
           <p className="text-sm text-muted [overflow-wrap:anywhere]">At {salon}.</p>

@@ -1,13 +1,15 @@
 // Service worker: shows the team's notifications the backend sends by Web Push (also with the website closed) and opens the
-// right page on tap; and a small "You're offline" page when the app is opened without a connection. Nothing else is
-// cached: the team always works on live data.
+// right page on tap; a small "You're offline" page when the app is opened without a connection; and the written procedure
+// for serious photos, which must open then too. Nothing else is cached: the team always works on live data.
 // A new version of this file installs and then waits: the app shows "New version available — Reload", and only that
 // button switches over (never in the middle of a decision).
 
-// Change the name when offline.html, offline.css, the icon or the logo change, so a new version stores them again
-const OFFLINE_CACHE = 'offline-v3'
+// Change the name when offline.html, offline.css, procedure.html, procedure.css, the icon or the logo change, so a new
+// version stores them again
+const OFFLINE_CACHE = 'offline-v5'
 const OFFLINE_PAGE = '/offline.html'
-const OFFLINE_FILES = [OFFLINE_PAGE, '/offline.css', '/icon.svg', '/brand/logo-on-dark.svg']
+const PROCEDURE_PAGE = '/procedure.html'
+const OFFLINE_FILES = [OFFLINE_PAGE, '/offline.css', PROCEDURE_PAGE, '/procedure.css', '/icon.svg', '/brand/logo-on-dark.svg']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -40,13 +42,16 @@ self.addEventListener('fetch', (event) => {
         try {
           return (await event.preloadResponse) || (await fetch(request))
         } catch {
-          return (await caches.match(OFFLINE_PAGE, { cacheName: OFFLINE_CACHE })) || Response.error()
+          // The procedure itself (the server answers it without ".html" too), else the offline page, which links to it
+          const path = new URL(request.url).pathname
+          const kept = path === PROCEDURE_PAGE || path === '/procedure' ? PROCEDURE_PAGE : OFFLINE_PAGE
+          return (await caches.match(kept, { cacheName: OFFLINE_CACHE })) || Response.error()
         }
       })(),
     )
     return
   }
-  // The offline page's own CSS, icon and logo; everything else (the app, the API) goes to the network untouched
+  // The offline page's and the procedure's own CSS, icon and logo; everything else (the app, the API) goes to the network untouched
   const url = new URL(request.url)
   if (url.origin === self.location.origin && OFFLINE_FILES.includes(url.pathname)) {
     event.respondWith(fetch(request).catch(() => caches.match(url.pathname, { cacheName: OFFLINE_CACHE })))
@@ -67,6 +72,7 @@ const PAGES = [
   /^\/payments\/by-hand$/,
   /^\/salon-cards$/,
   /^\/salon-cards\/checks$/,
+  /^\/salon-checks$/,
 ]
 
 function pageOf(url) {

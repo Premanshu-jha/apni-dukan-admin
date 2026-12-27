@@ -283,6 +283,11 @@ test("support sees the customer's photo and video on the ticket, and replies wit
     { id: 'c3', contentType: 'image/jpeg', sizeBytes: 1000, name: 'old.jpg', url: null, removed: true },
   ]
   await page.goto(`/tickets/${t.id}`)
+  // Sent to us: covered, and neither is asked for before its tap
+  await expect(page.getByRole('img', { name: 'door.jpg' })).toHaveCount(0)
+  await expect(page.locator('video')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Show door.jpg' }).click()
+  await page.getByRole('button', { name: 'Show the video' }).click()
   await expect(page.getByRole('img', { name: 'door.jpg' })).toBeVisible()
   await expect(page.locator('video')).toHaveCount(1)
   await expect(page.getByText(/old\.jpg: removed/)).toBeVisible()

@@ -4,9 +4,10 @@ import { Link } from 'react-router'
 import { adminApi, keys, useCardChecks } from '../../api/admin'
 import { explain, isApiError, isNetwork } from '../../api/errors'
 import type { CardPart, LockedCardPicture, StoppedCardSalon, TeamCheck, TeamChecks } from '../../api/types'
-import { Photo } from '../../components/Photo'
+import { Photo, ProcedureLink } from '../../components/Photo'
 import { Banner, Button, Card, Chip, EmptyState, ErrorState, Loading, Sheet, TextArea } from '../../components/ui'
-import { dateTimeIst, howLong } from '../../lib/time'
+import { isOldLink, NOT_READ, sawLink, useReadAgain } from '../../lib/pictureAge'
+import { dateTimeIst, howLong, longDateIst } from '../../lib/time'
 import { Answer } from './TeamCardItem'
 import { KIND_WORDS, LOCK_ASK, LOCKED_WHY, PART_WORDS, PROBLEMS, refusalsFor, refusalText, WHY_WORDS } from './words'
 
@@ -34,7 +35,7 @@ export function Checks() {
 
   const takenOff = () => {
     setAsking(null)
-    setNotice({ tone: 'warn', text: 'We took a card with the same picture, words or link off. Put that back first, from the Taken off tab.' })
+    setNotice({ tone: 'warn', text: 'We took a card with the same picture or words off. Put that back first, from the Taken off tab.' })
     void qc.invalidateQueries({ queryKey: keys.cardChecks })
   }
 
@@ -213,21 +214,37 @@ function AllowSheet({ salon, onClose, onDone }: { salon: StoppedCardSalon; onClo
 /** One card's own picture or words to decide. A hidden picture is fetched only when asked for. */
 function CheckItem({ check: c, onDecide, onLock, onOver }: { check: TeamCheck; onDecide: (yes: boolean) => void; onLock: () => void; onOver: () => void }) {
   const [shown, setShown] = useState<string | null>(null)
+  // Looked at once: "Let it go on" stays open after the picture was closed again
+  const [seen, setSeen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
-  const photo = c.hidden ? shown : c.photoUrl
+  // A hidden one's link came from "Show it"; the others' come with the list, and each read renews them
+  const photo = c.hidden ? shown : c.why === 'CHILD_SEEN' || c.why === 'HIDDEN' ? shown && c.photoUrl : c.photoUrl
+  useEffect(() => {
+    if (c.photoUrl) sawLink(c.photoUrl)
+  }, [c.photoUrl])
+  const { readAgain, reading, failed } = useReadAgain()
   // "Show it" is gone once the picture is here: the picture gets the focus
   const picture = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (shown) picture.current?.focus()
   }, [shown])
-  const unseen = c.hidden && !shown
+  // One the check saw a child in, or behind a reported card, waits for a tap too, also when the server sends its link
+  const young = c.why === 'CHILD_SEEN' || c.why === 'HIDDEN'
+  const waits = c.hidden || (young && c.photoUrl !== null)
+  const unseen = waits && !seen
   async function show() {
     if (busy) return
+    if (!c.hidden) {
+      if (c.photoUrl && isOldLink(c.photoUrl) && !(await readAgain())) return
+      setSeen(true)
+      return setShown(c.photoUrl)
+    }
     setBusy(true)
     setError(null)
     try {
       setShown((await adminApi.cardCheckShow(c.id)).photoUrl)
+      setSeen(true)
     } catch (e) {
       if (isApiError(e, 'CHECK_OVER') || isApiError(e, 'CHECK_NOT_FOUND')) return onOver()
       setError(e)
@@ -249,18 +266,21 @@ function CheckItem({ check: c, onDecide, onLock, onOver }: { check: TeamCheck; o
         </p>
       )}
       <p>Look at: {c.checked.map((p) => PART_WORDS[p].toLowerCase()).join(' and ')}.</p>
-      {unseen ? (
+      {waits && !shown ? (
         <div className="flex flex-col items-center gap-2 rounded-xl bg-raised p-4 text-center">
-          <p>Nobody has checked this picture. It may be upsetting.</p>
-          <Button variant="secondary" className="text-sm" busy={busy} aria-label={`Show the picture: ${c.salonName}`} onClick={() => void show()}>
+          <p>{young ? 'Covered: it was reported, or may show a child.' : 'Nobody has checked this picture. It may be upsetting.'}</p>
+          <p className="font-semibold text-warn">If it may show a child in a sexual way, don't open it: lock it, and follow the written procedure.</p>
+          <ProcedureLink />
+          <Button variant="secondary" className="text-sm" busy={busy || reading} aria-label={`Show the picture: ${c.salonName}`} onClick={() => void show()}>
             Show it
           </Button>
           {error !== null && <Banner tone="bad">{explain(error)}</Banner>}
+          {failed && <Banner tone="bad">{NOT_READ}</Banner>}
         </div>
       ) : (
         photo && (
           <div ref={picture} tabIndex={-1} role="group" aria-label="The picture">
-            <Photo url={photo} label="Card photo" whole />
+            <Photo url={photo} label="Card photo" whole held={c.hidden} onClosed={waits ? () => setShown(null) : undefined} />
           </div>
         )
       )}
@@ -308,6 +328,7 @@ function LockSheet({ check, onClose, onDone, onOver }: { check: TeamCheck; onClo
     <Sheet open title="Lock this picture?" onClose={busy ? () => {} : onClose}>
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted">{LOCK_ASK}</p>
+        <ProcedureLink className="self-start" />
         {error !== null && <Banner tone="bad">{failure(error)}</Banner>}
         <Button busy={busy} variant="danger" onClick={() => void lock()}>
           Yes, lock it
@@ -320,6 +341,9 @@ function LockSheet({ check, onClose, onDone, onOver }: { check: TeamCheck; onClo
   )
 }
 
+const LOCKED_KIND = { CARD: 'A card picture', WORK: 'A work photo', SHOP: 'A photo of the salon', CHAT: 'A picture or file from a chat or email' }
+const lockedName = (p: LockedCardPicture) => (p.kind === 'CHAT' ? `Ticket CLZ-${p.ticketNumber}` : p.salonName || `Salon with code ${p.shopCode}`)
+
 /** Locked pictures (super admins): no link and no picture, on purpose. */
 function Locked({ pictures, onUnlock }: { pictures: LockedCardPicture[]; onUnlock: (p: LockedCardPicture) => void }) {
   return (
@@ -328,15 +352,17 @@ function Locked({ pictures, onUnlock }: { pictures: LockedCardPicture[]; onUnloc
         Locked pictures
       </h2>
       <Banner tone="warn">Follow the written procedure first. Don't open, send or delete these pictures.</Banner>
+      <ProcedureLink className="self-start" />
       {pictures.map((p) => (
         <Card key={p.pictureId} className="flex flex-col gap-1 text-sm">
-          <p className="font-semibold [overflow-wrap:anywhere]">{p.salonName || `Salon with code ${p.shopCode}`}</p>
+          <p className="font-semibold [overflow-wrap:anywhere]">{lockedName(p)}</p>
+          {p.kind && <p>{LOCKED_KIND[p.kind]}</p>}
           <p className="text-muted">
-            Code {p.shopCode} · locked {dateTimeIst(p.lockedAt)}
+            {p.kind === 'CHAT' ? '' : `Code ${p.shopCode} · `}locked {dateTimeIst(p.lockedAt)}
           </p>
           <p>{LOCKED_WHY[p.why] ?? p.why}</p>
           <p className="break-all text-muted">{p.storageKey}</p>
-          <Button variant="secondary" className="self-start text-sm" aria-label={`Unlock: ${p.salonName || p.shopCode}`} onClick={() => onUnlock(p)}>
+          <Button variant="secondary" className="self-start text-sm" aria-label={`Unlock: ${lockedName(p)}`} onClick={() => onUnlock(p)}>
             Unlock
           </Button>
         </Card>
@@ -354,7 +380,7 @@ function UnlockSheet({ picture, onClose, onDone, onGone }: { picture: LockedCard
     setBusy(true)
     setError(null)
     try {
-      onDone(await adminApi.unlockCardPicture(picture.pictureId, why.trim()), `${picture.salonName || picture.shopCode}: unlocked.`)
+      onDone(await adminApi.unlockCardPicture(picture.pictureId, why.trim()), `${lockedName(picture)}: unlocked.`)
     } catch (e) {
       if (isApiError(e, 'NOT_LOCKED')) return onGone()
       setError(e)
@@ -364,6 +390,9 @@ function UnlockSheet({ picture, onClose, onDone, onGone }: { picture: LockedCard
   return (
     <Sheet open title="Unlock this picture?" onClose={busy ? () => {} : onClose}>
       <div className="flex flex-col gap-3">
+        {picture.keptUntil && (
+          <p className="text-sm text-muted">It doesn't come back: it stays out of use until {longDateIst(picture.keptUntil)}, and then erases itself (when that day is over, within the hour).</p>
+        )}
         <TextArea id="unlock-why" label="Why? It is kept." maxLength={500} value={why} onChange={(e) => setWhy(e.target.value)} />
         {error !== null && <Banner tone="bad">{failure(error)}</Banner>}
         <Button busy={busy} disabled={!why.trim()} onClick={() => void unlock()}>

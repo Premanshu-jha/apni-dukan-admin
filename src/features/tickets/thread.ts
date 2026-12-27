@@ -1,4 +1,5 @@
-import type { SupportTopic, SupportVisit, TicketEvent, TicketMessage, TicketSource } from '../../api/types'
+import type { CantFind, SupportTopic, SupportVisit, TicketEvent, TicketMessage, TicketSource } from '../../api/types'
+import { timeIst } from '../../lib/time'
 
 /**
  * The conversation on a ticket: the backend gives the newest 100 messages each time the ticket is read, and older ones a
@@ -100,6 +101,19 @@ export const VISIT_STATUS: Record<string, string> = {
 }
 
 /** The same for one visit: a missed booking whose customer came late was closed, but the salon cancelled nothing. */
+export function cantFindText(c: CantFind): string {
+  const moved = c.tappedFor && c.movedAt ? ` Tapped it for ${timeIst(c.tappedFor)}, then moved the booking to ${timeIst(c.movedAt)}.` : ''
+  // Moved to a later time: nothing was sent for that one
+  if (!c.sentAt) return moved ? moved.trim() : "They didn't tap it."
+  const seen = c.seenAt ? `The salon had it on a screen at ${timeIst(c.seenAt)}.` : "It wasn't on any screen of the salon."
+  const answer = c.answer
+    ? `${c.answeredBy ?? 'Somebody'} answered "${c.answer === 'COMING_OUT' ? "I'm coming out" : 'I will call'}"${c.answeredAt ? ` at ${timeIst(c.answeredAt)}` : ''}.`
+    : c.nobodyAnswered
+      ? 'Nobody answered.'
+      : 'No answer yet.'
+  return `Sent at ${timeIst(c.sentAt)}. ${seen} ${answer}${moved}`
+}
+
 export function visitStatusText(v: Pick<SupportVisit, 'status' | 'cancelReasonCode'>): string {
   if (v.cancelReasonCode === 'CAME_LATE') return 'Came late, added as a walk-in'
   return VISIT_STATUS[v.status] ?? v.status

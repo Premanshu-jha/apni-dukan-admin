@@ -22,10 +22,9 @@ describe('salon card words', () => {
     expect(refusalText('NEW_CODE')).toBe('NEW_CODE')
   })
 
-  it('names the ad to new people, its two designs and its lines', () => {
-    expect(KIND_WORDS.NEW_PEOPLE).toBe('Ad to new people')
-    expect([designName(20), designName(21)]).toEqual(['My salon', 'Our prices'])
-    expect(cardWords({ ...card, kind: 'NEW_PEOPLE', line: 'NEW_HERE' })?.text).toBe('New here? Come and see us.')
+  it('knows the two kinds of card the backend has, and no link reason to take one off', () => {
+    expect(Object.keys(KIND_WORDS)).toEqual(['NEXT_VISIT', 'BIRTHDAY'])
+    expect(offReasons({ ...card, words: 'Hi', photoUrl: 'https://photos.test/a.png' })).not.toContain('LINK')
   })
 
   it('has no picture-only reason for words', () => {

@@ -6,6 +6,12 @@ import { MockApi, type AdminRole } from './mockApi'
  * Content-Security-Policy blocked anything (the built site carries it, so the tests run under it).
  */
 export const test = base.extend<{ api: MockApi; cspClean: void; orangePlacement: void }>({
+  // A sheet takes no tap in its first half second (components/ui.tsx): the tests' hand waits for it. Real touches
+  // (page.touchscreen) don't wait: sheetOpening.spec.ts uses them
+  page: async ({ page }, use) => {
+    await page.addLocatorHandler(page.locator('[data-opening]'), async () => {})
+    await use(page)
+  },
   api: async ({ context }, use) => {
     const api = new MockApi()
     await api.attach(context)

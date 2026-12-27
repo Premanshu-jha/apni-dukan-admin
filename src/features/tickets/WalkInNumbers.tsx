@@ -103,7 +103,7 @@ export function WalkInNumberSheet({ prefill, onClose }: { prefill: string | null
           : "Walk-in's number"
 
   return (
-    <Sheet open title={title} onClose={busy || running ? () => {} : onClose}>
+    <Sheet open title={title} onClose={busy || running ? () => {} : onClose} step={step.at === 'confirm' ? 'confirm' : undefined}>
       <div className="flex max-h-[75dvh] flex-col gap-4 overflow-y-auto">
         {step.at === 'enter' && (
           <form onSubmit={(e) => void lookup(e)} noValidate className="flex flex-col gap-4">
