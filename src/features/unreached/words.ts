@@ -1,4 +1,5 @@
 import { formatInTimeZone } from 'date-fns-tz'
+import { ApiError, explain, isNetwork } from '../../api/errors'
 import type { UnreachedBooking } from '../../api/types'
 import { IST, timeIst, todayInIndia } from '../../lib/time'
 
@@ -35,4 +36,37 @@ export function bySalon(bookings: UnreachedBooking[]): UnreachedBooking[][] {
   const salons = new Map<string, UnreachedBooking[]>()
   for (const b of bookings) salons.set(b.salonId, [...(salons.get(b.salonId) ?? []), b])
   return [...salons.values()]
+}
+
+/** What to tell the salon: "Asha comes today, 4:30 PM: Haircut, with Ravi". */
+export function whoComes(b: Pick<UnreachedBooking, 'customerName' | 'startsAt' | 'services' | 'barber'>, now: number): string {
+  const when = visitTime(b.startsAt, now)
+  const day = /^To(day|morrow)/.test(when) ? when.toLowerCase().replace(/[ap]m$/, (m) => m.toUpperCase()) : `on ${when}`
+  return `${b.customerName ?? 'A customer (no name given)'} comes ${day}: ${b.services.join(', ')}${b.barber ? `, with ${b.barber}` : ''}`
+}
+
+/** The customer's number is shown from 3 hours before the visit (BookingAlerts.NUMBER_FROM). */
+export const NUMBER_FROM_MS = 3 * 3_600_000
+
+/** Our words for the customer, when nobody at the salon answers (Deepak's, true while nobody has tapped "Called"). */
+export function tellCustomer(startsAt: string): string {
+  return `Hello, this is Clozest. We can't reach the salon for your booking at ${timeIst(startsAt)}. Please don't leave yet, or choose another time. This won't count against you.`
+}
+
+/** Why the number wasn't shown, and what to do. `now`: when the answer came. */
+export function numberProblem(e: unknown, now: number): string {
+  if (isNetwork(e)) return "You're offline or the server can't be reached, so no number is shown. Tap Nobody answers again."
+  if (e instanceof ApiError) {
+    if (e.code === 'TOO_EARLY') {
+      const from = typeof e.details.from === 'string' ? visitTime(e.details.from, now).replace(/^To/, 'to') : null
+      return `Too early: the customer's number is shown from 3 hours before the visit${from ? ` (${from})` : ''}. Call the salon again until then.`
+    }
+    if (e.code === 'TOO_MANY_REQUESTS') {
+      // The server says which of the two limits it is
+      const again = e.retryAfterSeconds ? ` You can look again from ${visitTime(new Date(now + e.retryAfterSeconds * 1000).toISOString(), now).replace(/^To/, 'to')}.` : ''
+      return `Limit reached. ${e.message}${again}`
+    }
+    if (e.code === 'SUPPORT_ONLY') return "Only support people and super admins see a customer's number. Ask one of them to call."
+  }
+  return explain(e)
 }

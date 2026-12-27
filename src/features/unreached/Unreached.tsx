@@ -6,6 +6,7 @@ import { explain, isApiError, isNetwork } from '../../api/errors'
 import type { UnreachedBooking } from '../../api/types'
 import { useAdmin } from '../../app/guards'
 import { CopyButton } from '../../components/CopyButton'
+import { JumpTo } from '../../components/JumpTo'
 import { Banner, Button, Card } from '../../components/ui'
 import { useFocusAfter } from '../../lib/focusAfter'
 import { telUrl } from '../../lib/links'
@@ -14,14 +15,17 @@ import { handlesTickets, isSuperAdmin } from '../../lib/roles'
 import { dateTimeIst } from '../../lib/time'
 import { UNDO_MS, useUndoable } from '../../lib/undoable'
 import { useNow } from '../../lib/useNow'
-import { bySalon, howSoon, visitTime, whyText } from './words'
+import { useDue } from '../day/useDue'
+import { NobodyAnswers } from './NobodyAnswers'
+import { bySalon, howSoon, visitTime, whoComes, whyText } from './words'
 
 type Notice = { tone: 'info' | 'good' | 'bad'; text: string; undo?: string }
 
 /**
  * The very top of the start page: online bookings that reached no phone of their salon, so that our team calls before
  * the customer arrives. Support people and super admins only (nobody else asks for it). Nothing while the list is empty;
- * a list that can't be read says so, so that silence never passes for "nothing to call about". Read every 60 s.
+ * a list that can't be read says so, so that silence never passes for "nothing to call about". Read every 60 s. The first
+ * salon is open, each further one a line that opens on a tap, so that "What is due" stays near (Deepak's S12).
  */
 export function UnreachedBookings() {
   const me = useAdmin()
@@ -41,6 +45,8 @@ function List() {
   // "Called" can't be taken back on the backend, and a row can move under a finger: it waits, with Undo
   const undoable = useUndoable()
   const focusAfter = useFocusAfter()
+  // By salon: open or closed by hand. One that was first stays open when a sooner one comes: somebody may be calling it
+  const [open, setOpen] = useState<Record<string, boolean>>({})
   const focusNotice = () => focusAfter(() => document.getElementById('unreached-notice'))
 
   function later(salon: string, name: string, ids: string[]) {
@@ -84,6 +90,8 @@ function List() {
   if (isApiError(q.error) && q.error.status === 404 && !q.data) return null
   const salons = bySalon(q.data?.bookings ?? [])
   const count = q.data?.bookings.length ?? 0
+  const first = salons[0]?.[0].salonId
+  if (first && !(first in open)) setOpen({ ...open, [first]: true })
 
   return (
     <>
@@ -126,13 +134,22 @@ function List() {
           <h2 id="unreached" className="font-display text-lg font-bold text-bad">
             Call now: {count === 1 ? '1 booking' : `${count}${q.data?.more ? '+' : ''} bookings`} reached no salon phone
           </h2>
+          <p className="font-semibold">
+            {salons.length === 1 ? '1 salon' : `${salons.length}${q.data?.more ? '+' : ''} salons`} to call.
+          </p>
+          {superAdmin && <AlsoLate />}
           {q.data?.notSending && (
             <Banner tone="bad">
               It is our side, not theirs: {q.data.notSending.bookings} bookings at {q.data.notSending.salons} salons reached no phone within an hour.
-              {superAdmin ? ' Have the server looked at now.' : ' Tell a super admin now.'}
+              {superAdmin
+                ? ' Open Claude and say: "Booking alerts reach no salon, look at Railway and Firebase." Keep calling meanwhile.'
+                : ' Tell a super admin now. Keep calling meanwhile.'}
             </Banner>
           )}
-          <p className="text-sm">Tell the salon who is coming and when. Then tap Called.</p>
+          <p className="text-sm">
+            Tell the salon who is coming and when, and ask them to open the app and switch booking alerts on. Then tap Called. Nobody picks up? Try again in
+            10 minutes and leave it here: your phone rings again an hour before the visit.
+          </p>
           <ul aria-label="Salons to call, soonest visit first" className="flex flex-col gap-2">
             {salons.map((bookings) => {
               const s = bookings[0]
@@ -140,6 +157,12 @@ function List() {
                 <li key={s.salonId}>
                   <Salon
                     bookings={bookings}
+                    open={open[s.salonId] ?? false}
+                    onToggle={() => setOpen({ ...open, [s.salonId]: !open[s.salonId] })}
+                    onGone={() => {
+                      setNotice({ tone: 'info', text: `${s.salonName}: this booking isn't on the list any more. The salon has seen it, somebody tapped Called, or it was cancelled. No number is shown.` })
+                      focusNotice()
+                    }}
                     now={now}
                     link={superAdmin}
                     busy={busy === s.salonId}
@@ -157,14 +180,48 @@ function List() {
   )
 }
 
-function Salon({ bookings, now, link, busy, disabled, onCalled }: { bookings: UnreachedBooking[]; now: number; link: boolean; busy: boolean; disabled: boolean; onCalled: () => void }) {
+/** What else is late today, so a full call list doesn't hide it: a way down to "What is due" (super admins' start page). */
+function AlsoLate() {
+  const now = useNow()
+  const late = useDue().items.filter((i) => i.due <= now).length
+  return late > 0 ? <JumpTo to="what-is-due">Also late: {late}. See what is due</JumpTo> : null
+}
+
+interface SalonProps {
+  bookings: UnreachedBooking[]
+  open: boolean
+  onToggle: () => void
+  onGone: () => void
+  now: number
+  link: boolean
+  busy: boolean
+  disabled: boolean
+  onCalled: () => void
+}
+
+function Salon({ bookings, open, onToggle, onGone, now, link, busy, disabled, onCalled }: SalonProps) {
   const s = bookings[0]
   const name = `#${s.shopCode} ${s.salonName}`
+  const line = (
+    <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-12 w-full items-center justify-between gap-3 text-left text-sm">
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        <span className="font-bold text-bad">
+          {visitTime(s.startsAt, now)} · {howSoon(s.startsAt, now)}
+        </span>
+        {!open && (
+          <span className="block font-semibold">
+            {s.salonName}
+            {bookings.length > 1 ? `, ${bookings.length} bookings` : ''}
+          </span>
+        )}
+      </span>
+      <span className="shrink-0 text-link underline">{open ? 'Close' : 'Open'}</span>
+    </button>
+  )
+  if (!open) return <div className="rounded-2xl border border-line bg-surface px-4 py-2">{line}</div>
   return (
     <Card className="flex flex-col gap-2 text-sm [overflow-wrap:anywhere]">
-      <p className="text-base font-bold text-bad">
-        {visitTime(s.startsAt, now)} · {howSoon(s.startsAt, now)}
-      </p>
+      {line}
       <div>
         <p className="text-base font-semibold">
           {link ? (
@@ -182,18 +239,16 @@ function Salon({ bookings, now, link, busy, disabled, onCalled }: { bookings: Un
       {s.publicNumber && <PhoneRow label="Number customers see" number={s.publicNumber} salon={s.salonName} />}
       {s.ownerNumber && <PhoneRow label={s.ownerName ? `Owner, ${s.ownerName}` : 'Owner'} number={s.ownerNumber} salon={s.salonName} />}
       {!s.publicNumber && !s.ownerNumber && <p className="text-muted">No number: the owner deleted their account.</p>}
-      <ul aria-label={`Bookings at ${s.salonName}`} className="flex flex-col gap-2 border-t border-line pt-2">
+      <ul aria-label={`Bookings at ${s.salonName}`} className="flex flex-col gap-4 border-t border-line pt-2">
         {bookings.map((b) => (
           <li key={b.bookingId} className="flex flex-col gap-0.5">
-            <p className="font-semibold">
-              {visitTime(b.startsAt, now)} · {b.services.join(', ')}
-              {b.barber ? ` · with ${b.barber}` : ''}
-            </p>
+            <p className="font-semibold">{whoComes(b, now)}</p>
             <p className="text-muted">
               Booking {b.bookingNo}, made {dateTimeIst(b.bookedAt)}
             </p>
             {b.moved && <p className="font-medium text-warn">They knew of this booking, but not that the customer moved it to this time.</p>}
             <p>{whyText(b.why)}</p>
+            <NobodyAnswers booking={b} now={now} onGone={onGone} />
           </li>
         ))}
       </ul>

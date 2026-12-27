@@ -30,7 +30,7 @@ export function WhatIsDue() {
   return (
     <section aria-labelledby="what-is-due" className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="what-is-due" className="font-semibold">
+        <h2 id="what-is-due" className="scroll-mt-20 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand">
           What is due
         </h2>
         <Link to="/your-day" className="inline-flex min-h-11 items-center text-sm text-link underline">
