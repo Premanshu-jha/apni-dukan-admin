@@ -77,6 +77,12 @@ export function Support() {
           ) : (
             <p className="text-sm text-muted">Not blocked from booking.</p>
           )}
+          {found.result.numberPaused && (
+            <p className="text-sm">
+              Only the number is paused, from an account that was deleted. It can&apos;t be taken back by hand; it ends by itself, after at most 30
+              days.
+            </p>
+          )}
           {found.result.strikes.length === 0 ? (
             <p className="text-muted">No strikes.</p>
           ) : (
