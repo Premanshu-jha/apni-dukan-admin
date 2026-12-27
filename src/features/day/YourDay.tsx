@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { useAdmin } from '../../app/guards'
 import { ProcedureLink } from '../../components/Photo'
 import { Card, Page } from '../../components/ui'
+import { PROCEDURE } from '../../lib/links'
 import { isSuperAdmin } from '../../lib/roles'
 
 /** /your-day: one person's morning and evening, written by our support desk; each step opens its screen. */
@@ -13,6 +14,9 @@ export function YourDay() {
       <p className="text-sm text-muted">Twice a day is enough, when both are done every day. People are told that we answer from 10 AM to 7 PM.</p>
 
       <Part title="Morning, 10:00, about 20 minutes">
+        <Step name="Salons to call" to={superAdmin ? '/' : '/tickets'}>
+          Bookings that reached no salon phone are at the very top of your start page. Call those first, whatever the hour. <JobsLink />.
+        </Step>
         {superAdmin && (
           <Step name="What is due" to="/">
             On the start page. Work down from the top: nude or faked photos first, then the soonest. Red means late.
@@ -23,6 +27,9 @@ export function YourDay() {
         </Step>
         <Step name="Tickets" to="/tickets">
           Open <Go to="/tickets?view=OVERDUE">Overdue</Go>, <Go to="/tickets?view=DUE_SOON">Due soon</Go>, <Go to="/tickets?view=TO_TELL">Tell them yourself</Go> and <Go to="/tickets/callbacks">Call-backs</Go>. Then the main list, from the bottom: the oldest are there.
+        </Step>
+        <Step name="Tell me when one opens" to="/tickets/tell-me">
+          Answer the new ones. A salon opened near one of them? Tell them, with Send &amp; resolve.
         </Step>
         <Step name="Support Gmail and WhatsApp">
           Anything without a CLZ number gets one: <Go to="/tickets/new-from-email">New ticket by hand</Go>.
@@ -77,7 +84,7 @@ export function YourDay() {
 
       <Card className="flex flex-col gap-2 text-sm">
         <h2 className="font-semibold">Sundays</h2>
-        <p>Only Photos, Tell them yourself and Gmail. The rest is promised for working days, except the 7 days of a ticket.</p>
+        <p>Only Photos, Tell them yourself, Gmail and any booking that reached no salon phone. The rest is promised for working days, except the 7 days of a ticket.</p>
       </Card>
 
       <section aria-labelledby="wake" className="flex flex-col gap-3 rounded-2xl border-2 border-bad bg-bad/10 p-4 text-sm">
@@ -97,6 +104,9 @@ export function YourDay() {
           <strong>It may show a child in a sexual way.</strong> Don't open it and don't send it to anybody. Lock it, then follow the written procedure: <ProcedureLink />.
         </p>
         <p>
+          <strong>A booking that reached no salon phone.</strong> We are told from 8 AM. Call the salon at once: the customer is on the way.
+        </p>
+        <p>
           <strong>A security alert.</strong>
         </p>
         <p>Everything else waits until 10:00, also when it rings.</p>
@@ -113,6 +123,15 @@ export function YourDay() {
         </Step>
       </Part>
     </Page>
+  )
+}
+
+/** The written page (it opens without a connection too), at its part for the three jobs. */
+function JobsLink() {
+  return (
+    <a href={`${PROCEDURE}#jobs`} className="font-semibold text-link underline">
+      What to do
+    </a>
   )
 }
 
