@@ -26,7 +26,7 @@ test('a double tap on "Forget this number" forgets nothing; a normal tap after t
   await page.touchscreen.tap(at.x, at.y)
   await page.waitForTimeout(400)
   expect(forgets()).toBe(0)
-  await expect(yes).toBeVisible()
+  expect(await yes.isVisible()).toBe(true)
 
   // A second after opening, one ordinary tap counts. Read off the page: an expect() here would run the helper that waits
   // for the sheet, and a guard stuck for seconds would pass
