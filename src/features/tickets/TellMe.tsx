@@ -7,7 +7,7 @@ import { Banner, Button, Card, Chip, EmptyState, ErrorState, Loading, Page, Pill
 import { isSuperAdmin } from '../../lib/roles'
 import { dateTimeIst, howLong } from '../../lib/time'
 import { useNow } from '../../lib/useNow'
-import { mapUrl, placeOf, TELL_ME_STATUS } from './tellMe'
+import { mapUrl, placeOf, sinceText, TELL_ME_STATUS } from './tellMe'
 
 /**
  * /tickets/tell-me: the people with no salon near them who asked to hear from us, oldest first, 50 a page (contract 7).
@@ -25,10 +25,17 @@ export function TellMe() {
 
   return (
     <Page title="Tell me when one opens" back="/tickets">
-      <p className="text-sm text-muted">
-        People with no salon near them who asked to hear from us, oldest first. Open one to answer in the chat. When a salon opens near them, write to
-        them there with Send &amp; resolve. Resolve only when you have told them.
-      </p>
+      <div className="flex flex-col gap-2 text-sm text-muted">
+        <p>
+          People with no salon near them who asked to hear from us, oldest first. Answer only those that say "Wants our answer": twice a week is enough. "No
+          salon yet" needs nothing until one opens.
+        </p>
+        <p>
+          <strong className="text-ink">The news about a salon: always Send &amp; resolve.</strong> Resolve only when you have told them. Look at the map before:
+          the place is erased once they are told.{superAdmin ? ' A live salon\'s page lists who asked within 5 km ("Asked near here").' : ''}
+        </p>
+        <p>Same name and same place twice? Write on one, and close the other without a reply.</p>
+      </div>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Which requests">
         <Chip selected={view === 'OPEN'} onClick={() => setParams({}, { replace: true })}>
           Not told yet{open ? ` (${open})` : ''}
@@ -81,6 +88,7 @@ function Request({ r, now, showAssignee }: { r: TellMeRequest; now: number; show
   const place = placeOf(r.words)
   const status = TELL_ME_STATUS[r.status]
   const ago = howLong(r.askedAt, now)
+  const since = sinceText(r, dateTimeIst)
   return (
     <Card className="flex flex-col gap-1 text-sm">
       <p className="flex flex-wrap items-center gap-2">
@@ -89,7 +97,11 @@ function Request({ r, now, showAssignee }: { r: TellMeRequest; now: number; show
       </p>
       <p className="font-semibold [overflow-wrap:anywhere]">{r.requester}</p>
       {r.words ? (
-        <p className="whitespace-pre-line [overflow-wrap:anywhere]">{r.words}</p>
+        r.words === '-' ? (
+          <p className="text-muted">What they wrote is erased.</p>
+        ) : (
+          <p className="whitespace-pre-line [overflow-wrap:anywhere]">{r.words}</p>
+        )
       ) : (
         <p className="text-muted">Their account was deleted: their words and place are gone.</p>
       )}
@@ -100,7 +112,7 @@ function Request({ r, now, showAssignee }: { r: TellMeRequest; now: number; show
       )}
       <p className="text-muted">
         Asked {dateTimeIst(r.askedAt)} ({ago === 'just now' ? ago : `${ago} ago`})
-        {r.resolvedAt ? ` · told ${dateTimeIst(r.resolvedAt)}` : r.answeredAt ? ` · answered ${dateTimeIst(r.answeredAt)}` : ''}
+        {since && ` · ${since}`}
         {showAssignee && ` · ${r.assigneeName ?? 'Unassigned'}`}
       </p>
       <Link
