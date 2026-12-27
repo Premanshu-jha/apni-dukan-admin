@@ -171,7 +171,8 @@ test('"Nobody answers": grey until 3 hours before; one call on a tap, the number
   await expect(customer).toBeFocused()
   await expect(customer).toContainText('Asha: 97777 12345')
   await expect(customer.getByRole('link', { name: /^Call the customer/ })).toHaveAttribute('href', 'tel:+919777712345')
-  await expect(customer).toContainText("Please don't leave yet, or choose another time. This won't count against you.")
+  await expect(customer).toContainText("so please don't go. Please cancel it in the app now, while we talk: then it doesn't count against you.")
+  await expect(customer).toContainText('Take it off under Strikes.')
   await expect(customer).toContainText("Don't tap Called")
   expect(calls(api, 'POST', '/customer-number')).toBe(1)
   // Kept nowhere in the browser
@@ -309,7 +310,8 @@ test('AutoPay on: stop it first, on the same page; what was typed stays; then th
   api.subscriptions.get(id)!.status = 'AUTHENTICATED'
   await page.getByRole('dialog').getByRole('button', { name: 'Yes, give 30 more free days' }).click()
   await expect(section.locator('#free-days-result')).toHaveText('Nothing was given now.')
-  await expect(section).toContainText('Tap Stop AutoPay, then give the days here.')
+  await expect(section).toContainText('In this order:')
+  await expect(section.getByRole('list', { name: 'AutoPay is on: what to do' }).getByRole('listitem')).toHaveText(['Tap Stop AutoPay.', 'Tap Look again here, then give the days.', 'Tell the owner to set AutoPay up again later.'])
   await expect(section.getByRole('button', { name: 'Give 30 more free days' })).toHaveCount(0)
   await section.getByRole('button', { name: 'Go to Subscription, on this page' }).click()
   await expect(page.getByRole('heading', { name: 'Subscription' })).toBeFocused()
@@ -405,8 +407,8 @@ test('Razorpay doesn’t know the AutoPay: the steps, a tick, then exactly these
   await sheet.getByRole('button', { name: 'Yes, give 30 more free days' }).click()
   await expect(page.getByRole('dialog', { name: "Razorpay doesn't know this AutoPay" })).toBeVisible()
   await expect(sheet.getByRole('list', { name: "AutoPays Razorpay doesn't know" })).toContainText('sub_Test1')
-  await expect(sheet.getByRole('list', { name: 'What to do' })).toContainText("It is there: don't give the days, and ask a developer.")
-  await expect(sheet).toContainText("Did this come up for another salon before? Stop, and don't tick: our Razorpay keys are probably wrong. Tell Premanshu.")
+  await expect(sheet.getByRole('list', { name: 'What to do' })).toContainText(`It is there: don't give the days. Open Claude and say: "AutoPay sub_Test1, sub_Test2 is in Razorpay`)
+  await expect(sheet).toContainText(`Did this come up for another salon before? Stop, and don't tick: our Razorpay keys are probably wrong. Open Claude and say: "Razorpay doesn't know AutoPay sub_Test1, sub_Test2, check our Razorpay keys."`)
   await sheet.getByRole('button', { name: 'Give the days again' }).click()
   await expect(sheet).toContainText('Search in Razorpay first, then tick.')
   expect(gives(api)).toBe(1)
@@ -577,6 +579,9 @@ test('its ticket: the button’s name, the map before the place is erased, Send 
   await expect(page.getByText('salons/tell-me')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'See the place on the map' })).toHaveAttribute('href', /query=28\.627,77\.372$/)
   await expect(page.getByText(/"Send reply" leaves them on the list/)).toBeVisible()
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.getByRole('button', { name: 'Copy the first answer' }).click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("We'll write to you here when one opens.")
   t.status = 'RESOLVED'
   t.messages[0].body = 'Please tell me when a salon opens near me.'
   await page.reload()
@@ -676,4 +681,27 @@ test('Your day: true times, the evening call, and straight to the trials that en
   await expect(page.getByText('an hour before every visit that is still on the list', { exact: false })).toBeVisible()
   await page.getByRole('link', { name: 'Mondays also: trials that end soon' }).click()
   await expect(page.getByRole('heading', { name: 'Free trials ending in the next 7 days, no AutoPay yet' })).toBeInViewport()
+})
+
+test('Your day has the three jobs with what to say; the page anybody can open has none of it', async ({ page, context, api }) => {
+  // Not signed in
+  await page.goto('/procedure.html')
+  await expect(page.getByRole('heading', { name: /^You can't sign in, and your phone says/ })).toBeVisible()
+  await expect(page.locator('body')).not.toContainText(/free days|Razorpay|Railway|Firebase|Hello, this is|Nobody answers/)
+  await support(context, api)
+  await page.goto('/your-day')
+  await page.getByRole('button', { name: 'A booking that reached no salon phone' }).click()
+  await expect(page.getByRole('heading', { name: 'A booking that reached no salon phone' })).toBeFocused()
+  await expect(page.getByRole('region', { name: 'A booking that reached no salon phone' })).toContainText('Please cancel it in the app now, while we talk')
+  // A support person can't give free days
+  await expect(page.getByText('30 more free days')).toHaveCount(0)
+})
+
+test('Your day for a super admin: free days, one test booking for a new salon, all three subjects of the loud sound', async ({ page, context, api }) => {
+  await signedIn(context, api)
+  await page.goto('/your-day')
+  await expect(page.getByRole('region', { name: '30 more free days' })).toContainText('give it back the same working day')
+  await expect(page.getByText(/"reached no phone", "don't reach salons" or "nude or faked"/)).toBeVisible()
+  await expect(page.getByText(/ask the owner on the phone "Did it ring\?", and cancel/)).toBeVisible()
+  await expect(page.getByText(/first 20 bookings/)).toHaveCount(0)
 })
