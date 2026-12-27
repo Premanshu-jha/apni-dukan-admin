@@ -1,6 +1,6 @@
 import { ApiError } from '../../api/errors'
 import type { SalonBooked } from '../../api/types'
-import { blockedText, bookingsLine, freeDaysReasonProblem, namedSubscriptions, newCustomersText, REFUSALS, tellOwner, whyNobody } from './freeDays'
+import { autoPaySteps, blockedText, bookingsLine, freeDaysReasonProblem, namedSubscriptions, newCustomersText, REFUSALS, tellOwner, whyNobody } from './freeDays'
 
 const END = '2027-01-20T06:30:00Z'
 const BEFORE = Date.parse(END) - 1000
@@ -40,8 +40,9 @@ it('every code says what our person does', () => {
 })
 
 it('AutoPay on: once the trial is over, the payment is checked before anybody stops it', () => {
-  expect(blockedText('AUTOPAY_ON', END, BEFORE)).toMatch(/^AutoPay is on/)
-  expect(blockedText('AUTOPAY_ON', END, Date.parse(END))).toMatch(/^Tap Check payment again first/)
+  expect(autoPaySteps(END, BEFORE)[0]).toBe('Tap Stop AutoPay.')
+  expect(autoPaySteps(END, Date.parse(END)).slice(0, 3)).toEqual(['Tap Check payment again.', 'Nothing found? Tap Stop AutoPay.', 'Tap Look again here, then give the days.'])
+  expect(blockedText('AUTOPAY_ON', END, Date.parse(END))).toContain('may have taken the payment already')
 })
 
 it('reads the AutoPays Razorpay does not know; what to tell the owner', () => {

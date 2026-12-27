@@ -114,7 +114,7 @@ export function appliedText(result: string): string {
 export function checkText(r: PaymentCheck): { tone: 'good' | 'warn'; title: string; lines: string[] } {
   const paid = r.paidInvoices === 1 ? '1 paid payment' : `${r.paidInvoices} paid payments`
   const until = r.subscription.paidUntil ? `Paid until ${dateIst(r.subscription.paidUntil)}.` : null
-  const unknown = (r.notAtRazorpay ?? []).map((id) => `Razorpay doesn't know AutoPay ${id}: probably made with our test keys. For another salon too? Then our Razorpay keys are probably wrong: tell Premanshu.`)
+  const unknown = (r.notAtRazorpay ?? []).map((id) => `Razorpay doesn't know AutoPay ${id}: probably made with our test keys. For another salon too? Then our Razorpay keys are probably wrong. Open Claude and say: "Razorpay doesn't know AutoPay ${id}, check our Razorpay keys."`)
   const tone = unknown.length > 0 ? 'warn' : 'good'
   if (r.applied.length === 0) {
     return { tone, title: `Checked ${paid} at Razorpay: nothing was missed`, lines: [until ?? 'Nothing to change.', ...unknown] }

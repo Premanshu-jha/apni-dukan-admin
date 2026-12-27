@@ -43,9 +43,7 @@ export function blockedText(blocked: string, trialEndsAt: string, now: number): 
     case 'SALON_CLOSED':
       return "This salon is closed, or its owner is gone. Free days can't be given."
     case 'AUTOPAY_ON':
-      return `${
-        Date.parse(trialEndsAt) <= now ? 'Tap Check payment again first: AutoPay may have taken the payment already. ' : ''
-      }AutoPay is on and would take its first payment on the old day. Tap Stop AutoPay, then give the days here. Tell the owner to set AutoPay up again later.`
+      return Date.parse(trialEndsAt) <= now ? 'AutoPay is on, and may have taken the payment already. In this order:' : 'AutoPay is on and would take its first payment on the old day. In this order:'
     case 'AUTOPAY_STOPPING':
       return "Razorpay hasn't stopped the AutoPay yet. Try again in a few minutes."
     case 'PAYMENT_ON_ITS_WAY':
@@ -59,8 +57,17 @@ export function blockedText(blocked: string, trialEndsAt: string, now: number): 
     case 'GOOGLE_PLAY_PENDING':
       return "The owner started a payment in Google Play that isn't finished. Look again tomorrow. (Check payment again doesn't help: it asks only Razorpay.)"
     default:
-      return `They can't be given now (${blocked}). Ask a developer.`
+      return `They can't be given now. Open Claude and say: "Free days for a salon are refused with ${blocked}. What does it mean?"`
   }
+}
+
+/** AutoPay is on: what to do, in order. Once the trial is over, nobody stops an AutoPay that may just have paid. */
+export function autoPaySteps(trialEndsAt: string, now: number): string[] {
+  return [
+    ...(Date.parse(trialEndsAt) <= now ? ['Tap Check payment again.', 'Nothing found? Tap Stop AutoPay.'] : ['Tap Stop AutoPay.']),
+    'Tap Look again here, then give the days.',
+    'Tell the owner to set AutoPay up again later.',
+  ]
 }
 
 /** Codes of `blocked` that never change by waiting: nothing to read again. */

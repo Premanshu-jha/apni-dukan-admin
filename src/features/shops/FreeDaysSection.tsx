@@ -9,7 +9,7 @@ import { Banner, Button, Card, Sheet, TextArea } from '../../components/ui'
 import { useFocusAfter } from '../../lib/focusAfter'
 import { clean } from '../../lib/rules'
 import { dateIst, dateTimeIst } from '../../lib/time'
-import { AT_SUBSCRIPTION, blockedText, bookingsLine, FOR_GOOD, freeDaysReasonProblem, namedSubscriptions, newCustomersText, REFUSALS, refusalText, tellOwner, whyNobody } from './freeDays'
+import { AT_SUBSCRIPTION, autoPaySteps, blockedText, bookingsLine, FOR_GOOD, freeDaysReasonProblem, namedSubscriptions, newCustomersText, REFUSALS, refusalText, tellOwner, whyNobody } from './freeDays'
 
 type Result = { tone: 'good' | 'warn'; text: string }
 interface Draft {
@@ -88,6 +88,13 @@ export function FreeDaysSection({ shopId, salon, autoPayStopped }: { shopId: str
             {why && !v.given && (
               <>
                 <p className="font-medium">{v.blocked ? blockedText(v.blocked, v.trialEndsAt, now) : refusalText(refused!, v, now)}</p>
+                {why === 'AUTOPAY_ON' && (
+                  <ol aria-label="AutoPay is on: what to do" className="flex list-decimal flex-col gap-1 pl-5">
+                    {autoPaySteps(v.trialEndsAt, now).map((s) => (
+                      <li key={s}>{s}</li>
+                    ))}
+                  </ol>
+                )}
                 {AT_SUBSCRIPTION.includes(why) && <JumpTo to="subscription">Go to Subscription, on this page</JumpTo>}
                 {v.blocked && !FOR_GOOD.includes(v.blocked) && (
                   <Button variant="secondary" busy={q.isFetching} onClick={() => void q.refetch()}>
@@ -366,11 +373,12 @@ function GiveSheet({ shopId, salon, view, draft, onDraft, onClose, onDone }: Giv
               <strong>It isn&apos;t there:</strong> it was made with our test keys and can&apos;t take money. Tick below and give the days again.
             </li>
             <li>
-              <strong>It is there:</strong> don&apos;t give the days, and ask a developer.
+              <strong>It is there:</strong> don&apos;t give the days. Open Claude and say: &quot;AutoPay {unknown.join(', ')} is in Razorpay, but our server says Razorpay doesn&apos;t know it.
+              Check our Razorpay keys.&quot;
             </li>
           </ol>
           <Banner tone="warn">
-            Did this come up for another salon before? Stop, and don&apos;t tick: our Razorpay keys are probably wrong. Tell Premanshu.
+            Did this come up for another salon before? Stop, and don&apos;t tick: our Razorpay keys are probably wrong. Open Claude and say: &quot;Razorpay doesn&apos;t know AutoPay {unknown.join(', ')}, check our Razorpay keys.&quot;
           </Banner>
           <label className="flex min-h-12 items-center gap-3 font-semibold">
             <input type="checkbox" className="h-6 w-6 shrink-0" checked={searched} disabled={busy} onChange={(e) => setSearched(e.target.checked)} />I searched: {unknown.length === 1 ? "it isn't" : "none of them is"} in Razorpay
