@@ -13,9 +13,9 @@ export function YourDay() {
     <Page title="Your day" back={superAdmin ? '/' : '/tickets'}>
       <p className="text-sm text-muted">Twice a day is enough, when both are done every day. People are told that we answer from 10 AM to 7 PM.</p>
 
-      <Part title="Morning, 10:00, about 20 minutes">
+      <Part title="Morning, 10:00, about 30 minutes, calls first">
         <Step name="Salons to call" to={superAdmin ? '/' : '/tickets'}>
-          Bookings that reached no salon phone are at the very top of your start page. Call those first, whatever the hour. <JobsLink />.
+          Bookings that reached no salon phone are at the very top of your start page. Call those first. <JobsLink />.
         </Step>
         {superAdmin && (
           <Step name="What is due" to="/">
@@ -29,7 +29,7 @@ export function YourDay() {
           Open <Go to="/tickets?view=OVERDUE">Overdue</Go>, <Go to="/tickets?view=DUE_SOON">Due soon</Go>, <Go to="/tickets?view=TO_TELL">Tell them yourself</Go> and <Go to="/tickets/callbacks">Call-backs</Go>. Then the main list, from the bottom: the oldest are there.
         </Step>
         <Step name="Tell me when one opens" to="/tickets/tell-me">
-          Answer the new ones. A salon opened near one of them? Tell them, with Send &amp; resolve.
+          Mondays and Thursdays: answer those that say &quot;Wants our answer&quot;, all with the same text. A salon opened near one of them? Tell them within 2 days, always with Send &amp; resolve.
         </Step>
         <Step name="Support Gmail and WhatsApp">
           Anything without a CLZ number gets one: <Go to="/tickets/new-from-email">New ticket by hand</Go>.
@@ -49,9 +49,15 @@ export function YourDay() {
         </Step>
         {superAdmin && (
           <Step name="New salons" to="/shops?type=SALON&group=FIRST_VISIT">
-            Look at the prices, then approve.
+            Look at the prices, then approve. On the salon's page, "Asked near here" lists who waits for a salon there: check that it can be booked, then write to them.
           </Step>
         )}
+        {superAdmin && (
+          <Step name="Mondays also: trials that end soon" to="/analytics?s=subscriptions#trials-ending">
+            Nobody new came to a salon? Call the owner, then decide about 30 more free days on its page. Not in this list: salons with AutoPay, which are charged.
+          </Step>
+        )}
+        <Step name="For our first 20 bookings">Call the salon and ask: &quot;Did you see the booking for …?&quot; A phone that is silent or switched off is on no list.</Step>
         <Step name="Mondays also: Paid more" to="/salon-checks/prices">
           {superAdmin ? (
             <>
@@ -64,6 +70,9 @@ export function YourDay() {
       </Part>
 
       <Part title="Evening, 9:00, about 10 minutes">
+        <Step name="Salons to call" to={superAdmin ? '/' : '/tickets'}>
+          Any for tomorrow morning? Call now, not at 8. Nobody picks up? Leave it: it rings again an hour before the visit.
+        </Step>
         {superAdmin && (
           <Step name="What is due" to="/">
             On the start page: no photo red, and none under 12 hours left.
@@ -104,7 +113,7 @@ export function YourDay() {
           <strong>It may show a child in a sexual way.</strong> Don't open it and don't send it to anybody. Lock it, then follow the written procedure: <ProcedureLink />.
         </p>
         <p>
-          <strong>A booking that reached no salon phone.</strong> We are told from 8 AM. Call the salon at once: the customer is on the way.
+          <strong>A booking that reached no salon phone.</strong> It rings from 8 AM to 10 PM, for a visit early in the morning an hour before it, and once more an hour before every visit that is still on the list. Call the salon at once.
         </p>
         <p>
           <strong>A security alert.</strong>
@@ -117,7 +126,8 @@ export function YourDay() {
           Turn them on, on your phone, and send yourself a test chat. Signing out turns them off.
         </Step>
         <Step name="Your own email">It must be verified: the emails about photos go there.</Step>
-        <Step name="A loud sound in Gmail">For "Clozest: a customer says a salon's photo is nude or faked", allowed at night. The support inbox too, if you can.</Step>
+        <Step name="A loud sound in Gmail">For "Clozest: a customer says a salon's photo is nude or faked", and for "Clozest: call a salon, a booking reached no phone there", both allowed at night. The support inbox too, if you can.</Step>
+        <Step name="A second person">Somebody you trust, with their own sign-in and notifications on, for the hours when nobody can reach you.</Step>
         <Step name="A helper going on leave" to="/tickets">
           Marks themselves away first. Otherwise their tickets ring nobody.
         </Step>
