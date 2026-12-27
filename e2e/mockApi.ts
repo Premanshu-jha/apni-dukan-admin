@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { BrowserContext, Route } from '@playwright/test'
 import { MockChecks, type MockSalon, type Salons } from './mockChecks'
+import { MockNext } from './mockNext'
 
 /**
  * A fake backend for the end-to-end tests, answering exactly as the admin API contract says (paths, fields, status
@@ -397,6 +398,8 @@ function matches(ifNoneMatch: string | undefined, etag: string): boolean {
 }
 
 export class MockApi {
+  /** The next round's calls (./mockNext): bookings that reached no phone, free days, "Tell me when one opens". */
+  next = new MockNext()
   /** Salon checks and price groups (mockChecks.ts). */
   checks = new MockChecks()
 
@@ -1090,6 +1093,14 @@ export class MockApi {
       const [gone] = this.whatsAppHolds.splice(at, 1)
       return ok(200, { released: gone.waiting })
     }
+
+    const next = this.next.handle(
+      method, p, url, body,
+      { id: this.user.id, name: this.user.name, superAdmin: isSuper, handles: isSuper || (this.user.adminRole === 'ADMIN' && this.user.designation === 'SUPPORT') },
+      this.subscriptions,
+      (shopId, note) => this.extra.get(shopId)?.timeline.unshift({ at: new Date().toISOString(), event: 'NOTE', byName: this.user.name, byAdmin: true, reason: null, note, checklist: [] }),
+    )
+    if (next) return ok(next.status, next.body as Json)
 
     const salonChecks = this.checks.handle(method, p, url, body, isSuper || (this.user.adminRole === 'ADMIN' && this.user.designation === 'SUPPORT'), isSuper, this.salons())
     if (salonChecks) return ok(salonChecks.status, salonChecks.body as Json)
