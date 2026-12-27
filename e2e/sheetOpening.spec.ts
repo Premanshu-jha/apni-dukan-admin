@@ -28,8 +28,10 @@ test('a double tap on "Forget this number" forgets nothing; a normal tap after t
   expect(forgets()).toBe(0)
   await expect(yes).toBeVisible()
 
-  // Well within a second and a half of opening, one ordinary tap counts
-  await expect(page.locator('[data-opening]')).toHaveCount(0, { timeout: 1000 })
+  // A second after opening, one ordinary tap counts. Read off the page: an expect() here would run the helper that waits
+  // for the sheet, and a guard stuck for seconds would pass
+  await page.waitForTimeout(500)
+  expect(await page.evaluate(() => document.querySelector('[data-opening]'))).toBeNull()
   await page.touchscreen.tap(at.x, at.y)
   await expect.poll(forgets).toBe(1)
 })
