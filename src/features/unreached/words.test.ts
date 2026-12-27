@@ -31,7 +31,11 @@ it('says who comes, for the call', () => {
   const b = { customerName: 'Asha', startsAt: '2026-12-27T11:00:00Z', services: ['Haircut', 'Shave'], barber: 'Ravi' }
   expect(whoComes(b, NOW)).toBe('Asha comes today, 4:30 PM: Haircut, Shave, with Ravi')
   expect(whoComes({ ...b, customerName: null, barber: null, startsAt: '2026-12-30T05:30:00Z' }, NOW)).toBe('A customer (no name given) comes on Wed 30 Dec, 11:00 AM: Haircut, Shave')
-  expect(tellCustomer(b.startsAt)).toContain("booking at 4:30 PM. Please don't leave yet")
+  expect(tellCustomer(b.startsAt, NOW)).toBe(
+    "Hello, this is Clozest. We can't reach the salon for your booking at 4:30 PM, so please don't go. Please cancel it in the app now, while we talk: then it doesn't count against you. You can book another time or salon.",
+  )
+  // Begun: the app can't cancel it any more, and it never counts
+  expect(tellCustomer(b.startsAt, Date.parse(b.startsAt))).not.toContain('cancel')
 })
 
 it("says why the customer's number isn't shown, and when it is", () => {

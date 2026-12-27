@@ -58,7 +58,8 @@ export function NobodyAnswers({ booking: b, now, onGone }: { booking: UnreachedB
           </a>
           <CopyButton text={customer.phone} label="Copy" name={`Copy the customer's number, booking ${b.bookingNo}`} />
         </div>
-        <p>Say: "{tellCustomer(b.startsAt)}"</p>
+        <p>Say: "{tellCustomer(b.startsAt, now)}"</p>
+        {Date.parse(b.startsAt) > now && <p>It is true if they cancel before the salon sees the booking. Did they get a strike all the same? Take it off under Strikes.</p>}
         <p>On the way already? "If it is closed, tap 'I can't find the salon'. I'm still calling them."</p>
         <p className="font-medium text-warn">Don't tap Called: it is only for a salon you have spoken to. Tapped before the visit, a missed booking counts against the customer.</p>
         <Button

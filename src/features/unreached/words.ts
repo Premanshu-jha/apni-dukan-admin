@@ -48,9 +48,17 @@ export function whoComes(b: Pick<UnreachedBooking, 'customerName' | 'startsAt' |
 /** The customer's number is shown from 3 hours before the visit (BookingAlerts.NUMBER_FROM). */
 export const NUMBER_FROM_MS = 3 * 3_600_000
 
-/** Our words for the customer, when nobody at the salon answers (Deepak's, true while nobody has tapped "Called"). */
-export function tellCustomer(startsAt: string): string {
-  return `Hello, this is Clozest. We can't reach the salon for your booking at ${timeIst(startsAt)}. Please don't leave yet, or choose another time. This won't count against you.`
+/**
+ * Our words for the customer, when nobody at the salon answers (Deepak's R1). Cancelling is free while nobody there has seen the booking
+ * (BookingService.cancel, BookingAlertStore.notKnown), so they cancel while we talk: seen later, a missed booking would count. Once it has
+ * begun the app can't cancel it any more, and one nobody knew of by then never counts.
+ */
+export function tellCustomer(startsAt: string, now: number): string {
+  const cant = `Hello, this is Clozest. We can't reach the salon for your booking at ${timeIst(startsAt)}, so please don't go.`
+  const another = 'You can book another time or salon.'
+  return Date.parse(startsAt) > now
+    ? `${cant} Please cancel it in the app now, while we talk: then it doesn't count against you. ${another}`
+    : `${cant} It doesn't count against you. ${another}`
 }
 
 /** Why the number wasn't shown, and what to do. `now`: when the answer came. */
