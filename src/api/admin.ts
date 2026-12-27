@@ -83,6 +83,7 @@ import type {
   TeamPrices,
   TeamWomen,
   TeamWords,
+  CustomerNumber,
   UnreachedBookings,
   FreeDays,
   GiveFreeDaysIn,
@@ -140,6 +141,8 @@ export const adminApi = {
   unreached: () => api<UnreachedBookings>('GET', `${A}/unreached-bookings`),
   /** "Called": these bookings (1 to 50, the ones on the screen) leave everybody's list. Ticked already, or gone: no error. */
   calledUnreached: (bookingIds: string[]) => write<UnreachedBookings>('POST', `${A}/unreached-bookings/called`, { bookingIds }),
+  /** Nobody at the salon answers: the customer's number, only on a tap (each look is logged). 409 TOO_EARLY {from}, NOT_WAITING; 429. */
+  unreachedCustomer: (bookingId: string) => write<CustomerNumber>('POST', `${A}/unreached-bookings/${encodeURIComponent(bookingId)}/customer-number`),
   dashboard: () => api<Dashboard>('GET', `${A}/dashboard`),
   /**
    * One page of a group's shops; `after` is the last shop of the page before (null: the first page). `who` (super
@@ -171,8 +174,8 @@ export const adminApi = {
   /** Super admins: whether the salon may get 30 more free days. 409 SUBSCRIPTION_NOT_STARTED. */
   freeDays: (id: string) => api<FreeDays>('GET', `${A}/shops/${encodeURIComponent(id)}/subscription/free-days`),
   /**
-   * Once a salon. 409 HAS_NEW_CUSTOMERS (needs overrideReason), AUTOPAY_ON (needs stopAutoPay), ALREADY_GIVEN,
-   * ALREADY_PAID, PAYMENT_ON_ITS_WAY, SALON_CLOSED.
+   * Once a salon; Razorpay is asked first (at most about 10 s). 409 HAS_NEW_CUSTOMERS (needs overrideReason), a code of
+   * `blocked`, TRY_AGAIN, NOT_AT_RAZORPAY {subscriptions} (needs notAtRazorpay); 503 PAYMENTS_UNAVAILABLE: nothing given.
    */
   giveFreeDays: (id: string, body: GiveFreeDaysIn) => write<FreeDays>('POST', `${A}/shops/${encodeURIComponent(id)}/subscription/free-days`, body),
   /** Support people (their own) and super admins: oldest first, 50 a page. */
@@ -569,6 +572,7 @@ export const keys = {
   freeDays: (id: string) => ['admin', 'shop', id, 'free-days'] as const,
   /** Under tickets: answering or resolving one reads it again. */
   tellMe: (view: 'OPEN' | 'ALL') => ['admin', 'tickets', 'tell-me', view] as const,
+  tellMeAll: ['admin', 'tickets', 'tell-me', 'all-open'] as const,
   /** Every shop page at once (an assignment or a Team change may change who visits any of them). */
   shopPages: ['admin', 'shop'] as const,
   /** Outside ['admin', 'shop', id]: refreshing the shop page doesn't ask the earlier entries again. */
@@ -660,6 +664,25 @@ export function useTellMe(view: 'OPEN' | 'ALL', enabled: boolean = true) {
     enabled,
     staleTime: 10_000,
     refetchInterval: (query) => ((query.state.data?.pages.length ?? 0) <= REFRESHED_PAGES ? LIST_REFRESH_MS : false),
+  })
+}
+
+/** Every request not told yet, for "Asked near here": page after page, the oldest first, at most so many. */
+export const TELL_ME_NEAR_MAX = 500
+
+export function useTellMeAll() {
+  return useQuery({
+    queryKey: keys.tellMeAll,
+    queryFn: async () => {
+      const requests: TellMeRequest[] = []
+      let page: TellMeRequest[]
+      do {
+        page = (await adminApi.tellMe('OPEN', requests[requests.length - 1] ?? null)).requests
+        requests.push(...page)
+      } while (page.length === TELL_ME_PAGE && requests.length < TELL_ME_NEAR_MAX)
+      return { requests, more: page.length === TELL_ME_PAGE && requests.length >= TELL_ME_NEAR_MAX }
+    },
+    staleTime: 60_000,
   })
 }
 
