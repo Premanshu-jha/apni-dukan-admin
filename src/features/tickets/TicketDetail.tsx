@@ -17,7 +17,8 @@ import { Due, ReopenedLine } from './TicketList'
 import { lateText, nextKept, shownAs, shownMessages, startKept, topicText, cantFindText, visitStatusText, withLines, type ChatLine } from './thread'
 import { clearTicketNotifications } from '../../api/push'
 import { screenName } from './screens'
-import { mapUrl, placeOf, TELL_ME_ABOUT } from './tellMe'
+import { CopyButton } from '../../components/CopyButton'
+import { FIRST_ANSWER, mapUrl, placeOf, TELL_ME_ABOUT } from './tellMe'
 import { WalkInNumberSheet } from './WalkInNumbers'
 import { AccountDeletionSheet } from './AccountDeletion'
 import { LOCK_ASK } from '../cards/words'
@@ -48,9 +49,9 @@ function WroteFrom({ shop, number }: { shop: RequesterShop; number: string }) {
 }
 
 /** A "Tell me when one opens" request: what to do on it, and the place on the map while it is still there. */
-function TellMeSteps({ messages, resolved }: { messages: Detail['messages']; resolved: boolean }) {
+function TellMeSteps({ messages, status }: { messages: Detail['messages']; status: Detail['ticket']['status'] }) {
   if (!messages.some((m) => m.about === TELL_ME_ABOUT)) return null
-  if (resolved) {
+  if (status === 'RESOLVED') {
     return (
       <Banner>
         Tell me when one opens: they were told, or it ended by itself. The place is erased, so don&apos;t ask for it or write it here.
@@ -69,6 +70,12 @@ function TellMeSteps({ messages, resolved }: { messages: Detail['messages']; res
           <a href={mapUrl(place)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-link underline">
             See the place on the map
           </a>
+        )}
+        {status === 'OPEN' && (
+          <>
+            <span>No salon yet? Send reply with: "{FIRST_ANSWER}"</span>
+            <CopyButton text={FIRST_ANSWER} label="Copy the first answer" />
+          </>
         )}
       </span>
     </Banner>
@@ -539,7 +546,7 @@ function Loaded({ d, stale, refetch }: { d: Detail; stale: boolean; refetch: () 
       }
     >
       {stale && <Banner tone="warn">Couldn't refresh this ticket just now. What you see may be out of date.</Banner>}
-      <TellMeSteps messages={messages} resolved={t.status === 'RESOLVED'} />
+      <TellMeSteps messages={messages} status={t.status} />
       {sendByHand && (
         <section aria-labelledby="send-by-hand" className="flex flex-col gap-3 rounded-2xl border-2 border-bad bg-bad/10 p-4 text-sm">
           <h2 id="send-by-hand" className="text-lg font-semibold text-bad">

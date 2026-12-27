@@ -3,11 +3,12 @@ import { useTellMe } from '../../api/admin'
 import { explain, isNetwork } from '../../api/errors'
 import type { TellMeRequest } from '../../api/types'
 import { useAdmin } from '../../app/guards'
+import { CopyButton } from '../../components/CopyButton'
 import { Banner, Button, Card, Chip, EmptyState, ErrorState, Loading, Page, Pill } from '../../components/ui'
 import { isSuperAdmin } from '../../lib/roles'
 import { dateTimeIst, howLong } from '../../lib/time'
 import { useNow } from '../../lib/useNow'
-import { mapUrl, placeOf, sinceText, TELL_ME_STATUS } from './tellMe'
+import { FIRST_ANSWER, mapUrl, placeOf, sinceText, TELL_ME_STATUS } from './tellMe'
 
 /**
  * /tickets/tell-me: the people with no salon near them who asked to hear from us, oldest first, 50 a page (contract 7).
@@ -30,6 +31,10 @@ export function TellMe() {
           People with no salon near them who asked to hear from us, oldest first. Answer only those that say "Wants our answer": twice a week is enough. "No
           salon yet" needs nothing until one opens.
         </p>
+        <div className="flex flex-col items-start gap-2 rounded-xl border border-line bg-surface p-3 text-ink">
+          <p>First answer, with Send reply: "{FIRST_ANSWER}"</p>
+          <CopyButton text={FIRST_ANSWER} label="Copy the first answer" />
+        </div>
         <p>
           <strong className="text-ink">The news about a salon: always Send &amp; resolve.</strong> Resolve only when you have told them. Look at the map before:
           the place is erased once they are told.{superAdmin ? ' A live salon\'s page lists who asked within 5 km ("Asked near here").' : ''}

@@ -47,6 +47,9 @@ export function nearby(requests: TellMeRequest[], salon: { latitude: number; lon
     .sort((a, b) => a.metres - b.metres)
 }
 
+/** Our first answer while no salon is near them, always the same (Deepak's text). */
+export const FIRST_ANSWER = "Thank you, we've noted your area. There is no salon near you on Clozest yet. We'll write to you here when one opens."
+
 /** Our news to them (Deepak's text). */
 export function newsText(salon: string, area: string): string {
   return `Good news: ${salon} in ${area} is now on Clozest. Search its name in the app to see its times and book.`
