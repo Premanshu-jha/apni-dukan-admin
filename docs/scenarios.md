@@ -1082,7 +1082,7 @@ Backend tests are in the backend repo (#188).
 
 | # | Scenario | API | What the screen does | Tests | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| NR1 | Bookings reached no salon phone | `GET /admin/unreached-bookings` 200, soonest first, ≤ 50 | At the top of the start page, one card a salon, Call and Copy for each number, why, moved | e2e:nextRound "at the top of the start page…"; unit:unreached/words | OK-tested |
+| NR1 | Bookings reached no salon phone | `GET /admin/unreached-bookings` 200, soonest first, ≤ 50 | At the top of the start page: the first salon open with who comes (`customerName`), Call and Copy, why, moved; each further one a line that opens on a tap | e2e:nextRound "at the top of the start page…"; unit:unreached/words | OK-tested |
 | NR2 | The list is empty / being read | 200 `[]` | Nothing / one line "Checking…" | e2e:nextRound "nothing while the list is empty…" | OK-tested |
 | NR3 | One more arrives while the page is open | read every 60 s | Shows by itself; `notSending` says it is our side | e2e:nextRound "nothing while the list is empty…" | OK-tested |
 | NR4 | More than 50 | `more: true` | "50+" and "More wait" | e2e:nextRound "more than fifty…" | OK-tested |
@@ -1091,14 +1091,28 @@ Backend tests are in the backend repo (#188).
 | NR7 | The answer to "Called" is lost | — | "Not sure…", the list is read again | e2e:nextRound "a lost answer to \"Called\"…" | OK-tested |
 | NR8 | A field agent | 403 `SUPPORT_ONLY` | Never asked, nothing shown | e2e:nextRound "a field agent is never asked…" | OK-tested |
 | NR9 | 30 free days, nobody new | `GET`/`POST …/subscription/free-days` | Number, reason, question, one POST, then what the salon has | e2e:nextRound "30 more free days: the number…" | OK-tested |
-| NR10 | New customers; AutoPay approved | `HAS_NEW_CUSTOMERS`, `AUTOPAY_ON` | Second reason; "Its AutoPay is stopped" before Yes | e2e:nextRound "with new customers…" | OK-tested |
-| NR11 | Either happens while the sheet is open | 409 | Asked again; nothing given until the next Yes | e2e:nextRound "somebody came, or AutoPay…" | OK-tested |
+| NR10 | New customers | `HAS_NEW_CUSTOMERS` | A second reason from the start; never sent when nobody came | e2e:nextRound "with new customers…" | OK-tested |
+| NR11 | Somebody comes while the sheet is open | 409 `HAS_NEW_CUSTOMERS` | Asked again; nothing given until the next Yes | e2e:nextRound "somebody came while…" | OK-tested |
 | NR12 | Lost answer; offline at the tap | — | Read again; given once | e2e:nextRound "a lost answer: read again…", "offline at the tap…" | OK-tested |
 | NR13 | Double tap | — | Sheet's half second on both steps; one send | e2e:nextRound "a double tap opens the sheet…" | OK-tested |
-| NR14 | Given before, paid, AutoPay's first payment due, closed | `blocked` | Said in words, no button; the record when given | e2e:nextRound "why it can't be given…"; unit:shops/freeDays | OK-tested |
+| NR14 | Given before, paid, closed, payment screen open, plan change, Google Play on or pending | `blocked` | Said in words with what to do; no Give button; "Look again" where waiting helps | e2e:nextRound "why it can't be given…", "each reason it waits for…"; unit:shops/freeDays | OK-tested |
 | NR15 | Salon not approved yet; not a super admin | 409 `SUBSCRIPTION_NOT_STARTED` / 403 | No section; an ordinary admin asks nothing | e2e:nextRound "why it can't be given…", "an ordinary admin sees no free days…" | OK-tested |
-| NR16 | Tell me: the list, two pages, All | `GET /admin/tickets/tell-me?view=` | Oldest first, place on the map, "Open the chat" | e2e:nextRound "the requests…"; unit:tickets/tellMe | OK-tested |
+| NR16 | Tell me: the list, two pages, All | `GET /admin/tickets/tell-me?view=` | Oldest first, place on the map, "Open the chat"; once told the place is gone, `-` says it is erased | e2e:nextRound "the requests…"; unit:tickets/tellMe | OK-tested |
 | NR17 | Support person; none; offline; account deleted | their own; `words` null | Their own only; empty; Try again; said | e2e:nextRound "a support person sees their own requests…" | OK-tested |
-| NR18 | A ticket opened from that button | `about: salons/tell-me` | "Customer app → Tell me when one opens" | unit:tickets/screens | OK-tested |
+| NR18 | A ticket opened from that button | `about: salons/tell-me` | "Customer app → Tell me when one opens"; the map, "Send & resolve", and once told that the place is erased | unit:tickets/screens; e2e:nextRound "its ticket…" | OK-tested |
 | NR19 | A paused number from a deleted account | `numberPaused: true` | Can't be taken back by hand | e2e:nextRound "a paused number…" | OK-tested |
 | NR20 | Who ticked "Called", seen by a colleague | the list doesn't carry it | The line just goes | — (server: N/A-v1) | N/A-v1 |
+| NR21 | Ten salons to call; a sooner one arrives during a call | read every 60 s | One line each; the open one stays open; "Also late: 1" leads to What is due | e2e:nextRound "ten salons to call…" | OK-tested |
+| NR22 | Nobody at the salon answers | `POST …/{id}/customer-number` | Grey until 3 hours before; one call on a tap; number, what to say, "Don't tap Called"; not stored; Hide | e2e:nextRound "\"Nobody answers\": grey…" | OK-tested |
+| NR23 | It is refused | 409 `TOO_EARLY`, `NOT_WAITING`; 429 (hour, day); offline; 403 | Said with what to do and from when; off the list: the list is read again | e2e:nextRound "\"Nobody answers\" refused…"; unit:unreached/words | OK-tested |
+| NR24 | Nobody new came | `bookings` | The numbers big, and why: nobody booked, never started, cancelled by the salon | e2e:nextRound "nobody new…"; unit:shops/freeDays | OK-tested |
+| NR25 | AutoPay is on | `AUTOPAY_ON` | Stop it with the button above (after the trial: Check payment again first); "AutoPay is stopped. The free days are not given yet."; what was typed stays | e2e:nextRound "AutoPay on: stop it first…" | OK-tested |
+| NR26 | As NR25, the page is reloaded after the stop | nothing says who stopped it | The line about AutoPay is gone (the timeline has it); the days can be given | — | N/A-v1 |
+| NR27 | A payment only Razorpay knows of | POST 409 `PAYMENT_ON_ITS_WAY` | "Check payment again" finds it, also after a stop; then "has paid for a month already" | e2e:nextRound "a payment only Razorpay knows of…" | OK-tested |
+| NR28 | Razorpay silent; something changed; still stopping | 503 `PAYMENTS_UNAVAILABLE`, 409 `TRY_AGAIN`, `AUTOPAY_STOPPING` | "Nothing was given" and what to do; it says it is asking meanwhile | e2e:nextRound "Razorpay silent…" | OK-tested |
+| NR29 | Razorpay doesn't know the AutoPay | 409 `NOT_AT_RAZORPAY` | Steps, ids to copy, a tick, then exactly these ids; a second salon: stop, tell Premanshu | e2e:nextRound "Razorpay doesn't know the AutoPay…" | OK-tested |
+| NR30 | Paid for free days all the same | By hand `PAID_FOR_FREE_DAYS` | The id to copy, full refund, at Google without revoke, what to tell the owner | e2e:nextRound "a payment for free days on By hand…"; unit:shops/byHand | OK-tested |
+| NR31 | Asked in the app's own words | `WAITING`, `answeredAt` null | "No salon yet · nothing to answer yet" | e2e:nextRound "one in the app's own words…" | OK-tested |
+| NR32 | A salon went live: who asked near it | the open list, page after page | Within 5 km, nearest first, our text; nobody; can't be read; not on a salon that isn't live | e2e:nextRound "\"Asked near here\"…" (2); unit:tickets/tellMe | OK-tested |
+| NR33 | More than 500 open requests | — | The 500 oldest are looked at, and it says so | — | OK-untested |
+| NR34 | Your day | — | About 30 minutes; the evening call; straight to the trials that end soon | e2e:nextRound "Your day: true times…" | OK-tested |
