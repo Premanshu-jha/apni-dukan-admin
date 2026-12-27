@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { adminApi, keys, useAway, useCallbacksWaiting, useTicketCounts, useTicketList, useTicketSearch, useTicketStats, useWhatsAppHealth } from '../../api/admin'
+import { adminApi, keys, useAway, useCallbacksWaiting, useTellMe, useTicketCounts, useTicketList, useTicketSearch, useTicketStats, useWhatsAppHealth } from '../../api/admin'
 import { explain, isNetwork } from '../../api/errors'
 import type { TicketSummary, TicketView } from '../../api/types'
 import { useAdmin } from '../../app/guards'
@@ -10,6 +10,7 @@ import { useDebounced } from '../../lib/useDebounced'
 import { isSuperAdmin, isSupport } from '../../lib/roles'
 import { NotificationsLine } from '../notifications/Notifications'
 import { MarkAway } from '../team/MarkAway'
+import { UnreachedBookings } from '../unreached/Unreached'
 import { dateIst, dateTimeIst, howLong, timeIst } from '../../lib/time'
 import { useNow } from '../../lib/useNow'
 import { soonestFirst } from '../day/due'
@@ -44,6 +45,7 @@ export function TicketList() {
   const fromCounts = callbackCountFromCounts(counts.data)
   const callbacks = useCallbacksWaiting(counts.isSuccess && fromCounts === undefined)
   const now = useNow(60_000)
+  const tellMeOpen = useTellMe('OPEN').data?.pages[0]?.open ?? 0
   const waitingCallbacks = fromCounts !== undefined ? fromCounts : callbacks.data ? callbackCount(callbacks.data.pages.flat(), callbacks.hasNextPage, now) : null
   // In the backend's order: Pro salons' tickets first on every page (priority support), then newest activity. Where it is
   // about the promised day, by that day: of what is loaded, since the backend has no such order
@@ -99,6 +101,8 @@ export function TicketList() {
 
   return (
     <Page title={superAdmin ? 'Support tickets' : 'My tickets'}>
+      {/* A support person's start page; a super admin's is Businesses, which has it */}
+      {isSupport(me.adminRole, me.designation) && <UnreachedBookings />}
       <NotificationsLine />
       {isSupport(me.adminRole, me.designation) && <SelfAway />}
       <WhatsAppStatus superAdmin={superAdmin} />
@@ -235,6 +239,10 @@ export function TicketList() {
               <span className={waitingCallbacks.overdue ? 'font-semibold text-bad' : undefined}>{waitingCallbacks.text}</span>
             </>
           )}
+          {' ›'}
+        </Link>
+        <Link to="/tickets/tell-me" className="inline-flex min-h-11 items-center rounded-full border border-line px-4 text-sm text-link underline">
+          Tell me when one opens{tellMeOpen > 0 ? ` (${tellMeOpen})` : ''}
           {' ›'}
         </Link>
       </div>
