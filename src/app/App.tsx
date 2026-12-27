@@ -21,6 +21,7 @@ import { AppReleases } from '../features/releases/AppReleases'
 import { TicketDetail } from '../features/tickets/TicketDetail'
 import { TicketList } from '../features/tickets/TicketList'
 import { CallbacksWaiting } from '../features/tickets/CallbacksWaiting'
+import { TellMe } from '../features/tickets/TellMe'
 import { OneSalonCards, SalonCards } from '../features/cards/SalonCards'
 import { SalonChecks } from '../features/checks/SalonChecks'
 import { SalonChecksSalon } from '../features/checks/SalonPage'
@@ -72,6 +73,7 @@ export function App() {
               <Route path="/your-day" element={<YourDay />} />
               <Route path="/tickets/new-from-email" element={<NewFromEmail />} />
               <Route path="/tickets/callbacks" element={<CallbacksWaiting />} />
+              <Route path="/tickets/tell-me" element={<TellMe />} />
               <Route path="/tickets/:id" element={<TicketDetail />} />
               <Route path="/salon-checks" element={<SalonChecks />} />
               <Route path="/salon-checks/:tab" element={<SalonChecks />} />

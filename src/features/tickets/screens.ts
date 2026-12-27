@@ -33,6 +33,8 @@ export const CUSTOMER_SCREENS: Record<string, string> = {
   profile: 'Profile',
   'verify-email': 'Verify email',
   'salons/:id': 'A salon page',
+  // Not a screen: what "Tell me when one opens" carries, so that our team can list them
+  'salons/tell-me': 'Tell me when one opens',
   'salons/:id/book': 'Booking a salon',
   'salons/:id/confirm': 'Confirming a booking',
   places: 'Saved places',
