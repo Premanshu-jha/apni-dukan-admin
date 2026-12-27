@@ -324,6 +324,11 @@ add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks se
 
 ### Unreleased — city list, salon's page and price groups (backend `feat/city-and-profile-2026-12`, #188, goes live first)
 
+- **A sheet takes no tap in its first half second** (`Scrim` in `components/ui.tsx`, so every sheet). A double tap on
+  "Forget this number" could answer "Forget it" by itself and erase a person's messages and files for good. A tap that
+  comes too soon lights up the sheet's edge; the keyboard and screen readers count at once. The same again for three steps
+  inside an open sheet (`step` of `Sheet`): deleting a walk-in's number (from a salon, or from a ticket) and "Yes, forget
+  this business" on a lead. In the browser tests the hand waits for it (`page` in `e2e/helpers.ts`).
 - **The last small batch:** the written procedure's new text (offline store `offline-v5`). A picture's link works 10 to 15
   minutes, so a page older than 10 minutes is read again before a picture opens (`src/lib/pictureAge.ts`: work photos, the
   salon's own, cards, ticket pictures); when that read fails, nothing opens and it is said. A photo opened with "Show it" and

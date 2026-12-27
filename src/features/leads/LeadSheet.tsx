@@ -187,7 +187,7 @@ export function LeadSheet({
   const fieldTeam = (team.data ?? []).filter((m) => m.adminRole === 'SUPER_ADMIN' || m.designation === 'FIELD_AGENT')
 
   return (
-    <Sheet open title={title} onClose={requestClose}>
+    <Sheet open title={title} onClose={requestClose} step={askForget ? 'forget' : undefined}>
       <div className="flex max-h-[75vh] flex-col gap-4 overflow-y-auto pb-1">
         {askDiscard && (
           <Banner tone="warn">
