@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { BrowserContext, Route } from '@playwright/test'
 import { MockChecks, type MockSalon, type Salons } from './mockChecks'
+import { MockNext } from './mockNext'
 
 /**
  * A fake backend for the end-to-end tests, answering exactly as the admin API contract says (paths, fields, status
@@ -397,6 +398,8 @@ function matches(ifNoneMatch: string | undefined, etag: string): boolean {
 }
 
 export class MockApi {
+  /** The next round's calls (./mockNext): bookings that reached no phone, free days, "Tell me when one opens". */
+  next = new MockNext()
   /** Salon checks and price groups (mockChecks.ts). */
   checks = new MockChecks()
 
@@ -425,7 +428,9 @@ export class MockApi {
    * Check payment again (SubscriptionService.checkPayments, backend #117): per salon, its paid invoices at Razorpay and
    * the ones whose webhook was lost (applied once, then gone).
    */
-  razorpayInvoices = new Map<string, { paid: number; missed: Array<{ paymentId: string; periodEnd: string; result: string }> }>()
+  razorpayInvoices = new Map<string, { paid: number; missed: Array<{ paymentId: string; periodEnd: string; result: string }>; unknown?: string[] }>()
+  /** Salons whose AutoPay was stopped: their row forgets it, Check payment again still reads it */
+  stoppedAutoPays = new Set<string>()
   /** Walk-ins' WhatsApp set up (GET /admin/system/whatsapp {live}); null: a backend without it (404). */
   walkInWhatsAppLive: boolean | null = false
   /** Salons the WhatsApp safety brake holds (`waiting`: the held thank-yous a release lets go, what it answers: backend 0a61987, 0 when none waited even if a hold ended) */
@@ -1090,6 +1095,14 @@ export class MockApi {
       const [gone] = this.whatsAppHolds.splice(at, 1)
       return ok(200, { released: gone.waiting })
     }
+
+    const next = this.next.handle(
+      method, p, url, body,
+      { id: this.user.id, name: this.user.name, superAdmin: isSuper, handles: isSuper || (this.user.adminRole === 'ADMIN' && this.user.designation === 'SUPPORT') },
+      this.subscriptions,
+      (shopId, note) => this.extra.get(shopId)?.timeline.unshift({ at: new Date().toISOString(), event: 'NOTE', byName: this.user.name, byAdmin: true, reason: null, note, checklist: [] }),
+    )
+    if (next) return ok(next.status, next.body as Json, next.headers)
 
     const salonChecks = this.checks.handle(method, p, url, body, isSuper || (this.user.adminRole === 'ADMIN' && this.user.designation === 'SUPPORT'), isSuper, this.salons())
     if (salonChecks) return ok(salonChecks.status, salonChecks.body as Json)
@@ -2092,10 +2105,12 @@ export class MockApi {
         const s = this.subscriptions.get(shop.id as string)
         if (!s) return fail(409, 'SUBSCRIPTION_NOT_STARTED', "This salon's subscription hasn't started yet.")
         const extra = this.subscriptionPlans.get(shop.id as string) ?? {}
-        const running = s.status === 'AUTHENTICATED' || s.status === 'ACTIVE' || s.status === 'PENDING'
+        const running = s.status === 'AUTHENTICATED' || s.status === 'ACTIVE' || s.status === 'PENDING' || s.status === 'HALTED' || s.status === 'PAUSED'
         if (!running && !extra.googlePlay) return fail(409, 'NO_AUTOPAY', 'This salon has no AutoPay to stop.')
-        // Razorpay's subscription (and a Google Play renewal) cancelled; paid time stays
-        s.status = 'CANCELLED'
+        // Razorpay's subscription (and a Google Play renewal) cancelled; paid time stays, and the row forgets it
+        // (SubscriptionStore.forgetSubscription), but "Check payment again" still reads it
+        if (s.status) this.stoppedAutoPays.add(shop.id as string)
+        s.status = null
         this.subscriptionPlans.set(shop.id as string, { ...extra, googlePlay: false })
         this.extra.get(shop.id as string)?.timeline.unshift({ at: new Date().toISOString(), event: 'NOTE', byName: this.user.name, byAdmin: true, reason: null, note: `AutoPay stopped by a super admin: ${why}`, checklist: [] })
         // Divya's coming change: autoPayStopPending while Razorpay hasn't confirmed the cancel (left out before it)
@@ -2107,15 +2122,15 @@ export class MockApi {
         if (!isSuper) return superOnly()
         const s = this.subscriptions.get(shop.id as string)
         if (!s) return fail(409, 'SUBSCRIPTION_NOT_STARTED', "This salon's subscription hasn't started yet.")
-        if (!s.status) return fail(409, 'NO_AUTOPAY', 'This salon has no Razorpay subscription.')
+        if (!s.status && !this.stoppedAutoPays.has(shop.id as string)) return fail(409, 'NO_AUTOPAY', 'This salon has no Razorpay AutoPay to check.')
         const inv = this.razorpayInvoices.get(shop.id as string) ?? { paid: 0, missed: [] }
         const applied = inv.missed
         // Each applied once, exactly as its subscription.charged webhook would have been (paid time)
         for (const a of applied) if ((a.result === 'CREDITED' || a.result === 'UPDATED') && (!s.paidUntil || a.periodEnd > s.paidUntil)) s.paidUntil = a.periodEnd
-        this.razorpayInvoices.set(shop.id as string, { paid: inv.paid, missed: [] })
+        this.razorpayInvoices.set(shop.id as string, { paid: inv.paid, missed: [], unknown: inv.unknown })
         const found = applied.length === 0 ? 'nothing missed' : `${applied.length} applied (${applied.map((a) => `${a.paymentId}: ${a.result}`).join(', ')})`
         this.extra.get(shop.id as string)?.timeline.unshift({ at: new Date().toISOString(), event: 'NOTE', byName: this.user.name, byAdmin: true, reason: null, note: `Payment checked again with Razorpay by a super admin: ${inv.paid} paid invoices, ${found}`, checklist: [] })
-        return ok(200, { paidInvoices: inv.paid, applied, subscription: view() })
+        return ok(200, { paidInvoices: inv.paid, applied, subscription: view(), notAtRazorpay: inv.unknown ?? [] })
       }
       if (subPath[2] === '/end-trial' && method === 'POST') {
         if (!isSuper) return superOnly()

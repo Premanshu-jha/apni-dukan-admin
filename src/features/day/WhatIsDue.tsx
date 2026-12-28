@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
+import { useTellMe } from '../../api/admin'
 import { Banner, Button, Loading, Pill } from '../../components/ui'
 import { dueWords } from '../../lib/due'
 import { useNow } from '../../lib/useNow'
@@ -18,16 +19,18 @@ export function WhatIsDue() {
   const [all, setAll] = useState(false)
   const late = d.items.filter((i) => i.due <= now).length
   const later = d.items.length - late
+  const tellMe = useTellMe('OPEN').data?.pages[0]?.open ?? 0
   const rest: Array<{ text: string; to: string }> = [
     ...(d.answer ? [{ text: `${d.answer} ${d.answer === 1 ? 'ticket waits' : 'tickets wait'} for our answer`, to: '/tickets' }] : []),
     ...(d.paidMore ? [{ text: `Paid more: ${d.paidMore} ${d.paidMore === 1 ? 'salon' : 'salons'} to ask`, to: '/salon-checks/prices' }] : []),
     ...(d.cards ? [{ text: `Salon cards: ${d.cards} to look at`, to: '/salon-cards' }] : []),
+    ...(tellMe ? [{ text: `Tell me when one opens: ${tellMe}`, to: '/tickets/tell-me' }] : []),
   ]
   const nothing = !d.pending && d.unread.length === 0 && d.items.length === 0
   return (
     <section aria-labelledby="what-is-due" className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="what-is-due" className="font-semibold">
+        <h2 id="what-is-due" className="scroll-mt-20 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand">
           What is due
         </h2>
         <Link to="/your-day" className="inline-flex min-h-11 items-center text-sm text-link underline">

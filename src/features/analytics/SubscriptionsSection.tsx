@@ -1,4 +1,5 @@
-import { Link } from 'react-router'
+import { useEffect } from 'react'
+import { Link, useLocation } from 'react-router'
 import { useAnalyticsSubscriptions, useSubscriptionGroup, type SubscriptionGroup } from '../../api/admin'
 import { explain } from '../../api/errors'
 import type { AnalyticsSalonLine } from '../../api/types'
@@ -9,6 +10,12 @@ import { Freshness, Section, SOURCE_LABELS, Stat, Stats, count, monthLabel } fro
 /** Subscriptions: where each approved salon stands now, who started and stopped paying each month, and who to call. */
 export function SubscriptionsSection() {
   const q = useAnalyticsSubscriptions()
+  // From "Your day": straight to the trials that end soon, once there is something to go to
+  const wanted = useLocation().hash === '#trials-ending'
+  const ready = q.data !== undefined
+  useEffect(() => {
+    if (wanted && ready) document.getElementById('trials-ending')?.scrollIntoView({ block: 'start' })
+  }, [wanted, ready])
   if (q.isPending) return <Loading />
   if (q.isError && !q.data) return <ErrorState message={explain(q.error)} onRetry={() => void q.refetch()} />
   const s = q.data
@@ -61,9 +68,11 @@ export function SubscriptionsSection() {
         )}
         <p className="text-xs text-muted">Stopped: the salon&apos;s last paid month ended, its 3 days to pay are over, and no payment came after it.</p>
       </Section>
-      <Section title="Free trials ending in the next 7 days, no AutoPay yet">
-        <GroupList group="TRIALS_ENDING" empty="None: every trial ending this week has AutoPay, or none ends." ends="Trial ends" />
-      </Section>
+      <div id="trials-ending" className="scroll-mt-20">
+        <Section title="Free trials ending in the next 7 days, no AutoPay yet">
+          <GroupList group="TRIALS_ENDING" empty="None: every trial ending this week has AutoPay, or none ends." ends="Trial ends" />
+        </Section>
+      </div>
       <Section title={`Payment problems (${count(s.paymentProblems)})`}>
         <GroupList group="PROBLEMS" empty="None right now." ends="Paid up to" />
       </Section>

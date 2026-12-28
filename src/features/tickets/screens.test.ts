@@ -11,6 +11,8 @@ const CUSTOMER_ROUTES = [
   '/salons/:id', '/profile/phone', '/help/requests', '/help/requests/:id', '/salons/:id/book', '/salons/:id/confirm',
   '/places/new', '/places/:id', '/help', '/bookings/:id', '/bookings/:id/move', '/notifications', '/profile/email',
   '/places', '*',
+  // Not a route: the key of a "Tell me when one opens" message (customer src/features/chat/tellMe.ts)
+  '/salons/tell-me',
 ]
 const PARTNER_ROUTES = [
   '/signin', '/signin/code', '/signin/recover', '/welcome/agree', '/welcome/email', '/welcome/name', '/language',

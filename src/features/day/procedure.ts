@@ -1,6 +1,7 @@
 /**
- * The written procedure (serious-photos.md, kept word for word) as the page public/procedure.html. It is a plain page, not a
- * screen of the app, so that it opens without a connection. procedure.test.ts writes it: `npx vitest run -u procedure`.
+ * The written procedures (serious-photos.md, kept word for word, then cannot-sign-in.md) as the page public/procedure.html. It
+ * is a plain page, not a screen of the app, so that it opens without a connection. Anybody who knows the address can read it: only what
+ * somebody needs who can't sign in belongs here; the rest is in jobs.ts. procedure.test.ts writes it: `npx vitest run -u procedure`.
  * Only what that file uses is read: headings, numbered and plain paragraphs, and **bold**.
  */
 const escape = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -28,7 +29,7 @@ export function blocks(md: string): string {
   return out.join('\n')
 }
 
-export function procedurePage(md: string): string {
+export function procedurePage(md: string, call: string): string {
   return `<!doctype html>
 <html lang="en" class="dark">
 <head>
@@ -36,7 +37,7 @@ export function procedurePage(md: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <meta name="theme-color" content="#0a1f44" />
 <meta name="robots" content="noindex" />
-<title>Serious photos: what to do · Clozest Admin</title>
+<title>What to do · Clozest Admin</title>
 <link rel="icon" type="image/svg+xml" href="/icon.svg" />
 <link rel="stylesheet" href="/procedure.css" />
 </head>
@@ -44,7 +45,11 @@ export function procedurePage(md: string): string {
 <main>
 <a href="/your-day">Your day</a>
 <p class="note">(?) marks what is not confirmed. This page opens without internet too.</p>
+<p><a href="#call">You can't sign in, and your phone says "Call … now"</a></p>
 ${blocks(md)}
+<section id="call">
+${blocks(call)}
+</section>
 </main>
 </body>
 </html>

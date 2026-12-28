@@ -83,6 +83,12 @@ import type {
   TeamPrices,
   TeamWomen,
   TeamWords,
+  CustomerNumber,
+  UnreachedBookings,
+  FreeDays,
+  GiveFreeDaysIn,
+  TellMeList,
+  TellMeRequest,
 } from './types'
 import type { Decision } from '../lib/rules'
 
@@ -131,6 +137,12 @@ export async function write<T>(method: string, path: string, body?: unknown): Pr
 /** Every admin call, one line each, as the contract names them. */
 export const adminApi = {
   me: () => api<AdminMe>('GET', `${A}/me`),
+  /** Support people and super admins: bookings that reached no phone of their salon. */
+  unreached: () => api<UnreachedBookings>('GET', `${A}/unreached-bookings`),
+  /** "Called": these bookings (1 to 50, the ones on the screen) leave everybody's list. Ticked already, or gone: no error. */
+  calledUnreached: (bookingIds: string[]) => write<UnreachedBookings>('POST', `${A}/unreached-bookings/called`, { bookingIds }),
+  /** Nobody at the salon answers: the customer's number, only on a tap (each look is logged). 409 TOO_EARLY {from}, NOT_WAITING; 429. */
+  unreachedCustomer: (bookingId: string) => write<CustomerNumber>('POST', `${A}/unreached-bookings/${encodeURIComponent(bookingId)}/customer-number`),
   dashboard: () => api<Dashboard>('GET', `${A}/dashboard`),
   /**
    * One page of a group's shops; `after` is the last shop of the page before (null: the first page). `who` (super
@@ -159,6 +171,23 @@ export const adminApi = {
   decide: (id: string, decision: Decision, body: DecisionIn) =>
     write<AdminShop>('POST', `${A}/shops/${encodeURIComponent(id)}/${decision}`, body),
   subscription: (id: string) => api<SalonSubscription>('GET', `${A}/shops/${encodeURIComponent(id)}/subscription`),
+  /** Super admins: whether the salon may get 30 more free days. 409 SUBSCRIPTION_NOT_STARTED. */
+  freeDays: (id: string) => api<FreeDays>('GET', `${A}/shops/${encodeURIComponent(id)}/subscription/free-days`),
+  /**
+   * Once a salon; Razorpay is asked first (at most about 10 s). 409 HAS_NEW_CUSTOMERS (needs overrideReason), a code of
+   * `blocked`, TRY_AGAIN, NOT_AT_RAZORPAY {subscriptions} (needs notAtRazorpay); 503 PAYMENTS_UNAVAILABLE: nothing given.
+   */
+  giveFreeDays: (id: string, body: GiveFreeDaysIn) => write<FreeDays>('POST', `${A}/shops/${encodeURIComponent(id)}/subscription/free-days`, body),
+  /** Support people (their own) and super admins: oldest first, 50 a page. */
+  tellMe: (view: 'OPEN' | 'ALL', after: TellMeRequest | null) => {
+    const params = new URLSearchParams({ view })
+    if (after) {
+      // Exactly as received, both or neither
+      params.set('after', after.askedAt)
+      params.set('afterId', after.id)
+    }
+    return api<TellMeList>('GET', `${A}/tickets/tell-me?${params}`)
+  },
   /** Super admins: a test salon's free trial ends now (for Razorpay's reviewer). */
   endTestTrial: (id: string) => write<SalonSubscription>('POST', `${A}/shops/${encodeURIComponent(id)}/subscription/end-trial`),
   /**
@@ -534,11 +563,16 @@ export const keys = {
   all: ['admin'] as const,
   me: ['admin', 'me'] as const,
   dashboard: ['admin', 'dashboard'] as const,
+  unreached: ['admin', 'unreached-bookings'] as const,
   shops: ['admin', 'shops'] as const,
   shopList: (type: ShopType, group: ShopGroup, q: string, who: ShopFilter = 'ALL') =>
     ['admin', 'shops', type, group, q.trim(), who] as const,
   shop: (id: string) => ['admin', 'shop', id] as const,
   subscription: (id: string) => ['admin', 'shop', id, 'subscription'] as const,
+  freeDays: (id: string) => ['admin', 'shop', id, 'free-days'] as const,
+  /** Under tickets: answering or resolving one reads it again. */
+  tellMe: (view: 'OPEN' | 'ALL') => ['admin', 'tickets', 'tell-me', view] as const,
+  tellMeAll: ['admin', 'tickets', 'tell-me', 'all-open'] as const,
   /** Every shop page at once (an assignment or a Team change may change who visits any of them). */
   shopPages: ['admin', 'shop'] as const,
   /** Outside ['admin', 'shop', id]: refreshing the shop page doesn't ask the earlier entries again. */
@@ -610,6 +644,46 @@ const REFRESHED_PAGES = 2
 /** Who is signed in and whether test mode is on. Re-read every minute and on focus, so the banner stays true. */
 export function useMe() {
   return useQuery({ queryKey: keys.me, queryFn: adminApi.me, refetchInterval: 60_000, staleTime: 15_000 })
+}
+
+/** The contract's "ask every 60 s while the page is open". */
+export const UNREACHED_REFRESH_MS = 60_000
+
+export function useUnreachedBookings(enabled: boolean) {
+  return useQuery({ queryKey: keys.unreached, queryFn: adminApi.unreached, enabled, staleTime: 10_000, refetchInterval: UNREACHED_REFRESH_MS })
+}
+
+export const TELL_ME_PAGE = 50
+
+export function useTellMe(view: 'OPEN' | 'ALL', enabled: boolean = true) {
+  return useInfiniteQuery({
+    queryKey: keys.tellMe(view),
+    queryFn: ({ pageParam }) => adminApi.tellMe(view, pageParam),
+    initialPageParam: null as TellMeRequest | null,
+    getNextPageParam: (last) => (last.requests.length === TELL_ME_PAGE ? last.requests[last.requests.length - 1] : undefined),
+    enabled,
+    staleTime: 10_000,
+    refetchInterval: (query) => ((query.state.data?.pages.length ?? 0) <= REFRESHED_PAGES ? LIST_REFRESH_MS : false),
+  })
+}
+
+/** Every request not told yet, for "Asked near here": page after page, the oldest first, at most so many. */
+export const TELL_ME_NEAR_MAX = 500
+
+export function useTellMeAll() {
+  return useQuery({
+    queryKey: keys.tellMeAll,
+    queryFn: async () => {
+      const requests: TellMeRequest[] = []
+      let page: TellMeRequest[]
+      do {
+        page = (await adminApi.tellMe('OPEN', requests[requests.length - 1] ?? null)).requests
+        requests.push(...page)
+      } while (page.length === TELL_ME_PAGE && requests.length < TELL_ME_NEAR_MAX)
+      return { requests, more: page.length === TELL_ME_PAGE && requests.length >= TELL_ME_NEAR_MAX }
+    },
+    staleTime: 60_000,
+  })
 }
 
 export function useDashboard() {

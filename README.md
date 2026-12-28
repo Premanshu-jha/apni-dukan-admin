@@ -77,6 +77,9 @@ reviews walk the list against the code.
 | Email and name steps | `/welcome/email`, `/welcome/name` | Admins who haven't given them yet |
 | Dashboard: what is due (super admins: tickets and salon checks in one list, late ones first), then Kirana / Salon, six counts | `/?type=SALON` | Admins |
 | Your day: one person's morning and evening, and what may wake them; each step opens its screen | `/your-day` | Support people, super admin |
+| Bookings that reached no phone of their salon, at the very top of the start page: call or copy the salon's numbers, then "Called" (5 s to undo); "Nobody answers": the customer's number, from 3 hours before. Read every 60 s | `/` (super admins), `/tickets` (support people) | Support people, super admin |
+| A salon's page: "30 more free days" (how many people came through Clozest and what became of its bookings, why, a second reason when any did, a question, then what the salon has; refused with what to do while money is moving). "Asked near here": who wants to hear of a salon within 5 km | `/shops/:id` | Super admin |
+| Tell me when one opens: the requests, oldest first, 50 at a time, with the place on the map and the chat | `/tickets/tell-me` | Support people (their own), super admin |
 | Shop list for a type and group, with search, 50 at a time ("Show more shops"); All / Unassigned for waiting groups | `/shops?type=KIRANA&group=FIRST_VISIT&q=&who=UNASSIGNED` | Admins (a field agent: their own only) |
 | Shop page: what changed, photos, details (with "Reads: <language>" when the owner saved one), Navigate, Call owner, timeline, decisions; "Check by" with Assign / Reassign | `/shops/:id` | Admins (Assign: super admin) |
 | A salon's page: "Walk-in's number", delete one walk-in's number at this salon when they ask (M11) | `/shops/:id` | Super admin |
@@ -304,7 +307,8 @@ the icon): opening the app without a connection shows "You're offline" with "Try
 procedure (`procedure.html`, `procedure.css`), which the offline page links to. Nothing else is cached (the
 team always works on live data).
 
-The procedure's text is `src/features/day/serious-photos.md`, kept word for word. `public/procedure.html` is made from it:
+The procedure's text is `src/features/day/serious-photos.md`, kept word for word, followed by `cannot-sign-in.md` (a call when you can't sign in). Anybody who knows the address can read this page, so nothing else goes there: how we do
+the calls, free days and "Tell me", with what to say, is `src/features/day/jobs.ts`, shown on the signed-in "Your day" (`jobs.test.ts` keeps it off the page). `public/procedure.html` is made from it:
 after changing the text run `npx vitest run -u procedure` (CI fails when the two differ), and change `OFFLINE_CACHE`. A new version of `sw.js` waits after installing; the app shows "New version
 available — Reload" and only that button switches over. Change `OFFLINE_CACHE` in `sw.js` when the offline page or the
 procedure changes.
@@ -321,6 +325,40 @@ time), `PHOTO_ORIGIN` (in production the account's exact `https://<account>.r2.c
 add the site's address to the backend's `CORS_ALLOWED_ORIGINS`. The page asks search engines not to index it.
 
 ## Changelog
+
+### Unreleased — the next round (backend `feat/loyalty-switch-2026-12`, #189, goes live first)
+
+- **A booking that reached no phone of its salon** is at the very top of the start page (`features/unreached`): the salon
+  with the soonest visit first and open, each further one a line that opens on a tap (one opened stays open when a sooner
+  one comes), and "Also late: 1" as a way down to "What is due". A card has who comes and when, the number customers see
+  and the owner's with Call and Copy, why, and "Called". "Called" waits 5 seconds with Undo (the backend can't take it
+  back) and ticks only the bookings on the screen. Nothing while the list is empty; a list that can't be read says so. Read
+  every 60 s and at once when its notification arrives (it rings again an hour before the visit).
+- **"Nobody answers"** (`NobodyAnswers.tsx`) shows the customer's number, only on a tap and only from 3 hours before the
+  visit (grey until then), with what to say: the customer cancels while we talk, which is free as long as nobody at the salon
+  has seen the booking (once the visit has begun the app can't cancel it, and it doesn't count: then without that sentence). The number is component state: not in the query cache, not in storage, gone with
+  the card or "Hide the number". The two limits (an hour, a day) are said in the server's words, with when it goes on.
+- **"Give 30 more free days"** on a salon's page, super admins only (`FreeDaysSection.tsx`, words in `freeDays.ts`). What
+  became of the salon's online bookings stands beside "nobody new". The backend gives the days only while no money is
+  moving: each `blocked` code says what to do; those only the POST finds out (Razorpay is asked then, up to 10 s) are kept on
+  the page; the reasons typed stay for the next try. 503 and TRY_AGAIN: nothing given, said so. `NOT_AT_RAZORPAY`: the steps
+  in Razorpay's dashboard, a tick, then the same call with exactly these ids. Nothing here stops AutoPay: that is the button
+  above (the page lists the steps in order; after the trial "Check payment again" comes first), after which the page says "AutoPay is stopped. The free days are not given yet." (for this visit of the page).
+- **"Check payment again"** shows for every salon whose trial began (it also reads stopped AutoPays) and names AutoPays
+  Razorpay doesn't know. **"Stop AutoPay"** shows also while Razorpay retries a failed charge.
+- **By hand:** `PAID_FOR_FREE_DAYS` has the payment's id to copy and the exact steps: in full; at Google without revoke.
+- **Tell me when one opens** (`/tickets/tell-me`): from Tickets and from "What is due"; the screen key `salons/tell-me` has a
+  name on tickets. "No salon yet" with nothing to answer; once told, the place (or all they wrote) is erased. The ticket says
+  what to do and has the map. **"Asked near here"** on a live salon's page lists the open requests within 5 km, nearest first
+  (straight line, worked out here from at most the 500 oldest), with our text to copy.
+- **Strikes:** a number paused because of a deleted account says it can't be taken back by hand.
+- **The written page** (`/procedure.html`, offline store `offline-v7`) opens without signing in, so it has only the
+  serious-photos text, unchanged, and three lines for a call when you can't sign in. "Your day" has the three jobs above with
+  what to say (free days: super admins only), about 30 minutes in the morning, the evening call for tomorrow, one test booking
+  for every new salon, the trials that end soon on Mondays, refunds the same working day, and the loud Gmail sound for all
+  three subjects.
+- **The next step is one the reader can take:** where it said "ask a developer", it says what to tell Claude, with the ids.
+- **The first answer** to a "Tell me" request has its text to copy, on the list and on the ticket.
 
 ### Unreleased — city list, salon's page and price groups (backend `feat/city-and-profile-2026-12`, #188, goes live first)
 

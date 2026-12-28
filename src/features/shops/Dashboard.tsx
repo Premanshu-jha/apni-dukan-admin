@@ -7,6 +7,7 @@ import type { ShopType } from '../../api/types'
 import { Tabs } from '../../components/Tabs'
 import { useAdmin } from '../../app/guards'
 import { WhatIsDue } from '../day/WhatIsDue'
+import { UnreachedBookings } from '../unreached/Unreached'
 import { Banner, ErrorState, Loading, Page } from '../../components/ui'
 import { isSuperAdmin } from '../../lib/roles'
 import { GROUP_LABELS, GROUPS, isShopType, licenceAiProblem, licenceAiText, NO_ALERT_RECIPIENTS, SHOP_TYPES, TYPE_LABELS } from '../../lib/labels'
@@ -38,6 +39,7 @@ export function Dashboard() {
 
   return (
     <Page title="Businesses">
+      <UnreachedBookings />
       {!superAdmin && <p className="text-sm text-muted">Only the businesses assigned to you (by the pincodes you cover).</p>}
       <NotificationsLine />
       {superAdmin && <WhatIsDue />}

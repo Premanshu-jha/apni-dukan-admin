@@ -39,3 +39,7 @@ a:focus-visible {
   outline: 2px solid #6fb2ff;
   outline-offset: 2px;
 }
+h3 {
+  margin-top: 1.25rem;
+  font-size: 1rem;
+}

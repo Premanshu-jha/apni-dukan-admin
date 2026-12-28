@@ -6,12 +6,16 @@ import { partPaidText, appliedText, cancelsStuckText, settleErrorText, STOP_PEND
 const sub = (over: Partial<SalonSubscription>) => ({ state: 'AUTOPAY', razorpayStatus: 'ACTIVE', paidUntil: '2027-01-17T18:30:00Z', ...over }) as SalonSubscription
 
 describe("super admins' payment tools (backend #117)", () => {
-  it('Stop AutoPay while one runs (Razorpay or Google Play); Check payment again with a Razorpay subscription', () => {
+  it('Stop AutoPay while one runs (Razorpay or Google Play); Check payment again for every salon whose trial began', () => {
     expect(canStopAutoPay(sub({}))).toBe(true)
     expect(canStopAutoPay(sub({ state: 'PAID', googlePlay: true }))).toBe(true)
-    expect(canStopAutoPay(sub({ state: 'PAID', googlePlay: false }))).toBe(false)
+    expect(canStopAutoPay(sub({ state: 'PAID', googlePlay: false, razorpayStatus: null }))).toBe(false)
+    // Razorpay tries a failed charge again: it may still take money
+    expect(canStopAutoPay(sub({ state: 'GRACE', razorpayStatus: 'PENDING' }))).toBe(true)
+    for (const over of ['CREATED', 'CANCELLED', 'COMPLETED', 'EXPIRED', null]) expect(canStopAutoPay(sub({ state: 'GRACE', razorpayStatus: over })), String(over)).toBe(false)
     expect(canCheckPayment(sub({ state: 'PAID' }))).toBe(true)
-    expect(canCheckPayment(sub({ razorpayStatus: null }))).toBe(false)
+    // Stopped: the salon's row forgets its AutoPay, but a payment made just before is still found
+    expect(canCheckPayment(sub({ state: 'GRACE', razorpayStatus: null }))).toBe(true)
     expect(canCheckPayment(sub({ state: 'NONE' }))).toBe(false)
   })
 
@@ -31,6 +35,10 @@ describe("super admins' payment tools (backend #117)", () => {
     const one = checkText({ paidInvoices: 1, applied: [{ paymentId: 'pay_A1', periodEnd: '2027-01-17T18:30:00Z', result: 'CREDITED' }], subscription: sub({}) })
     expect(one.title).toBe('Checked 1 paid payment at Razorpay: 1 was missed and is applied now')
     expect(one.lines[0]).toMatch(/^pay_A1 \(to \d{1,2} \w{3} 2027\): counted: it pays its month/)
+    expect(one.tone).toBe('good')
+    const unknown = checkText({ paidInvoices: 0, applied: [], subscription: sub({ paidUntil: null }), notAtRazorpay: ['sub_X'] })
+    expect(unknown.tone).toBe('warn')
+    expect(unknown.lines.join(' ')).toContain("Razorpay doesn't know AutoPay sub_X: probably made with our test keys.")
     expect(appliedText('REFUNDING')).toMatch(/being refunded/)
     expect(appliedText('SOMETHING_NEW')).toBe('something new')
   })
@@ -38,7 +46,7 @@ describe("super admins' payment tools (backend #117)", () => {
   it('the refusals in words', () => {
     const e = (code: string) => new ApiError(409, { code, message: 'x' })
     expect(paymentToolError(e('NO_AUTOPAY'), 'stop')).toMatch(/no AutoPay to stop/)
-    expect(paymentToolError(e('NO_AUTOPAY'), 'check')).toMatch(/no Razorpay AutoPay to check/)
+    expect(paymentToolError(e('NO_AUTOPAY'), 'check')).toMatch(/never had an AutoPay at Razorpay/)
     expect(paymentToolError(e('SUBSCRIPTION_NOT_STARTED'), 'stop')).toMatch(/hasn't started yet/)
     expect(paymentToolError(new ApiError(503, { code: 'PAYMENTS_UNAVAILABLE', message: 'x' }), 'check')).toBe("Razorpay didn't answer, so nothing was changed. Try again in a minute.")
     expect(paymentToolError(ApiError.network(), 'stop')).toMatch(/^Not sure it went/)

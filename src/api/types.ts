@@ -451,6 +451,8 @@ export interface StrikeLookup {
   customerId: string
   blockedUntil: string | null
   strikes: Strike[]
+  /** Only the number is paused, from an account that was deleted: nobody can take that back by hand */
+  numberPaused?: boolean
 }
 
 /**
@@ -1077,6 +1079,8 @@ export interface PaymentCheck {
   paidInvoices: number
   applied: AppliedPayment[]
   subscription: SalonSubscription
+  /** The AutoPays Razorpay doesn't know (normally none); missing from an older backend */
+  notAtRazorpay?: string[]
 }
 
 /** One missed payment applied: its webhook's answer (UPDATED, CREDITED, REFUNDING, DUPLICATE…). */
@@ -1108,6 +1112,7 @@ export type ByHandKind =
   | 'CHARGE_GONE_SHOP_UNKNOWN'
   | 'CHARGE_CLOSED_NO_PAYMENT'
   | 'PLAY_DROP_NO_REASON'
+  | 'PAID_FOR_FREE_DAYS'
 
 /**
  * GET /admin/subscriptions/by-hand (SubscriptionAdmin.ByHandItem, backend #155): a payment item only a person can
@@ -2203,4 +2208,111 @@ export interface TeamPrice {
   /** The question that waits for the owner */
   asked: { id: string; suggestedPaise: number; at: string; byName: string | null } | null
   lastAnswer: 'YES' | 'NO' | null
+}
+
+/** A new or moved online booking that reached no phone of its salon (backend `feat/loyalty-switch-2026-12`, contract 1). */
+export interface UnreachedBooking {
+  bookingId: string
+  salonId: string
+  shopCode: number
+  salonName: string
+  area: string
+  city: string
+  /** The number customers see */
+  publicNumber: string | null
+  ownerName: string | null
+  /** The one the owner signs in with; null only when he deleted his account */
+  ownerNumber: string | null
+  bookingNo: string
+  startsAt: string
+  services: string[]
+  barber: string | null
+  /** The customer's first name; null: none given */
+  customerName: string | null
+  bookedAt: string
+  /** They knew of the booking, but not that the customer moved it to this time */
+  moved: boolean
+  why: 'NO_PHONE' | 'NOT_SENT'
+  since: string
+}
+
+export interface UnreachedBookings {
+  /** The soonest booking first, at most 50 */
+  bookings: UnreachedBooking[]
+  more: boolean
+  /** Many salons within an hour: our side, not theirs */
+  notSending: { salons: number; bookings: number } | null
+}
+
+/** Nobody at the salon answers: whom to tell. Kept nowhere, only shown. */
+export interface CustomerNumber {
+  name: string | null
+  phone: string
+}
+
+/** Why 30 more free days can't be given (FreeDays.blocked). */
+export type FreeDaysBlocked =
+  | 'ALREADY_GIVEN'
+  | 'ALREADY_PAID'
+  | 'SALON_CLOSED'
+  | 'AUTOPAY_ON'
+  | 'AUTOPAY_STOPPING'
+  | 'PAYMENT_ON_ITS_WAY'
+  | 'PAYMENT_SCREEN_OPEN'
+  | 'PLAN_CHANGE_WAITING'
+  | 'GOOGLE_PLAY_ON'
+  | 'GOOGLE_PLAY_PENDING'
+
+/** What became of all online bookings of a salon (SalonFacts.Booked); neverStarted is part of missed. */
+export interface SalonBooked {
+  made: number
+  came: number
+  missed: number
+  /** Nobody at the salon tapped anything: closed as missed by itself */
+  neverStarted: number
+  cancelledBySalon: number
+  cancelledByCustomer: number
+  toCome: number
+}
+
+/** "30 more free days" (backend contract 3): super admins only. */
+export interface FreeDays {
+  /** Who booked this salon through Clozest for the first time, and came; for all time */
+  newCustomers: number
+  /** Says why that number may be 0; refuses nothing */
+  bookings: SalonBooked
+  trialEndsAt: string
+  /** When the trial would end with 30 days more */
+  until: string
+  /** What the server knows itself; Razorpay is asked only when the days are given */
+  blocked: FreeDaysBlocked | null
+  given: { at: string; by: string | null; reason: string; overrideReason: string | null; newCustomers: number; until: string } | null
+}
+
+export interface GiveFreeDaysIn {
+  reason: string
+  overrideReason?: string
+  /** Exactly the ids of a 409 NOT_AT_RAZORPAY, once somebody searched for them in Razorpay's dashboard in vain */
+  notAtRazorpay?: string[]
+}
+
+/** One "Tell me when one opens" request (backend contract 7): a ticket of its own. */
+export interface TellMeRequest {
+  id: string
+  number: string
+  /** OPEN: she waits for our answer. WAITING: no salon yet (answeredAt null: nothing to answer). RESOLVED: told, or ended by itself */
+  status: 'OPEN' | 'WAITING' | 'RESOLVED'
+  requester: string
+  /** What she wrote, with the place until she was told; then only the app's sentence, or "-"; null once her account was deleted */
+  words: string | null
+  askedAt: string
+  answeredAt: string | null
+  resolvedAt: string | null
+  assigneeName: string | null
+}
+
+export interface TellMeList {
+  /** Not told yet, in all, whatever the page and view */
+  open: number
+  requests: TellMeRequest[]
 }

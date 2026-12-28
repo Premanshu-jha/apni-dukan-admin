@@ -23,6 +23,8 @@ export function PushMessages() {
         if (type === 'TEAM_SHOP_CHECK') {
           void qc.invalidateQueries({ queryKey: keys.dashboard })
           void qc.invalidateQueries({ queryKey: keys.shops })
+        } else if (type === 'TEAM_NOT_REACHED' || type === 'TEAM_NOT_SENDING') {
+          void qc.invalidateQueries({ queryKey: keys.unreached })
         } else if (type === 'TEAM_REFUNDS' || type === 'TEAM_BY_HAND') {
           void qc.invalidateQueries({ queryKey: ['admin', 'subscriptions'] })
         } else if (type === 'TEAM_CARD_REPORTED' || type === 'TEAM_CARD_CHECK') {
