@@ -47,7 +47,7 @@ backend.
 | `npm run icons` | Make the PNG icons from `public/icon.svg` (commit them) |
 
 CI (`.github/workflows/ci.yml`) runs type-check, lint, unit tests, build, the end-to-end tests (on Ubuntu 24.04:
-Playwright has no Chromium for `ubuntu-latest` yet), the security-headers check (Caddy), `npm audit` (high and
+pinned, so its browser and fonts stay the same), the security-headers check (Caddy), `npm audit` (high and
 critical) and a gitleaks secret scan on every pull request and on pushes to `main` and `feature/**`. Dependabot
 proposes npm and GitHub Actions updates weekly.
 

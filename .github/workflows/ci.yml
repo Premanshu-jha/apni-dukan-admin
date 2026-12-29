@@ -34,7 +34,7 @@ jobs:
 
   e2e:
     # A real browser drives the app through the main journeys, against the fake backend in e2e/mockApi.ts.
-    # Pinned to 24.04: Playwright has no Chromium build for ubuntu-latest (26.04) yet.
+    # Pinned to 24.04, so the browser and its fonts stay the same when ubuntu-latest moves
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
