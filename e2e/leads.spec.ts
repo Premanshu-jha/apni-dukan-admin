@@ -506,6 +506,13 @@ test('a searched area updates by itself: a new Clozest signup and a teammate’s
   await expect(onClozest).toHaveText(/^2On Clozest/)
   const scans = () => api.calledTimes('POST', '/api/v1/admin/leads/scan/')
   const checks = () => api.calledTimes('POST', '/api/v1/admin/leads/changes')
+  // The fake clock runs ahead of the network: a few seconds at a time, so a check is answered before its own 15 s are over
+  const goOn = async (ms: number) => {
+    for (let left = ms; left > 0; left -= 5_000) {
+      await page.clock.runFor(Math.min(left, 5_000))
+      await page.waitForTimeout(50)
+    }
+  }
   expect(scans()).toBe(1)
   // Working down the businesses not on Clozest yet
   const clozestFilter = page.getByRole('combobox', { name: 'Clozest', exact: true })
@@ -520,7 +527,7 @@ test('a searched area updates by itself: a new Clozest signup and a teammate’s
     name: 'Arifa mehandi artist', phone: null, latitude: 17.499, longitude: 78.41, whatsappOk: false, version: 0,
     updatedAt: new Date().toISOString(), updatedBy: 'u5',
   })
-  await page.clock.runFor(31_000)
+  await goOn(31_000)
   // Tia no longer matches "not on Clozest", but stays where it was, marked, until the filter changes
   await expect(tia.getByText('Clozest: Waiting for our check')).toBeVisible()
   await expect(tia.getByText('Changed: no longer matches your filters')).toBeVisible()
@@ -535,7 +542,7 @@ test('a searched area updates by itself: a new Clozest signup and a teammate’s
   await expect(tia).toHaveCount(0)
   await clozestFilter.selectOption('ALL')
   // The area says its statuses were updated after the search
-  await page.clock.runFor(61_000)
+  await goOn(61_000)
   await expect(areas.getByText(/found, searched .*, statuses updated just now/)).toBeVisible()
   // No map search for any of it, and a reload shows the area as it is now
   expect(scans()).toBe(1)
@@ -548,9 +555,9 @@ test('a searched area updates by itself: a new Clozest signup and a teammate’s
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
     document.dispatchEvent(new Event('visibilitychange'))
   })
-  await page.clock.runFor(16_000)
+  await goOn(16_000)
   const hiddenAt = checks()
-  await page.clock.runFor(61_000)
+  await goOn(61_000)
   expect(checks()).toBe(hiddenAt)
   await page.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
@@ -560,17 +567,13 @@ test('a searched area updates by itself: a new Clozest signup and a teammate’s
 
   // Checks refused for a while: no error popping up, but the line says the cards may be older; then it catches up
   api.leads.checkError = { status: 503, code: 'SERVICE_BUSY', message: 'Busy.' }
-  // Half a minute at a time, each check answered before the next (the fake clock runs ahead of the network)
   const busyFrom = checks()
-  for (let i = 0; i < 6; i++) {
-    await page.clock.runFor(31_000)
-    await page.waitForTimeout(150)
-  }
+  await goOn(6 * 31_000)
   expect(checks() - busyFrom).toBeGreaterThanOrEqual(4)
   await expect(status).toContainText("Can't check for updates right now. Statuses on the cards may be older")
   await expect(page.getByText('Busy.')).toHaveCount(0)
   api.leads.checkError = null
-  await page.clock.runFor(31_000)
+  await goOn(31_000)
   await expect(status).toContainText('Up to date · checked just now')
   await expect(tia).toBeVisible()
 })
