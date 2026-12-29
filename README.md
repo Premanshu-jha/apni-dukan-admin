@@ -16,7 +16,7 @@ Shop owners use the partner app; customers use the customer app.
 
 ## Run it on your laptop
 
-You need Node 22 and the backend running (on your laptop at `http://localhost:8080`, or on Railway).
+You need Node 22 and the backend running (on your laptop at `http://localhost:8080`, or on Railway). The unit tests (`npm test`) need Node 22.22.2 or later (jsdom 31).
 
 ```bash
 npm ci
@@ -47,7 +47,7 @@ backend.
 | `npm run icons` | Make the PNG icons from `public/icon.svg` (commit them) |
 
 CI (`.github/workflows/ci.yml`) runs type-check, lint, unit tests, build, the end-to-end tests (on Ubuntu 24.04:
-Playwright has no Chromium for `ubuntu-latest` yet), the security-headers check (Caddy), `npm audit` (high and
+pinned, so its browser and fonts stay the same), the security-headers check (Caddy), `npm audit` (high and
 critical) and a gitleaks secret scan on every pull request and on pushes to `main` and `feature/**`. Dependabot
 proposes npm and GitHub Actions updates weekly.
 
